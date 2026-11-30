@@ -7,8 +7,8 @@ import { robiPackage } from './robi.ts'
 import { ECHO_SCRIPT, expect, Stack } from './stack.ts'
 
 /**
- * Escena y vistas compartidas por las especificaciones que recorren toda la interfaz (accesibilidad, #94). Es la
- * misma escena que construye `equipos.spec.ts` (#85): terminales divididas, agentes con permiso y pregunta, visor,
+ * Escena y vistas compartidas por las especificaciones que recorren toda la interfaz (equipos #85, accesibilidad #94). Es la
+ * escena que construía `equipos.spec.ts`: terminales divididas, agentes con permiso y pregunta, visor,
  * historial, memoria, mascota y límites. Vive aparte para no importar una especificación desde otra.
  */
 
