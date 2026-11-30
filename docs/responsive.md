@@ -104,11 +104,11 @@ Qué cambia en compacto (fuera de él el diseño es el de siempre):
 Líneas de conversación a la vista (`.vlist` ÷ altura de línea, prueba «líneas de conversación visibles» de
 `equipos.spec.ts`; el mínimo es el de la prueba, a la derecha el valor medido):
 
-| Caso                                  | Antes | Después | Mínimo exigido |
-| ------------------------------------- | ----: | ------: | -------------: |
-| 480×360, permiso pendiente            |   6,3 |    10,1 |             10 |
-| 480×360, sin nada pendiente           |   8,2 |    10,1 |             10 |
-| 1280×720, panel dividido, permiso     |   6,4 |    11,6 |             10 |
-| 1280×720, panel dividido, sin pendiente |  8,7 |    11,6 |             10 |
-| 683×728 (permiso / sin pendiente)     | 23,7 / 26 | igual | 23,2 / 25,5 |
-| 1280×720 (permiso / sin pendiente)    | 23,3 / 25,6 | igual | 22,8 / 25,1 |
+| Caso                                    |       Antes | Después | Mínimo exigido |
+| --------------------------------------- | ----------: | ------: | -------------: |
+| 480×360, permiso pendiente              |         6,3 |    10,1 |             10 |
+| 480×360, sin nada pendiente             |         8,2 |    10,1 |             10 |
+| 1280×720, panel dividido, permiso       |         6,4 |    11,6 |             10 |
+| 1280×720, panel dividido, sin pendiente |         8,7 |    11,6 |             10 |
+| 683×728 (permiso / sin pendiente)       |   23,7 / 26 |   igual |    23,2 / 25,5 |
+| 1280×720 (permiso / sin pendiente)      | 23,3 / 25,6 |   igual |    22,8 / 25,1 |
