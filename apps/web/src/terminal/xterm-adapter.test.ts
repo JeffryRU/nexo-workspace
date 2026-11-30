@@ -86,6 +86,7 @@ describe('createXtermHandle', () => {
     try {
       const h = createXtermHandle()
       expect(globalThis.__NEXO_E2E_TERMS__?.map((t) => t.text())).toEqual(['línea 0\nlínea 1'])
+      expect(globalThis.__NEXO_E2E_TERMS__?.map((t) => [t.cols, t.rows])).toEqual([[80, 24]])
       h.dispose()
       expect(globalThis.__NEXO_E2E_TERMS__).toEqual([])
     } finally {

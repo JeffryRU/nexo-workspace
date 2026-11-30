@@ -59,6 +59,8 @@
   --rail-width: 72px;
   --drawer-width: min(300px, 86vw);
   --dialog-margin: var(--space-5);
+  /* Ancho máximo de lectura del agente (≈ 100 caracteres): en ventanas anchas el texto no se estira. */
+  --reading-width: 880px;
   --z-popover: 40;
   --z-dialog: 30;
   --z-toast: 50;

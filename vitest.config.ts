@@ -81,6 +81,7 @@ export default defineConfig({
       project('mcp', './apps/mcp', 15000),
       './apps/web',
       project('tools', './tools'),
+      project('e2e-matriz', './e2e'),
       heavyProject('heavy', heavyFiles),
     ],
     coverage: {
