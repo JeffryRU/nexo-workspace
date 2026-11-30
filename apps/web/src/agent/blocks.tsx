@@ -534,7 +534,11 @@ function QuestionView(props: { block: Of<'question'> }) {
   )
 }
 
-const PLAN_ICON = { pending: '○', 'in-progress': '◐', completed: '●' } as const
+const PLAN_ICON = {
+  pending: 'circle',
+  'in-progress': 'circle-half',
+  completed: 'check',
+} as const satisfies Record<string, IconName>
 
 function PlanView(props: { block: Of<'plan'> }) {
   return (
@@ -544,10 +548,15 @@ function PlanView(props: { block: Of<'plan'> }) {
         <For each={props.block.entries}>
           {(e) => (
             <li data-status={e.status}>
-              <span role="img" aria-label={es.agent.planStatus[e.status]}>
-                {PLAN_ICON[e.status]}
-              </span>{' '}
-              {e.text}
+              <span
+                class="status-icon"
+                role="img"
+                aria-label={es.agent.planStatus[e.status]}
+                title={es.agent.planStatus[e.status]}
+              >
+                <Icon name={PLAN_ICON[e.status]} size="sm" />
+              </span>
+              <span class="plan-text">{e.text}</span>
             </li>
           )}
         </For>

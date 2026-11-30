@@ -191,3 +191,45 @@ jobs:
             e2e/report
           if-no-files-found: ignore
           retention-days: 7
+
+  # Issue #90: un subconjunto de la matriz de equipos (`e2e/equipos.spec.ts`) con las fuentes y el suavizado de
+  # Windows: 1280x720 a escala 1 y 1920x1080 a 1,25 y 1,5 (los tamaños y escalas más habituales de un portátil con
+  # Windows). La matriz completa y el resto de la suite siguen en Linux; las capturas se suben para revisarlas a ojo.
+  equipos-windows:
+    name: equipos, subconjunto (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      NEXO_EQUIPOS_NOMBRE: "^(1280x720|1920x1080@1[.]25|1920x1080@1[.]5)$"
+      NEXO_EQUIPOS_CAPTURAS: ${{ github.workspace }}/e2e/capturas-windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @nexo/e2e exec playwright install chromium
+      - name: Matriz de equipos (subconjunto)
+        run: pnpm --filter @nexo/e2e exec playwright test equipos.spec.ts --project=e2e -g "CSS, escala"
+        env:
+          CI: "true"
+      - name: Capturas de Windows
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas-equipos-windows
+          path: e2e/capturas-windows
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Trazas e informe si algo falla
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: equipos-windows-failure
+          path: |
+            e2e/test-results
+            e2e/report
+          if-no-files-found: ignore
+          retention-days: 7

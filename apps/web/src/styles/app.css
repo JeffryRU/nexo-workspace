@@ -73,7 +73,8 @@
     sans-serif;
   --font-mono:
     "JetBrainsMono Nerd Font", "JetBrainsMono NF", "FiraCode Nerd Font", "CaskaydiaCove Nerd Font",
-    "MesloLGS NF", "Hack Nerd Font", "Cascadia Code", Consolas, "DejaVu Sans Mono", monospace;
+    "MesloLGS NF", "Hack Nerd Font", "Cascadia Mono", "Cascadia Code", Consolas, Menlo,
+    "DejaVu Sans Mono", "Liberation Mono", monospace;
 }
 
 * {

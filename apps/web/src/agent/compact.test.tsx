@@ -162,7 +162,7 @@ describe('modo compacto: panel de agente', () => {
     const badge = h.container.querySelector('.chips [data-testid="memory-badge"]')
     expect(badge?.textContent).toBe('Memoria recibida · 2 renovación(es)')
     expect(badge?.getAttribute('title')).toContain('1,5 k')
-    const renew = h.container.querySelector<HTMLButtonElement>('.chips .memory-renew')
+    const renew = h.container.querySelector<HTMLButtonElement>('.chips .memory-renew-button')
     expect(renew?.getAttribute('aria-label')).toBe('Renovar sesión')
     expect(renew?.title).not.toBe('')
   })

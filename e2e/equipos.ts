@@ -91,9 +91,11 @@ export type AuditOptions = {
   readingMax: number
   /** Tamaño mínimo (px CSS) de un objetivo de clic. */
   minTarget: number
+  /** Fracción del ancho de una terminal que puede sobrar (además de 32 px fijos) sin ser un fallo de ajuste: 0,15 en Linux, 0,1 en Windows. */
+  terminalSlack: number
 }
 
-export const AUDIT_DEFAULTS: AuditOptions = { readingMax: 900, minTarget: 24 }
+export const AUDIT_DEFAULTS: AuditOptions = { readingMax: 900, minTarget: 24, terminalSlack: 0.15 }
 
 /**
  * Comprobaciones automáticas sobre lo que hay en pantalla. Devuelve una lista de problemas legibles (vacía si
@@ -273,8 +275,11 @@ export async function audit(page: Page, options: AuditOptions = AUDIT_DEFAULTS):
           `terminal con la última fila cortada ${sr.bottom.toFixed(0)}>${hr.bottom.toFixed(0)}`,
         )
       if (sr.right > hr.right + 1) out.push('terminal más ancha que su panel')
-      // Ajustada: no sobra una fila entera ni más de un tercio del ancho (la medida de la celda varía con la fuente).
-      if (hr.height - sr.height >= cellH + 1 || hr.width - sr.width > hr.width * 0.3)
+      // Ajustada: no sobra una fila entera ni más de 32 px (barra de desplazamiento y media celda) más `terminalSlack` del ancho.
+      if (
+        hr.height - sr.height >= cellH + 1 ||
+        hr.width - sr.width > 32 + hr.width * opts.terminalSlack
+      )
         out.push(
           `terminal mal ajustada: ${term.cols}x${term.rows} en ${hr.width.toFixed(0)}x${hr.height.toFixed(0)} (celda ${cellW.toFixed(1)}x${cellH.toFixed(1)})`,
         )
