@@ -14,6 +14,8 @@
   min-height: 0;
   min-width: 0;
   position: relative;
+  /* La altura del panel (no la de la ventana) decide el modo compacto, al final de este archivo. */
+  container: agent / size;
 }
 .agent-doc {
   position: relative;
@@ -541,17 +543,6 @@ button:disabled {
   border-top: 1px solid var(--border);
   background: var(--bg);
 }
-/* Ventanas bajas (el mínimo de Tauri es 360 px): menos aire en el redactor y en las franjas para que quede sitio
-   para la conversación. */
-@media (max-height: 480px) {
-  .composer {
-    gap: var(--space-2);
-    padding-block: var(--space-2);
-  }
-  .agent-banner {
-    padding-block: var(--space-2);
-  }
-}
 .chips {
   border: 0;
   padding: 0;
@@ -760,4 +751,129 @@ select.chip {
 .md-table-wrap th,
 .md-table-wrap td {
   min-width: 5em;
+}
+
+/* ---- modo compacto (issue #87) ----
+   Paneles de menos de 420 px de alto (una ventana de 480×360 o un panel dividido en una pantalla grande): una fila
+   de fichas con la memoria, contador de pendientes en la cabecera de la tarjeta, tarjeta de permiso de una fila y
+   campo de texto de una línea. El valor es COMPACT_MAX_HEIGHT (compact.ts); una prueba vigila que coincidan. */
+@container agent (max-height: 420px) {
+  .vitem {
+    padding-block: var(--space-2);
+  }
+  .agent-banner {
+    padding-block: var(--space-2);
+  }
+  .composer {
+    gap: var(--space-2);
+    padding-block: var(--space-2);
+  }
+  .chips {
+    flex-wrap: nowrap;
+  }
+  .chips-more {
+    flex-wrap: wrap;
+  }
+  .chip-summary {
+    display: block;
+    flex: 0 1 auto;
+    line-height: calc(var(--hit) - 2px);
+  }
+  .chips > .chip.fixed:not(.chip-summary) {
+    flex: none;
+  }
+  .chip-icon {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: var(--hit);
+    padding: 0;
+  }
+  .chips > select.chip {
+    flex: 1 1 0;
+  }
+  .chip-more,
+  .memory-renew {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    background: var(--bg-elevated);
+  }
+  .composer-row {
+    align-items: flex-start;
+    gap: var(--space-2);
+  }
+  .composer-input {
+    min-height: var(--hit);
+    padding-block: calc((var(--hit) - 2px - 1.4em) / 2);
+  }
+  .send,
+  .interrupt {
+    width: var(--hit);
+    height: var(--hit);
+  }
+
+  /* Tarjetas pendientes: cabecera (herramienta, título, contador) y opciones en la misma fila si caben. */
+  .perm,
+  .ask {
+    padding: var(--space-2) var(--space-3);
+  }
+  .perm {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+  .perm header {
+    flex: 1 1 140px;
+    min-width: 0;
+    align-items: center;
+  }
+  .perm-tool {
+    flex: none;
+  }
+  .perm-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .perm-options {
+    flex: none;
+    margin-top: 0;
+    gap: var(--space-2);
+  }
+  .perm-option,
+  .ask .primary {
+    padding: 0 var(--space-3);
+  }
+  .perm pre.output {
+    order: 3;
+    flex: 0 0 100%;
+    max-height: 4.5em;
+    margin: 0;
+  }
+  .perm-result {
+    margin: 0;
+  }
+  /* La ayuda «Pulsa 1-2…» pasa a `sr-only` (blocks.tsx) y la fieldset la enlaza con aria-describedby. */
+  .pending-nav {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-2);
+    margin-left: auto;
+    color: var(--warn);
+    font-size: var(--text-xs);
+  }
+  .ask .pending-nav {
+    display: flex;
+    justify-content: flex-end;
+  }
+  .ask fieldset {
+    margin-bottom: var(--space-2);
+  }
+  .ask legend {
+    margin-bottom: var(--space-1);
+  }
 }

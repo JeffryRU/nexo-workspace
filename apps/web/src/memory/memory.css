@@ -157,11 +157,6 @@
   padding: 0 var(--space-4);
   color: var(--ok);
 }
-@media (max-height: 480px) {
-  .memory-bar {
-    padding-block: 0;
-  }
-}
 .memory-bar [aria-busy="true"] {
   opacity: var(--opacity-dim);
 }
