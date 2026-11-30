@@ -59,19 +59,22 @@ export function createActions(deps: {
   const { store, ui } = deps
   const spawning = new Set<string>()
 
-  /** `quietMissing`: un `NOT_FOUND` (la terminal ya no existe) no es un error para el usuario. */
+  /**
+   * `quietMissing`: un `NOT_FOUND` (la terminal ya no existe) no es un error para el usuario.
+   * `quietIf`: otros fallos esperados que tampoco se avisan.
+   */
   async function run<T>(
     fn: (c: CallClient) => Promise<T>,
-    options: { quietMissing?: boolean } = {},
+    options: { quietMissing?: boolean; quietIf?: (code: unknown) => boolean } = {},
   ): Promise<T | undefined> {
     const client = deps.client()
     if (client === undefined) return undefined
     try {
       return await fn(client)
     } catch (error) {
-      if (options.quietMissing === true && (error as { code?: unknown }).code === 'NOT_FOUND') {
-        return undefined
-      }
+      const code = (error as { code?: unknown } | null)?.code
+      if (options.quietMissing === true && code === 'NOT_FOUND') return undefined
+      if (options.quietIf?.(code) === true) return undefined
       const message = error instanceof Error ? error.message : String(error)
       ui.showError(format(es.errors.generic, { message }))
       return undefined
@@ -269,7 +272,13 @@ export function createActions(deps: {
       if (spawning.has(paneId)) return
       spawning.add(paneId)
       try {
-        await run((c) => c.call('terminal.spawn', { paneId, cols, rows }), { quietMissing: true })
+        await run((c) => c.call('terminal.spawn', { paneId, cols, rows }), {
+          quietMissing: true,
+          // Si el panel se cerró mientras arrancaba su terminal (el daemon responde CONFLICT), el
+          // usuario lo cerró a propósito: no hay nada que avisar.
+          quietIf: (code) =>
+            code === 'CONFLICT' && findPaneTab(store.snapshot(), paneId) === undefined,
+        })
       } finally {
         spawning.delete(paneId)
       }

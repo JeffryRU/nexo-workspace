@@ -144,6 +144,28 @@ describe('acciones', () => {
     expect(ui.error()).toBeUndefined()
   })
 
+  it('un CONFLICT al crear la terminal de un panel ya cerrado no se avisa; con el panel vivo, sí', async () => {
+    const { actions, client, ui, store } = setup()
+    store.applySnapshot(snapshotOf([mkWorkspace('w1', [mkTab('t1', ['vivo'])])], 2))
+    const conflict = Object.assign(new Error('el panel se cerró mientras se creaba la terminal'), {
+      code: 'CONFLICT',
+    })
+    client.handlers.set('terminal.spawn', () => {
+      throw conflict
+    })
+    await actions.spawn(pid('cerrado'), 80, 24)
+    expect(ui.error()).toBeUndefined()
+    await actions.spawn(pid('vivo'), 80, 24)
+    expect(ui.error()).toContain('se cerró')
+    ui.dismissError()
+    // Otro código con el panel ya cerrado sigue avisándose.
+    client.handlers.set('terminal.spawn', () => {
+      throw Object.assign(new Error('pty roto'), { code: 'INTERNAL' })
+    })
+    await actions.spawn(pid('cerrado'), 80, 24)
+    expect(ui.error()).toContain('pty roto')
+  })
+
   it('una terminal que ya no existe (NOT_FOUND) no se muestra como error; otros fallos sí', async () => {
     const { actions, client, ui } = setup()
     const missing = Object.assign(new Error('terminal inexistente'), { code: 'NOT_FOUND' })
