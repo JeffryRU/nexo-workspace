@@ -41,8 +41,8 @@
 }
 .companion-hide {
   position: absolute;
-  top: 4px;
-  right: 6px;
+  top: var(--space-2);
+  right: var(--space-3);
   /* Siempre visible (tenue): en pantallas táctiles no hay «pasar el ratón». */
   opacity: 0.55;
   transition: opacity 120ms;

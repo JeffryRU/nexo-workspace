@@ -78,8 +78,8 @@ kbd {
 }
 .vlist-end {
   position: absolute;
-  right: 18px;
-  bottom: 10px;
+  right: var(--space-5);
+  bottom: var(--space-3);
   border: 1px solid var(--border);
   background: var(--bg-elevated);
   border-radius: var(--radius-pill);
@@ -403,7 +403,7 @@ pre.output,
 .perm header {
   display: flex;
   gap: var(--space-3);
-  align-items: baseline;
+  align-items: center;
 }
 .perm-tool {
   font-family: var(--font-mono);
@@ -502,8 +502,18 @@ button:disabled {
   margin: 0;
   padding: 0;
 }
+.plan li {
+  display: flex;
+  gap: var(--space-3);
+}
+/* El icono ocupa la primera línea de texto, así que queda centrado con ella aunque el texto se parta. */
+.plan li .status-icon {
+  height: 1lh;
+}
 .plan li[data-status="completed"] {
   color: var(--fg-muted);
+}
+.plan li[data-status="completed"] .plan-text {
   text-decoration: line-through;
 }
 .plan li[data-status="in-progress"] {
@@ -679,6 +689,7 @@ select.chip {
 }
 .md li.task {
   list-style: none;
+  /* Casilla (13 px) y su hueco: la tarea queda alineada con el texto de los demás elementos. */
   margin-left: -18px;
 }
 .md blockquote {
