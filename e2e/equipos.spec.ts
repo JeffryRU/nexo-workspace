@@ -520,6 +520,122 @@ test.describe('equipos reales: matriz de tamaños, escalado y zoom (#85)', () =>
     })
   }
 
+  // Issue #87: líneas de conversación que quedan a la vista en el agente. Mide la altura de `.vlist` entre la altura
+  // de línea del texto. Los mínimos de 683×728 y 1280×720 son los valores de antes del modo compacto (sin regresión).
+  const LINES: {
+    name: string
+    width: number
+    height: number
+    dsf: number
+    split: boolean
+    pending: number
+    quiet: number
+  }[] = [
+    {
+      name: 'minimo-480x360',
+      width: 480,
+      height: 360,
+      dsf: 1,
+      split: false,
+      pending: 10,
+      quiet: 10,
+    },
+    {
+      name: 'media-683x728',
+      width: 683,
+      height: 728,
+      dsf: 1.25,
+      split: false,
+      pending: 23.2,
+      quiet: 25.5,
+    },
+    {
+      name: '1280x720',
+      width: 1280,
+      height: 720,
+      dsf: 1,
+      split: false,
+      pending: 22.8,
+      quiet: 25.1,
+    },
+    // Un panel dividido hacia abajo en una pantalla grande también es bajo: mismos objetivos que el mínimo.
+    {
+      name: '1280x720-dividido',
+      width: 1280,
+      height: 720,
+      dsf: 1,
+      split: true,
+      pending: 10,
+      quiet: 10,
+    },
+  ]
+  const visibleLines = (app: Page): Promise<number> =>
+    app
+      .locator('.tab-panel:visible .agent-panel .vlist')
+      .first()
+      .evaluate((el) => {
+        const blk = el.querySelector('.blk') ?? el
+        const lh = Number.parseFloat(getComputedStyle(blk).lineHeight) || 19.5
+        return Math.round((el.clientHeight / lh) * 10) / 10
+      })
+
+  for (const size of LINES) {
+    test(`agente: líneas de conversación visibles, ${size.name} (#87)`, async ({ browser }) => {
+      if (scene === undefined) throw new Error('sin escena')
+      const context = await browser.newContext({
+        viewport: { width: size.width, height: size.height },
+        deviceScaleFactor: size.dsf,
+      })
+      const app = await context.newPage()
+      await app.addInitScript(() => {
+        globalThis.__NEXO_E2E__ = true
+      })
+      const measured: Record<string, number> = {}
+      try {
+        await app.goto(scene.stack.url())
+        await expect(tab(app, 'base')).toBeAttached()
+        for (const [key, name, waitFor] of [
+          ['pending', 'permiso', '.perm.pending'],
+          ['quiet', 'conversacion', '.blk-text'],
+        ] as const) {
+          await openTab(app, name)
+          await expect(app.locator(`.tab-panel:visible ${waitFor}`).first()).toBeVisible()
+          if (size.split) {
+            await app
+              .locator('.tab-panel:visible .pane-header')
+              .getByTitle('Dividir hacia abajo')
+              .click()
+            await expect(app.locator('.tab-panel:visible .pane')).toHaveCount(2)
+          }
+          // La lista se reajusta al cambiar el espacio; se deja asentar antes de medir.
+          await app.waitForTimeout(500)
+          measured[key] = await visibleLines(app)
+          if (CAPTURAS !== undefined) {
+            mkdirSync(resolve(CAPTURAS), { recursive: true })
+            await app.screenshot({
+              path: join(resolve(CAPTURAS), `${size.name}__lineas-${key}.png`),
+            })
+          }
+          if (size.split) {
+            await app
+              .locator('.tab-panel:visible .pane:not(:has(.agent-panel))')
+              .getByTitle('Cerrar panel')
+              .click()
+            await expect(app.locator('.tab-panel:visible .pane')).toHaveCount(1)
+          }
+        }
+      } finally {
+        await context.close()
+      }
+      test.info().annotations.push({ type: 'lineas', description: JSON.stringify(measured) })
+      console.log(`LINEAS ${size.name} ${JSON.stringify(measured)}`)
+      expect(measured.pending, `${size.name}: con un permiso pendiente`).toBeGreaterThanOrEqual(
+        size.pending,
+      )
+      expect(measured.quiet, `${size.name}: sin nada pendiente`).toBeGreaterThanOrEqual(size.quiet)
+    })
+  }
+
   test('sin conexión: el aviso y el error caben y se pueden usar a los tamaños extremos', async ({
     browser,
   }) => {
