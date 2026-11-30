@@ -179,7 +179,9 @@ declare global {
   // Misma declaración que apps/web (solo existe con `__NEXO_E2E__`).
   var __NEXO_PERF__: { tabSwitch: number[]; tabSwitchRaw: number[] } | undefined
   var __NEXO_E2E__: boolean | undefined
-  var __NEXO_E2E_TERMS__: { element: HTMLElement; text: () => string }[] | undefined
+  var __NEXO_E2E_TERMS__:
+    | { element: HTMLElement; text: () => string; cols: number; rows: number }[]
+    | undefined
 }
 
 type Fixtures = { stack: Stack; app: Page }

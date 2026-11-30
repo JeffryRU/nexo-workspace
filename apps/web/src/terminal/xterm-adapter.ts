@@ -35,7 +35,9 @@ declare global {
   // Solo con `__NEXO_E2E__ = true` (lo pone la prueba antes de cargar la página): deja leer el búfer de cada
   // terminal desde Playwright. Sin esa bandera no se expone nada.
   var __NEXO_E2E__: boolean | undefined
-  var __NEXO_E2E_TERMS__: { element: HTMLElement; text: () => string }[] | undefined
+  var __NEXO_E2E_TERMS__:
+    | { element: HTMLElement; text: () => string; cols: number; rows: number }[]
+    | undefined
 }
 
 export type XtermFactory = () => XtermHandle
@@ -77,6 +79,12 @@ export function createXtermHandle(): XtermHandle {
   element.className = 'xterm-host'
   const probe = {
     element,
+    get cols() {
+      return term.cols
+    },
+    get rows() {
+      return term.rows
+    },
     text: () => {
       const lines: string[] = []
       for (let i = 0; i < term.buffer.active.length; i++) {
