@@ -1,0 +1,56 @@
+# Iconos y alineación de cajas (issue #90)
+
+Reglas de diseño que la interfaz cumple y que se comprueban solas. Complementa a [`responsive.md`](responsive.md).
+
+## Iconos
+
+El componente `Icon` (`apps/web/src/ui/Icon.tsx`) pinta SVG en línea: `viewBox="0 0 24 24"`, `fill="none"`,
+`stroke="currentColor"`, trazo de **1,75** con extremos y uniones redondeados. Solo `stop`, `circle-half` y `ellipsis`
+llevan formas rellenas (siempre `currentColor`). Nunca se pone `width`/`height` en el SVG: el tamaño sale de una clase.
+
+| Token       | Clase     |  px | Uso                                                                                                                       |
+| ----------- | --------- | --: | ------------------------------------------------------------------------------------------------------------------------- |
+| `--icon-sm` | `icon-sm` |  14 | Dentro de texto o de controles pequeños: cerrar pestaña, chevron de bloque plegable, estado de acción o de plan, «Volver» |
+| `--icon-md` | `icon-md` |  16 | Por omisión: botones de icono (`--hit` 28 px), barra de estado, fichas, cabeceras de panel y de diálogo                   |
+| `--icon-lg` | `icon-lg` |  20 | Reservado para elementos destacados (hoy sin usos)                                                                        |
+
+Reglas:
+
+- Los tres tamaños son **pares**: un icono de 14, 16 o 20 px en un botón de 28 px deja 7, 6 o 4 px a cada lado, siempre
+  píxeles enteros con escala 1. Con escalas fraccionarias (1,25 y 1,5) Chromium reparte el redondeo por su cuenta; lo
+  que se vigila es que el centro del `<svg>` coincida con el del botón (tolerancia 0,5 px).
+- Ningún glifo de texto o emoji hace de icono (×, ↑, ⋯, ▸, ✓, ○, ●, ◐…). El plan del agente usa `circle`,
+  `circle-half` y `check`. El signo «−» de las estadísticas de un diff es tipografía, no un icono.
+- Todo botón que solo tiene icono lleva `aria-label` y `title`. Los iconos son `aria-hidden`.
+- Si hace falta un icono nuevo: coordenadas dentro de 24, a ser posible enteras (o múltiplos de 1,5, que a 16 px caen en
+  la rejilla), y registrarlo en `ICONS` (el registro lo valida `Icon.design.test.tsx`).
+
+## Alineación y espaciado
+
+- Los espacios salen de `--space-1..6` (2, 4, 8, 12, 16, 24 px). Los valores fuera de escala se dejan solo con motivo y
+  con un comentario (p. ej. `margin-left: -18px` de las tareas de Markdown, que compensa la casilla).
+- Filas (`ROW_SELECTORS` en `e2e/alineacion.ts`): cabecera de panel, barra de pestañas y cada pestaña, barra de estado,
+  cabecera de diálogo, cabecera de la barra lateral, fichas, cabecera de tarjeta de permiso, botones de permiso, barra
+  de búsqueda… Los hijos directos comparten el centro vertical con 1 px de tolerancia.
+- Los diálogos comparten relleno de cabecera (`.dialog-header`) y de cuerpo (`.dialog-body`); las tarjetas de permiso,
+  de pregunta, de plan y de error comparten el suyo (`var(--space-3) var(--space-4)`).
+- La cabecera de permiso (etiqueta de la herramienta, título y contador) alinea por el centro, no por la línea base:
+  la etiqueta es monoespaciada y más pequeña, y por línea base quedaba 1,5 px por encima del resto.
+
+## Fuentes y Windows
+
+`--font-mono` pone delante fuentes que existen en cada sistema: las Nerd Font del usuario, `Cascadia Mono` y `Consolas`
+(Windows), `Menlo` (macOS), `DejaVu Sans Mono` y `Liberation Mono` (Linux). No se empaqueta ninguna fuente.
+
+El CI corre un subconjunto de la matriz en `windows-latest` (`equipos-windows`: 1280×720 a 1, 1920×1080 a 1,25 y 1,5) y
+sube las capturas como artefacto `capturas-equipos-windows`. La comprobación de ajuste de la terminal tolera que sobre
+hasta el 20 % del ancho en Linux (antes 30 %; se miden hasta 16 %) (la fuente de reserva mide la celda distinto) y el 10 % en Windows
+(`NEXO_EQUIPOS_TERM_SLACK` lo cambia).
+
+## Comprobaciones automáticas
+
+- `apps/web/src/ui/Icon.design.test.tsx`: registro de iconos (viewBox, trazo, rellenos, coordenadas), tamaños en tokens
+  pares, sin tamaños sueltos en CSS ni en `<Icon size>`, sin glifos de texto en TSX y botones de icono con `aria-label` y
+  `title`.
+- `e2e/alineacion.ts`, llamada desde `equipos.spec.ts` en cada vista y combinación: centrado de iconos (0,5 px), centro
+  vertical de las filas (1 px) y coherencia de rellenos entre diálogos y entre tarjetas.
