@@ -4,6 +4,7 @@ const state = vi.hoisted(() => ({
   webglThrows: false,
   webglInstances: [] as { dispose: ReturnType<typeof vi.fn>; lose: () => void }[],
   terminals: [] as Record<string, unknown>[],
+  fits: 0,
 }))
 
 vi.mock('@xterm/xterm', () => ({
@@ -39,7 +40,9 @@ vi.mock('@xterm/xterm', () => ({
 vi.mock('@xterm/xterm/css/xterm.css', () => ({}))
 vi.mock('@xterm/addon-fit', () => ({
   FitAddon: class {
-    fit() {}
+    fit() {
+      state.fits++
+    }
   },
 }))
 vi.mock('@xterm/addon-search', () => ({
@@ -75,6 +78,7 @@ beforeEach(() => {
   state.webglThrows = false
   state.webglInstances.length = 0
   state.terminals.length = 0
+  state.fits = 0
 })
 
 describe('createXtermHandle', () => {
@@ -141,6 +145,63 @@ describe('createXtermHandle', () => {
     // y se puede volver a intentar
     h.setWebgl(true)
     expect(h.webglActive).toBe(true)
+  })
+
+  it('vuelve a ajustar al cargar WebGL, al soltarlo y al perder el contexto (la celda cambia de medida)', () => {
+    const h = createXtermHandle()
+    Object.defineProperty(h.element, 'clientWidth', { value: 500 })
+    Object.defineProperty(h.element, 'clientHeight', { value: 300 })
+    h.mount(document.createElement('div'))
+    h.setWebgl(true)
+    expect(state.fits).toBe(1)
+    h.setWebgl(false)
+    expect(state.fits).toBe(2)
+    h.setWebgl(true)
+    state.webglInstances[1]?.lose()
+    expect(state.fits).toBe(4)
+    h.setWebgl(false) // ya sin WebGL: nada que reajustar
+    expect(state.fits).toBe(4)
+    h.dispose()
+    expect(state.fits).toBe(4)
+  })
+
+  it('vuelve a medir y ajustar al cargar fuentes y al cambiar de escala, y deja de oír al liberar', () => {
+    const fontListeners = new Set<() => void>()
+    const mediaListeners = new Set<() => void>()
+    Object.defineProperty(document, 'fonts', {
+      configurable: true,
+      value: {
+        ready: new Promise(() => {}),
+        addEventListener: (_t: string, cb: () => void) => fontListeners.add(cb),
+        removeEventListener: (_t: string, cb: () => void) => fontListeners.delete(cb),
+      },
+    })
+    window.matchMedia = ((_q: string) => ({
+      addEventListener: (_t: string, cb: () => void) => mediaListeners.add(cb),
+      removeEventListener: (_t: string, cb: () => void) => mediaListeners.delete(cb),
+    })) as unknown as typeof window.matchMedia
+    try {
+      const h = createXtermHandle()
+      Object.defineProperty(h.element, 'clientWidth', { value: 500 })
+      Object.defineProperty(h.element, 'clientHeight', { value: 300 })
+      h.mount(document.createElement('div'))
+      const term = state.terminals[0] as { options: { fontFamily: string } }
+      const family = term.options.fontFamily
+      for (const cb of [...fontListeners]) cb()
+      expect(state.fits).toBe(1)
+      expect(term.options.fontFamily).toBe(family)
+      Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 1.5 })
+      for (const cb of [...mediaListeners]) cb()
+      expect(state.fits).toBe(2)
+      expect(term.options.fontFamily).toBe(family)
+      h.dispose()
+      expect(fontListeners.size).toBe(0)
+      expect(mediaListeners.size).toBe(0)
+    } finally {
+      Reflect.deleteProperty(document, 'fonts')
+      Reflect.deleteProperty(window, 'matchMedia')
+      Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 1 })
+    }
   })
 
   it('fit devuelve undefined si el contenedor no tiene tamaño', () => {

@@ -43,9 +43,14 @@ Reglas:
 (Windows), `Menlo` (macOS), `DejaVu Sans Mono` y `Liberation Mono` (Linux). No se empaqueta ninguna fuente.
 
 El CI corre un subconjunto de la matriz en `windows-latest` (`equipos-windows`: 1280×720 a 1, 1920×1080 a 1,25 y 1,5) y
-sube las capturas como artefacto `capturas-equipos-windows`. La comprobación de ajuste de la terminal tolera que sobren
-32 px más el 15 % del ancho en Linux (antes el 30 %; la fuente de reserva mide la celda distinto) y 32 px más el 10 % en Windows
-(`NEXO_EQUIPOS_TERM_SLACK` lo cambia).
+sube las capturas como artefacto `capturas-equipos-windows`. La comprobación de ajuste de la terminal es la misma
+en Linux y en Windows: no sobra una fila entera ni más de una celda de ancho más el hueco de la barra de desplazamiento
+(14 px que reserva `FitAddon`) y el relleno de xterm (#93; antes toleraba 32 px más el 15 % o el 10 % del ancho).
+
+La celda de la terminal la mide xterm según el renderer: el DOM usa el ancho real del carácter (7,83 px) y WebGL lo redondea
+hacia abajo a píxeles de pantalla (7 px a escala 1). Por eso `xterm-adapter.ts` vuelve a ajustar al cargar o soltar WebGL, al
+cargar las fuentes y al cambiar `devicePixelRatio` (`metrics.ts`); si no, las columnas salen calculadas con la celda del DOM
+y la terminal deja sin usar un 10–15 % del ancho.
 
 ## Comprobaciones automáticas
 

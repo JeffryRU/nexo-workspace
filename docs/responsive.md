@@ -35,7 +35,10 @@ En cada vista se comprueba (`audit`):
 - sin desbordamiento del documento ni de los contenedores clave (tolerancia de 1 px);
 - ningún interactivo fuera de la ventana, recortado ni tapado (`elementFromPoint` en su centro);
 - los diálogos caben en la ventana y su cuerpo se desplaza, con la cabecera alcanzable;
-- cada xterm con tamaño válido, sin barra horizontal y con la última fila entera;
+- cada xterm con tamaño válido, sin barra horizontal, con la última fila entera y bien ajustada (#93): no sobra una
+  fila entera ni más de una celda de ancho más los 14 px de barra de desplazamiento que reserva `FitAddon` y el relleno
+  de xterm. Es igual en Linux y en Windows, y se cumple a escala 1, 1,25 y 1,5; el adaptador vuelve a ajustar al
+  cargar o soltar WebGL (que redondea la celda a píxeles de pantalla), al cargar fuentes y al cambiar `devicePixelRatio`;
 - objetivos de clic de al menos 24 px;
 - el texto con elipsis lleva `title` y el texto no se corta sin elipsis;
 - el ancho de lectura del agente no pasa de `--reading-width` (880 px).
