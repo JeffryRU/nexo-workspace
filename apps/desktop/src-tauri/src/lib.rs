@@ -10,6 +10,7 @@ mod navigation;
 mod notifications;
 mod settings;
 mod state_dir;
+mod window_size;
 
 use launcher::{ensure_daemon, LaunchConfig};
 use navigation::Navigation;
@@ -104,9 +105,19 @@ fn build_window(app: &AppHandle, dev: bool) -> tauri::Result<WebviewWindow> {
         }
         Navigation::Block => false,
     };
+    // Área útil del monitor principal en px lógicos: la ventana no nace más grande que la pantalla.
+    let area = app.primary_monitor().ok().flatten().map(|m| {
+        let work = m.work_area();
+        let scale = m.scale_factor();
+        (
+            work.size.width as f64 / scale,
+            work.size.height as f64 / scale,
+        )
+    });
+    let (width, height) = window_size::initial_size(WINDOW_SIZE, WINDOW_MIN_SIZE, area);
     WebviewWindowBuilder::new(app, MAIN_WINDOW, WebviewUrl::App("index.html".into()))
         .title("Nexo Workspace")
-        .inner_size(WINDOW_SIZE.0, WINDOW_SIZE.1)
+        .inner_size(width, height)
         .min_inner_size(WINDOW_MIN_SIZE.0, WINDOW_MIN_SIZE.1)
         .on_navigation(handle_nav)
         .on_new_window(move |url, _features| {
