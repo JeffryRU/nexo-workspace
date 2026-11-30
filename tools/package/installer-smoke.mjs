@@ -17,9 +17,27 @@ const WINDOWS = process.platform === 'win32'
 const log = (message) => console.log(`[installers] ${message}`)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
+// Ningún comando externo (instalador, msiexec, desinstalador, `daemon stop`) puede colgar el job
+// hasta su límite de 60 min sin dejar rastro: pasado este plazo se mata y la prueba falla con el nombre.
+const RUN_TIMEOUT_MS = Number(process.env.NEXO_SMOKE_RUN_TIMEOUT_MS ?? 300_000)
+
 function run(command, args, options = {}) {
-  const result = spawnSync(command, args, { encoding: 'utf8', windowsHide: true, ...options })
+  log(`$ ${command} ${args.join(' ')}`)
+  const started = Date.now()
+  const result = spawnSync(command, args, {
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: RUN_TIMEOUT_MS,
+    killSignal: 'SIGKILL',
+    ...options,
+  })
+  if (result.error?.code === 'ETIMEDOUT') {
+    throw new Error(
+      `${command} ${args.join(' ')} no terminó en ${RUN_TIMEOUT_MS / 1000} s\n${result.stdout ?? ''}\n${result.stderr ?? ''}`,
+    )
+  }
   if (result.error) throw new Error(`${command} no se pudo ejecutar: ${result.error.message}`)
+  log(`  → ${result.status} en ${((Date.now() - started) / 1000).toFixed(1)} s`)
   return result
 }
 
