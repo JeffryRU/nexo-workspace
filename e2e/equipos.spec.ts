@@ -2,7 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import type { Page } from '@playwright/test'
-import { audit, type Combo, matrix } from './equipos.ts'
+import { auditAlignment, comparePadding, type PaddingMetrics } from './alineacion.ts'
+import { AUDIT_DEFAULTS, audit, type Combo, matrix } from './equipos.ts'
 import { FAKE_CODEX } from './providers.ts'
 import { robiPackage } from './robi.ts'
 import { ECHO_SCRIPT, expect, Stack, test } from './stack.ts'
@@ -24,6 +25,12 @@ const COMBOS = matrix(process.env.NEXO_EQUIPOS).filter(
 )
 const CAPTURAS = process.env.NEXO_EQUIPOS_CAPTURAS
 const ONLY = process.env.NEXO_EQUIPOS_SOLO
+// Con la fuente de reserva de Linux la celda de la terminal se mide distinto; en Windows (Cascadia Mono / Consolas)
+// la terminal debe quedar bien ajustada. Se puede forzar con NEXO_EQUIPOS_TERM_SLACK.
+const TERMINAL_SLACK = Number(
+  process.env.NEXO_EQUIPOS_TERM_SLACK ?? (process.platform === 'win32' ? 0.1 : 0.2),
+)
+const AUDIT = { ...AUDIT_DEFAULTS, terminalSlack: TERMINAL_SLACK }
 
 const MEMORY_FILLER = 'Usamos pnpm y Biome en este proyecto. '.repeat(120)
 const LONG = 'a'.repeat(260)
@@ -488,6 +495,7 @@ test.describe('equipos reales: matriz de tamaños, escalado y zoom (#85)', () =>
       globalThis.__NEXO_E2E__ = true
     })
     const problems: string[] = []
+    const padding: Record<string, PaddingMetrics> = {}
     try {
       await app.goto(scene.stack.url())
       await expect(tab(app, 'base')).toBeAttached()
@@ -498,7 +506,10 @@ test.describe('equipos reales: matriz de tamaños, escalado y zoom (#85)', () =>
         if (view.only === 'wide' && narrow(app)) continue
         await view.enter(app)
         await app.waitForTimeout(300)
-        for (const p of await audit(app)) problems.push(`${view.name}: ${p}`)
+        for (const p of await audit(app, AUDIT)) problems.push(`${view.name}: ${p}`)
+        const aligned = await auditAlignment(app)
+        for (const p of aligned.problems) problems.push(`${view.name}: ${p}`)
+        padding[view.name] = aligned.padding
         if (CAPTURAS !== undefined) {
           const out = resolve(CAPTURAS)
           mkdirSync(out, { recursive: true })
@@ -509,6 +520,7 @@ test.describe('equipos reales: matriz de tamaños, escalado y zoom (#85)', () =>
     } finally {
       await context.close()
     }
+    problems.push(...comparePadding(padding).map((p) => `rellenos: ${p}`))
     expect(problems, `${combo.name} (${combo.width}x${combo.height} @${combo.dsf})`).toEqual([])
   }
 

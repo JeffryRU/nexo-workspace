@@ -1,0 +1,170 @@
+import type { Page } from '@playwright/test'
+
+/**
+ * Centrado y distribución de cajas (issue #90). Mide por clases y roles, nunca por posiciones absolutas, y
+ * complementa a `audit` de `equipos.ts`:
+ * 1. el centro de la caja de cada `<svg class="icon">` coincide con el de su botón (o contenedor de icono) cuando
+ *    el icono es lo único visible;
+ * 2. los hijos directos de las filas de `ROW_SELECTORS` comparten el centro vertical;
+ * 3. se devuelven los rellenos de diálogos y tarjetas para compararlos entre vistas (`comparePadding`).
+ */
+
+/** Filas cuyos hijos directos deben compartir el centro vertical (cabeceras, barras, fichas, tarjetas…). */
+export const ROW_SELECTORS = [
+  '.pane-header',
+  '.pane-actions',
+  '.tabbar',
+  '.tabbar-actions',
+  '.tab',
+  '.statusbar',
+  '.statusbar-start',
+  '.statusbar-end',
+  '.dialog-header',
+  '.sidebar-header',
+  '.tab-row',
+  '.chips',
+  '.perm > header',
+  '.perm-options',
+  '.ask-header',
+  '.fold-head',
+  '.pending-nav',
+  '.history-toolbar',
+  '.searchbar',
+] as const
+
+export type AlignmentOptions = {
+  /** Tolerancia (px CSS) del centrado de un icono en su botón. */
+  iconTolerance: number
+  /** Tolerancia (px CSS) del centro vertical común de los hermanos de una fila. */
+  rowTolerance: number
+}
+
+export const ALIGNMENT_DEFAULTS: AlignmentOptions = { iconTolerance: 0.5, rowTolerance: 1 }
+
+/** Selector → relleno calculado (arriba derecha abajo izquierda) del primer elemento visible. */
+export type PaddingMetrics = Record<string, string>
+
+export type AlignmentReport = { problems: string[]; padding: PaddingMetrics }
+
+export async function auditAlignment(
+  page: Page,
+  options: AlignmentOptions = ALIGNMENT_DEFAULTS,
+): Promise<AlignmentReport> {
+  return page.evaluate(
+    ({ opts, rows }) => {
+      const problems: string[] = []
+      const tag = (el: Element): string => {
+        const cls =
+          typeof el.className === 'string' ? el.className.trim().split(/\s+/).slice(0, 2) : []
+        return `${el.tagName.toLowerCase()}${cls.length > 0 ? `.${cls.join('.')}` : ''}`
+      }
+      const label = (el: Element): string => {
+        const text = el.getAttribute('aria-label') ?? el.textContent ?? ''
+        return `${tag(el)}«${text.trim().replace(/\s+/g, ' ').slice(0, 24)}»`
+      }
+      const shown = (el: Element): boolean => {
+        const s = getComputedStyle(el)
+        if (s.display === 'none' || s.visibility === 'hidden') return false
+        const r = el.getBoundingClientRect()
+        return r.width > 0 && r.height > 0
+      }
+
+      // 1. Iconos centrados en su caja.
+      for (const svg of document.querySelectorAll<SVGElement>('svg.icon')) {
+        if (!shown(svg) || svg.closest('.xterm') !== null) continue
+        const host = svg.closest<HTMLElement>('button, [role="tab"], .status-icon, .chip-icon')
+        if (host === null || !shown(host)) continue
+        // Solo cuando el icono es el único contenido visible (los botones con texto alinean por la izquierda).
+        const lonely = [...host.childNodes].every((n) => {
+          if (n === svg) return true
+          if (n.nodeType === 3) return (n.textContent ?? '').trim() === ''
+          if (!(n instanceof HTMLElement)) return true
+          return n.matches('.sr-only') || n.contains(svg) || !shown(n)
+        })
+        if (!lonely) continue
+        const a = svg.getBoundingClientRect()
+        const b = host.getBoundingClientRect()
+        const dx = Math.abs(a.left + a.width / 2 - (b.left + b.width / 2))
+        const dy = Math.abs(a.top + a.height / 2 - (b.top + b.height / 2))
+        if (dx > opts.iconTolerance || dy > opts.iconTolerance)
+          problems.push(
+            `icono descentrado (${dx.toFixed(2)}, ${dy.toFixed(2)}) px en ${label(host)}`,
+          )
+      }
+
+      // 2. Hermanos de una fila con el mismo centro vertical.
+      for (const row of document.querySelectorAll<HTMLElement>(rows.join(','))) {
+        if (!shown(row) || row.closest('.xterm') !== null) continue
+        const s = getComputedStyle(row)
+        if (s.display !== 'flex' && s.display !== 'inline-flex' && s.display !== 'grid') continue
+        if (s.flexWrap === 'wrap' || s.flexDirection === 'column') continue
+        const kids = [...row.children].filter((c) => {
+          if (!shown(c) || c.matches('.sr-only')) return false
+          const p = getComputedStyle(c).position
+          return p !== 'absolute' && p !== 'fixed'
+        })
+        if (kids.length < 2) continue
+        const centers = kids.map((c) => {
+          const r = c.getBoundingClientRect()
+          return r.top + r.height / 2
+        })
+        const sorted = [...centers].sort((x, y) => x - y)
+        const median = sorted[Math.floor(sorted.length / 2)] ?? 0
+        kids.forEach((c, i) => {
+          const d = Math.abs((centers[i] ?? 0) - median)
+          if (d > opts.rowTolerance)
+            problems.push(`${label(c)} a ${d.toFixed(2)} px del centro de la fila ${tag(row)}`)
+        })
+      }
+
+      // 3. Rellenos comparables entre vistas.
+      const padding: Record<string, string> = {}
+      for (const sel of ['.dialog-header', '.dialog-body', '.perm', '.ask']) {
+        const el = document.querySelector<HTMLElement>(sel)
+        if (el === null || !shown(el)) continue
+        const s = getComputedStyle(el)
+        padding[sel] = `${s.paddingTop} ${s.paddingRight} ${s.paddingBottom} ${s.paddingLeft}`
+      }
+      return { problems: [...new Set(problems)], padding }
+    },
+    { opts: options, rows: [...ROW_SELECTORS] },
+  )
+}
+
+type Groups = Map<string, string[]>
+
+function group(
+  byView: Record<string, PaddingMetrics>,
+  sel: string,
+  keep: (view: string) => boolean,
+): Groups {
+  const groups: Groups = new Map()
+  for (const [view, m] of Object.entries(byView)) {
+    const value = m[sel]
+    if (value === undefined || !keep(view)) continue
+    groups.set(value, [...(groups.get(value) ?? []), view])
+  }
+  return groups
+}
+
+const summarize = (g: Groups): string =>
+  [...g].map(([value, views]) => `${value} (${views.join(', ')})`).join(' | ')
+
+/**
+ * Coherencia de rellenos entre vistas: todos los diálogos comparten el de su cabecera y su cuerpo, y las tarjetas
+ * de permiso y de pregunta comparten el suyo. Devuelve los problemas (vacío si todo coincide).
+ */
+export function comparePadding(byView: Record<string, PaddingMetrics>): string[] {
+  const problems: string[] = []
+  const notAgent = (view: string): boolean => !view.startsWith('agente-')
+  for (const sel of ['.dialog-header', '.dialog-body']) {
+    const g = group(byView, sel, notAgent)
+    if (g.size > 1) problems.push(`relleno de ${sel} distinto entre diálogos: ${summarize(g)}`)
+  }
+  const cards: Groups = new Map()
+  for (const sel of ['.perm', '.ask'])
+    for (const [value, views] of group(byView, sel, () => true))
+      cards.set(value, [...(cards.get(value) ?? []), ...views.map((v) => `${sel} en ${v}`)])
+  if (cards.size > 1) problems.push(`relleno de las tarjetas distinto: ${summarize(cards)}`)
+  return problems
+}
