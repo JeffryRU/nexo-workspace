@@ -28,7 +28,7 @@ const ONLY = process.env.NEXO_EQUIPOS_SOLO
 // Con la fuente de reserva de Linux la celda de la terminal se mide distinto; en Windows (Cascadia Mono / Consolas)
 // la terminal debe quedar bien ajustada. Se puede forzar con NEXO_EQUIPOS_TERM_SLACK.
 const TERMINAL_SLACK = Number(
-  process.env.NEXO_EQUIPOS_TERM_SLACK ?? (process.platform === 'win32' ? 0.1 : 0.2),
+  process.env.NEXO_EQUIPOS_TERM_SLACK ?? (process.platform === 'win32' ? 0.1 : 0.15),
 )
 const AUDIT = { ...AUDIT_DEFAULTS, terminalSlack: TERMINAL_SLACK }
 

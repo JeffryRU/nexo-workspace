@@ -804,7 +804,7 @@ select.chip {
     flex: 1 1 0;
   }
   .chip-more,
-  .memory-renew {
+  .memory-renew-button {
     border: 1px solid var(--border);
     border-radius: var(--radius-pill);
     background: var(--bg-elevated);

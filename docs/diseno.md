@@ -43,8 +43,8 @@ Reglas:
 (Windows), `Menlo` (macOS), `DejaVu Sans Mono` y `Liberation Mono` (Linux). No se empaqueta ninguna fuente.
 
 El CI corre un subconjunto de la matriz en `windows-latest` (`equipos-windows`: 1280×720 a 1, 1920×1080 a 1,25 y 1,5) y
-sube las capturas como artefacto `capturas-equipos-windows`. La comprobación de ajuste de la terminal tolera que sobre
-hasta el 20 % del ancho en Linux (antes 30 %; se miden hasta 16 %) (la fuente de reserva mide la celda distinto) y el 10 % en Windows
+sube las capturas como artefacto `capturas-equipos-windows`. La comprobación de ajuste de la terminal tolera que sobren
+32 px más el 15 % del ancho en Linux (antes el 30 %; la fuente de reserva mide la celda distinto) y 32 px más el 10 % en Windows
 (`NEXO_EQUIPOS_TERM_SLACK` lo cambia).
 
 ## Comprobaciones automáticas

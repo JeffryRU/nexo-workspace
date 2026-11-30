@@ -70,7 +70,7 @@ export function MemoryBar(props: { model: AgentPaneModel; inline?: boolean }) {
         >
           <button
             type="button"
-            class="icon-button memory-renew"
+            class="icon-button memory-renew-button"
             title={es.memory.renewTitle}
             aria-label={busy() ? es.memory.renewing : es.memory.renew}
             disabled={!canRenew()}
