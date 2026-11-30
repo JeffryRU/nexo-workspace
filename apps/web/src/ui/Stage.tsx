@@ -15,7 +15,7 @@ export function Stage() {
   const { store } = useModel()
   const current = useCurrentWorkspaceId()
   return (
-    <div class="stage">
+    <main class="stage" aria-label={es.stage.label}>
       <For each={store.state.workspaces}>
         {(w) => (
           <For each={w.tabs}>
@@ -45,6 +45,6 @@ export function Stage() {
           <p class="stage-empty">{es.tabs.emptyWorkspace}</p>
         </Show>
       </Show>
-    </div>
+    </main>
   )
 }

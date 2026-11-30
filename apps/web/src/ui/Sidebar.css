@@ -79,15 +79,22 @@
   background: var(--bg-active);
   color: var(--fg-strong);
 }
+/* Con `opacity` y no con `visibility: hidden`: un botón oculto así no recibe foco, y con Shift+Tab desde la lista de
+   pestañas se saltaba el de cerrar el espacio (#94). Oculto con opacidad sigue en el orden de Tab y se muestra al
+   enfocarlo. */
 .ws-row .icon-button {
-  visibility: hidden;
+  opacity: 0;
 }
 .ws-row:hover .icon-button,
 .ws-row:focus-within .icon-button {
-  visibility: visible;
+  opacity: var(--opacity-subtle);
+}
+.ws-row .icon-button:hover,
+.ws-row .icon-button:focus-visible {
+  opacity: 1;
 }
 @media (hover: none) {
   .ws-row .icon-button {
-    visibility: visible;
+    opacity: var(--opacity-subtle);
   }
 }

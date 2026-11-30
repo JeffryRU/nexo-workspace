@@ -61,6 +61,15 @@ describe('panel viewer en la web', () => {
     expect(app.xterms.size).toBe(0)
   })
 
+  it('el cuerpo con desplazamiento es una región con nombre alcanzable con teclado', async () => {
+    const { app } = await mountViewer({ '/work/docs/LEEME.md': md('# Hola') })
+    await until(() => app.container.querySelector('.viewer-markdown'))
+    const body = app.container.querySelector('.viewer-body') as HTMLElement
+    expect(body.tagName).toBe('SECTION')
+    expect(body.getAttribute('aria-label')).toBe('Contenido del archivo')
+    expect(body.tabIndex).toBe(0)
+  })
+
   it('un visor sin archivo lo dice', async () => {
     const { app } = await mountViewer({}, null)
     await tick()

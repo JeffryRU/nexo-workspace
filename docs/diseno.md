@@ -59,3 +59,53 @@ y la terminal deja sin usar un 10–15 % del ancho.
   `title`.
 - `e2e/alineacion.ts`, llamada desde `equipos.spec.ts` en cada vista y combinación: centrado de iconos (0,5 px), centro
   vertical de las filas (1 px) y coherencia de rellenos entre diálogos y entre tarjetas.
+
+# Accesibilidad (issue #94)
+
+Objetivo: WCAG 2.1 AA. Se comprueba solo con `e2e/accesibilidad.spec.ts` (axe con las etiquetas `wcag2a`, `wcag2aa`,
+`wcag21a` y `wcag21aa`, a 1280×720 y en el cajón de 683×728) sobre la misma escena de `equipos.spec.ts`
+(`e2e/escena.ts`). Las violaciones `serious` y `critical` hacen fallar la prueba; las `moderate` y `minor` quedan en un
+informe adjunto al resultado de Playwright (`axe-no-bloqueantes-*.txt`). No se excluye nada del análisis: axe también
+revisa el DOM de xterm. Un id repetido se comprueba aparte (axe retiró esa regla).
+
+## Contraste mínimo
+
+| Qué                                                                | Mínimo | Dónde se comprueba                                     |
+| ------------------------------------------------------------------ | -----: | ------------------------------------------------------ |
+| Texto (`--fg`, `--fg-strong`, `--fg-muted`, acentos de estado)     |  4,5:1 | `e2e/test/accesibilidad.test.ts` (tokens) y axe        |
+| Texto atenuado sobre hover (`--bg-hover`) y activo (`--bg-active`) |  4,5:1 | `e2e/test/accesibilidad.test.ts`                       |
+| Anillo de foco, iconos y bordes que transmiten estado              |    3:1 | `e2e/test/accesibilidad.test.ts` y el recorrido de Tab |
+
+- Los colores se ajustan en los tokens de `apps/web/src/styles/app.css`, nunca con un color suelto en un componente.
+- No se atenúa un texto con `opacity`: baja el contraste sin que un token lo refleje. Se usa `--fg-muted`. `opacity` solo
+  vale en controles deshabilitados (WCAG los exime) y en animaciones.
+- `--fg-muted` pasó de `#7f848e` a `#979da8`: sobre `--bg-elevated` con hover pasó de 3,87:1 a 5,34:1 y con el
+  fondo activo de 3,42:1 a 4,72:1 (el peor caso). El resto de tokens de texto ya superaba 4,5:1.
+
+## Foco y teclado
+
+- Todo control alcanzable con teclado muestra `:focus-visible` con un anillo de 2 px de `--focus-ring` (7:1 sobre las
+  superficies). Nunca se pone `outline: none` sin un indicador equivalente.
+- Orden de Tab: barra lateral, pestañas, panel y barra de estado. Las pestañas usan tabindex itinerante (solo la
+  seleccionada está en el orden; flechas, Inicio y Fin mueven). El botón de cerrar de cada pestaña queda fuera del
+  árbol de accesibilidad (`aria-hidden`, `tabindex=-1`) porque un `tablist` solo puede contener pestañas; con teclado
+  se cierra con Alt+Shift+W.
+- La terminal consume Tab (va al intérprete de órdenes): es la única excepción a «sin trampas de foco» y se sale de
+  ella con Alt+flechas, que mueven el foco entre paneles.
+- Los diálogos (`Dialog`) y el cajón de espacios enfocan su caja al abrir, atrapan Tab y Shift+Tab, se cierran con Esc y
+  devuelven el foco a lo que lo tenía.
+- Un área con desplazamiento propio (el cuerpo del visor) es alcanzable con teclado: `tabindex="0"`, `role="region"` y
+  nombre.
+
+## Estructura
+
+- `main` (área de trabajo: pestañas y paneles), `nav` con nombre (espacios de trabajo) y `contentinfo` (barra de estado).
+  Los diálogos son `role="dialog"` con `aria-modal` y nombre.
+- Los controles que solo tienen icono llevan `aria-label` (ver arriba). Los encabezados no saltan de nivel.
+
+## Movimiento reducido
+
+Con `prefers-reduced-motion: reduce` no hay animaciones ni transiciones: cada componente que anima (mascota, spinners,
+pulsos, desvanecidos de pestañas y del cajón) lleva su bloque `@media (prefers-reduced-motion: reduce)` junto a la
+animación. Toda animación o transición nueva trae el suyo. La mascota queda en su primer cuadro. La prueba lo mide en todas las vistas con `getComputedStyle` y `document.getAnimations()`, y comprueba que sin
+la preferencia sí hay movimiento (que la comprobación no sea vacía).

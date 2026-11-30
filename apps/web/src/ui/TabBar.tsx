@@ -155,9 +155,13 @@ export function TabBar() {
                           <AttentionCount count={attention.tabPending(t)} />
                         </button>
                       </InlineEdit>
+                      {/* Un `tablist` solo puede contener pestañas: el botón de cerrar queda fuera del árbol de
+                          accesibilidad y del orden de Tab. Con teclado se cierra con Alt+Shift+W (cierra el panel). */}
                       <button
                         type="button"
                         class="icon-button subtle tab-close"
+                        aria-hidden="true"
+                        tabIndex={-1}
                         title={es.tabs.closeTab}
                         aria-label={`${es.tabs.closeTab}: ${t.title}`}
                         onClick={() => void actions.closeTab(t.id)}

@@ -33,6 +33,7 @@ export const es = {
     closeMenu: 'Cerrar el menú de espacios',
     drawerLabel: 'Menú de espacios',
   },
+  stage: { label: 'Área de trabajo' },
   tabs: {
     label: 'Pestañas',
     newTab: 'Nueva pestaña',
@@ -109,6 +110,7 @@ export const es = {
   },
   viewer: {
     paneTitle: 'Visor',
+    contentLabel: 'Contenido del archivo',
     noFile: 'Sin archivo',
     loading: 'Cargando…',
     reload: 'Recargar',
