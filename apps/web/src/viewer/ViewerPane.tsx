@@ -147,7 +147,16 @@ export function ViewerPane(props: {
                 {es.viewer.reload}
               </button>
             </div>
-            <div class="viewer-body">
+            {/* Región con desplazamiento: WCAG 2.1.1 exige llegar a ella con teclado (axe: scrollable-region-focusable).
+                El tabindex se pone por ref porque `noNoninteractiveTabindex` de Biome no distingue un contenedor
+                desplazable de un `div` decorativo. */}
+            <section
+              class="viewer-body"
+              aria-label={es.viewer.contentLabel}
+              ref={(el) => {
+                el.tabIndex = 0
+              }}
+            >
               <Show when={file.error}>
                 <p class="viewer-notice" role="alert">
                   {format(es.viewer.error, { message: errorMessage() })}
@@ -159,7 +168,7 @@ export function ViewerPane(props: {
               <Show when={loaded()}>
                 {(f) => <Content load={f()} env={env()} pdfLoader={props.pdfLoader} />}
               </Show>
-            </div>
+            </section>
           </>
         )}
       </Show>
