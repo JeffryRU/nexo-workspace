@@ -1,7 +1,8 @@
 import type { PermissionMode, ProviderInfo } from '@nexo/contracts'
-import { createMemo, For, Show } from 'solid-js'
+import { createMemo, createSignal, createUniqueId, For, type JSX, Show } from 'solid-js'
 import { es, format } from '../i18n/es.ts'
 import { Icon } from '../ui/Icon.tsx'
+import { COMPOSER_MAX_ROWS, COMPOSER_MAX_ROWS_COMPACT, useCompact } from './compact.ts'
 import type { AgentPaneModel } from './pane-model.ts'
 
 export type ProvidersState = {
@@ -22,7 +23,7 @@ export function unavailableNote(p: Pick<ProviderInfo, 'name' | 'reason'>): strin
 }
 
 /** Alto del redactor en líneas: crece con el texto hasta un tope. */
-export function composerRows(text: string, max = 8): number {
+export function composerRows(text: string, max = COMPOSER_MAX_ROWS): number {
   let lines = 1
   for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 10) lines++
   return Math.min(max, lines)
@@ -37,9 +38,13 @@ export function Composer(props: {
   model: AgentPaneModel
   providers: ProvidersState
   defaultCwd: string | undefined
+  /** Se pinta al final de las fichas (en modo compacto, la memoria de la sesión). */
+  trailing?: JSX.Element
 }) {
   const m = props.model
   let area!: HTMLTextAreaElement
+  const compact = useCompact()
+  const moreId = createUniqueId()
 
   const all = () => props.providers.providers
   const available = () => all().filter((p) => p.available)
@@ -130,6 +135,203 @@ export function Composer(props: {
     </select>
   )
 
+  const providerSelect = () =>
+    select(
+      es.agent.chipProvider,
+      () => provider()?.id ?? '',
+      () => [
+        ...(provider() === undefined ? [{ value: '', label: '—', disabled: true }] : []),
+        ...all().map((p) => ({
+          value: p.id,
+          label: p.available ? p.name : format(es.agent.providerUnavailable, { name: p.name }),
+          disabled: !p.available,
+          ...(p.available || p.reason === undefined ? {} : { title: p.reason }),
+        })),
+      ],
+      (v) => {
+        m.provider.set(v)
+        m.modelChoice.set(undefined)
+        m.effort.set(undefined)
+        m.permissionMode.set(undefined)
+      },
+    )
+  const unavailableNotes = () => (
+    <For each={unavailable()}>
+      {(p) => (
+        <span class="chip error" role="note" title={p.reason}>
+          {unavailableNote(p)}
+        </span>
+      )}
+    </For>
+  )
+  const modelSelect = () => (
+    <Show when={(caps()?.models.length ?? 0) > 0}>
+      {select(
+        es.agent.chipModel,
+        modelId,
+        () => [
+          ...(modelId() === '' ? [{ value: '', label: es.agent.defaultOption }] : []),
+          ...(caps()?.models ?? []).map((x) => ({ value: x.id, label: x.label ?? x.id })),
+        ],
+        (v) => {
+          m.modelChoice.set(v)
+          m.effort.set(undefined)
+        },
+      )}
+    </Show>
+  )
+  const effortSelect = () => (
+    <Show when={efforts().length > 0}>
+      {select(
+        es.agent.chipEffort,
+        () => m.effort.get() ?? '',
+        () => [
+          { value: '', label: es.agent.defaultEffort },
+          ...efforts().map((x) => ({ value: x, label: effortName(x) })),
+        ],
+        (v) => m.effort.set(v === '' ? undefined : v),
+      )}
+    </Show>
+  )
+  const modeSelect = () =>
+    select(
+      es.agent.chipPermissions,
+      () => mode() ?? '',
+      () =>
+        (caps()?.permissionModes ?? []).map((x) => ({
+          value: x,
+          label: es.agent.permissionMode[x],
+        })),
+      (v) => m.permissionMode.set(v as PermissionMode),
+    )
+  const cwdInput = () => (
+    <input
+      type="text"
+      class="chip chip-cwd"
+      aria-label={es.agent.chipCwd}
+      title={es.agent.chipCwd}
+      placeholder={props.defaultCwd ?? es.agent.cwdPlaceholder}
+      value={m.cwd.get()}
+      maxLength={1024}
+      onInput={(e) => m.cwd.set(e.currentTarget.value)}
+    />
+  )
+
+  // Modo compacto con sesión: una sola fila resumida; el modelo y el esfuerzo van juntos con el proveedor y la
+  // carpeta es un icono con la ruta en `title` y en `aria-label`.
+  const summary = () =>
+    [
+      sessionProvider()?.name ?? session()?.provider ?? '',
+      ...(session()?.model ? [sessionModelLabel(session()?.model as string)] : []),
+      ...(session()?.effort ? [effortName(session()?.effort as string)] : []),
+    ]
+      .filter((x) => x !== '')
+      .join(' · ')
+  const summaryTitle = () =>
+    [
+      `${es.agent.chipProvider}: ${sessionProvider()?.name ?? session()?.provider ?? ''}`,
+      ...(session()?.model
+        ? [`${es.agent.chipModel}: ${sessionModelLabel(session()?.model as string)}`]
+        : []),
+      ...(session()?.effort
+        ? [`${es.agent.chipEffort}: ${effortName(session()?.effort as string)}`]
+        : []),
+    ].join(' · ')
+
+  const [more, setMore] = createSignal(false)
+  let moreButton!: HTMLButtonElement
+  const closeMore = () => {
+    setMore(false)
+    moreButton.focus()
+  }
+
+  const sessionChips = () =>
+    compact() ? (
+      <>
+        <span class="chip fixed ellipsis chip-summary" title={summaryTitle()}>
+          {summary()}
+        </span>
+        <span class="chip fixed" title={es.agent.chipPermissions}>
+          {es.agent.permissionMode[session()?.permissionMode ?? 'ask']}
+        </span>
+        <span
+          class="chip fixed chip-icon"
+          role="img"
+          title={session()?.cwd}
+          aria-label={format(es.agent.chipCwdValue, { cwd: session()?.cwd ?? '' })}
+        >
+          <Icon name="folder" />
+        </span>
+      </>
+    ) : (
+      <>
+        <span class="chip fixed" title={es.agent.chipProvider}>
+          {sessionProvider()?.name ?? session()?.provider ?? ''}
+        </span>
+        <Show when={session()?.model}>
+          {(x) => (
+            <span class="chip fixed" title={es.agent.chipModel}>
+              {sessionModelLabel(x())}
+            </span>
+          )}
+        </Show>
+        <Show when={session()?.effort}>
+          {(x) => (
+            <span class="chip fixed" title={es.agent.chipEffort}>
+              {effortName(x())}
+            </span>
+          )}
+        </Show>
+        <span class="chip fixed" title={es.agent.chipPermissions}>
+          {es.agent.permissionMode[session()?.permissionMode ?? 'ask']}
+        </span>
+        <span class="chip fixed ellipsis" title={session()?.cwd}>
+          {session()?.cwd}
+        </span>
+      </>
+    )
+
+  // Sin sesión en modo compacto: proveedor, modelo y permisos en la fila; esfuerzo, carpeta y avisos tras «⋯».
+  const newChips = () =>
+    compact() ? (
+      <>
+        <Show when={all().length > 0}>{providerSelect()}</Show>
+        <Show when={provider() === undefined}>
+          <span class="chip error">{es.agent.noProviders}</span>
+        </Show>
+        <Show when={provider()}>
+          {modelSelect()}
+          {modeSelect()}
+          <button
+            ref={moreButton}
+            type="button"
+            class="icon-button chip-more"
+            title={es.agent.moreOptions}
+            aria-label={es.agent.moreOptions}
+            aria-expanded={more()}
+            aria-controls={moreId}
+            onClick={() => setMore((v) => !v)}
+          >
+            <Icon name="ellipsis" />
+          </button>
+        </Show>
+      </>
+    ) : (
+      <>
+        <Show when={all().length > 0}>{providerSelect()}</Show>
+        {unavailableNotes()}
+        <Show when={provider() === undefined}>
+          <span class="chip error">{es.agent.noProviders}</span>
+        </Show>
+        <Show when={provider()}>
+          {modelSelect()}
+          {effortSelect()}
+          {modeSelect()}
+          {cwdInput()}
+        </Show>
+      </>
+    )
+
   return (
     <form
       class="composer"
@@ -141,36 +343,7 @@ export function Composer(props: {
     >
       <fieldset class="chips">
         <legend class="sr-only">{es.agent.options}</legend>
-        <Show
-          when={!hasSession()}
-          fallback={
-            <>
-              <span class="chip fixed" title={es.agent.chipProvider}>
-                {sessionProvider()?.name ?? session()?.provider ?? ''}
-              </span>
-              <Show when={session()?.model}>
-                {(x) => (
-                  <span class="chip fixed" title={es.agent.chipModel}>
-                    {sessionModelLabel(x())}
-                  </span>
-                )}
-              </Show>
-              <Show when={session()?.effort}>
-                {(x) => (
-                  <span class="chip fixed" title={es.agent.chipEffort}>
-                    {effortName(x())}
-                  </span>
-                )}
-              </Show>
-              <span class="chip fixed" title={es.agent.chipPermissions}>
-                {es.agent.permissionMode[session()?.permissionMode ?? 'ask']}
-              </span>
-              <span class="chip fixed ellipsis" title={session()?.cwd}>
-                {session()?.cwd}
-              </span>
-            </>
-          }
-        >
+        <Show when={!hasSession()} fallback={sessionChips()}>
           <Show
             when={!props.providers.loading}
             fallback={
@@ -190,100 +363,35 @@ export function Composer(props: {
                 </span>
               }
             >
-              <Show when={all().length > 0}>
-                {select(
-                  es.agent.chipProvider,
-                  () => provider()?.id ?? '',
-                  () => [
-                    ...(provider() === undefined
-                      ? [{ value: '', label: '—', disabled: true }]
-                      : []),
-                    ...all().map((p) => ({
-                      value: p.id,
-                      label: p.available
-                        ? p.name
-                        : format(es.agent.providerUnavailable, { name: p.name }),
-                      disabled: !p.available,
-                      ...(p.available || p.reason === undefined ? {} : { title: p.reason }),
-                    })),
-                  ],
-                  (v) => {
-                    m.provider.set(v)
-                    m.modelChoice.set(undefined)
-                    m.effort.set(undefined)
-                    m.permissionMode.set(undefined)
-                  },
-                )}
-              </Show>
-              <For each={unavailable()}>
-                {(p) => (
-                  <span class="chip error" role="note" title={p.reason}>
-                    {unavailableNote(p)}
-                  </span>
-                )}
-              </For>
-              <Show when={provider() === undefined}>
-                <span class="chip error">{es.agent.noProviders}</span>
-              </Show>
-              <Show when={provider()}>
-                <Show when={(caps()?.models.length ?? 0) > 0}>
-                  {select(
-                    es.agent.chipModel,
-                    modelId,
-                    () => [
-                      ...(modelId() === '' ? [{ value: '', label: es.agent.defaultOption }] : []),
-                      ...(caps()?.models ?? []).map((x) => ({
-                        value: x.id,
-                        label: x.label ?? x.id,
-                      })),
-                    ],
-                    (v) => {
-                      m.modelChoice.set(v)
-                      m.effort.set(undefined)
-                    },
-                  )}
-                </Show>
-                <Show when={efforts().length > 0}>
-                  {select(
-                    es.agent.chipEffort,
-                    () => m.effort.get() ?? '',
-                    () => [
-                      { value: '', label: es.agent.defaultEffort },
-                      ...efforts().map((x) => ({ value: x, label: effortName(x) })),
-                    ],
-                    (v) => m.effort.set(v === '' ? undefined : v),
-                  )}
-                </Show>
-                {select(
-                  es.agent.chipPermissions,
-                  () => mode() ?? '',
-                  () =>
-                    (caps()?.permissionModes ?? []).map((x) => ({
-                      value: x,
-                      label: es.agent.permissionMode[x],
-                    })),
-                  (v) => m.permissionMode.set(v as PermissionMode),
-                )}
-                <input
-                  type="text"
-                  class="chip chip-cwd"
-                  aria-label={es.agent.chipCwd}
-                  title={es.agent.chipCwd}
-                  placeholder={props.defaultCwd ?? es.agent.cwdPlaceholder}
-                  value={m.cwd.get()}
-                  maxLength={1024}
-                  onInput={(e) => m.cwd.set(e.currentTarget.value)}
-                />
-              </Show>
+              {newChips()}
             </Show>
           </Show>
         </Show>
+        {props.trailing}
       </fieldset>
+      <Show when={compact() && !hasSession() && more()}>
+        <fieldset
+          id={moreId}
+          class="chips chips-more"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              e.stopPropagation()
+              closeMore()
+            }
+          }}
+        >
+          <legend class="sr-only">{es.agent.moreOptions}</legend>
+          {effortSelect()}
+          {cwdInput()}
+          {unavailableNotes()}
+        </fieldset>
+      </Show>
       <div class="composer-row">
         <textarea
           ref={area}
           class="composer-input"
-          rows={composerRows(m.draft())}
+          rows={composerRows(m.draft(), compact() ? COMPOSER_MAX_ROWS_COMPACT : COMPOSER_MAX_ROWS)}
           value={m.draft()}
           disabled={!canType()}
           aria-label={es.agent.message}

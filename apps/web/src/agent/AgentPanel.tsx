@@ -6,6 +6,7 @@ import { es, format } from '../i18n/es.ts'
 import { MemoryBar } from '../memory/MemoryBar.tsx'
 import { AgentModelContext, BlockView, estimateHeight } from './blocks.tsx'
 import { Composer } from './Composer.tsx'
+import { CompactContext, createCompact, type PendingNav, PendingNavContext } from './compact.ts'
 import { VirtualList, type VirtualListApi } from './VirtualList.tsx'
 import './agent.css'
 
@@ -80,79 +81,106 @@ export function AgentPanel(props: {
     const id = ids[next] as string
     list?.scrollToIndex(Math.max(0, agent.ids().indexOf(id)))
     queueMicrotask(() => {
-      const el = root.querySelector<HTMLElement>(
-        `[data-block-id="${id}"] [data-autofocus], [data-block-id="${id}"] input, [data-block-id="${id}"] button`,
-      )
+      const block = `[data-block-id="${id}"]`
+      // La tarjeta compacta lleva antes un botón «Ir al siguiente»: el foco va a la respuesta, no a él.
+      const el =
+        root.querySelector<HTMLElement>(`${block} [data-autofocus]`) ??
+        root.querySelector<HTMLElement>(`${block} input, ${block} button:not(.icon-button)`)
       el?.focus()
     })
   }
 
+  const compact = createCompact(() => root)
+  const nav: PendingNav = { ids: pending, go: focusPending }
+
   return (
     <AgentModelContext.Provider value={agent}>
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: recoge el atajo de navegación entre pendientes */}
-      <div
-        ref={root}
-        class="agent-panel"
-        data-status={agent.status()}
-        onKeyDown={(e) => {
-          if (e.altKey && e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
-            e.preventDefault()
-            e.stopPropagation()
-            focusPending(e.key === 'ArrowDown' ? 1 : -1)
-          }
-        }}
-      >
-        <div class="sr-only" role="status" aria-live="polite">
-          {es.attention[agent.status()]}
-        </div>
-        <Show when={agent.docState() === 'failed'}>
-          <div class="agent-banner error" role="alert">
-            {format(es.agent.openFailed, { message: agent.docError() ?? '' })}{' '}
-            <button type="button" class="text-button" onClick={() => agent.retry()}>
-              {es.status.retry}
-            </button>
-          </div>
-        </Show>
-        <Show when={agent.removed()}>
-          <div class="agent-banner" role="status">
-            {es.agent.closed}
-          </div>
-        </Show>
-        <div class="agent-doc">
-          <Show
-            when={hasSession()}
-            fallback={
-              <div class="agent-empty">
-                <p class="agent-empty-title">{es.agent.emptyTitle}</p>
-                <p class="muted">{es.agent.emptyHint}</p>
-              </div>
-            }
+      <CompactContext.Provider value={compact}>
+        <PendingNavContext.Provider value={nav}>
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: recoge el atajo de navegación entre pendientes */}
+          <div
+            ref={root}
+            class="agent-panel"
+            data-status={agent.status()}
+            onKeyDown={(e) => {
+              if (e.altKey && e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                e.preventDefault()
+                e.stopPropagation()
+                focusPending(e.key === 'ArrowDown' ? 1 : -1)
+              }
+            }}
           >
-            <VirtualList
-              ids={agent.ids()}
-              label={es.agent.document}
-              busy={agent.syncing() || agent.docState() === 'opening'}
-              estimate={(id) => untrack(() => estimateHeight(agent.block(id)()))}
-              renderItem={(id) => <BlockView id={id} />}
-              frame={app.frame}
-              api={(a) => {
-                list = a
-              }}
+            <div class="sr-only" role="status" aria-live="polite">
+              {es.attention[agent.status()]}
+            </div>
+            <Show when={agent.docState() === 'failed'}>
+              <div class="agent-banner error" role="alert">
+                {format(es.agent.openFailed, { message: agent.docError() ?? '' })}{' '}
+                <button type="button" class="text-button" onClick={() => agent.retry()}>
+                  {es.status.retry}
+                </button>
+              </div>
+            </Show>
+            <Show when={agent.removed()}>
+              <div class="agent-banner" role="status">
+                {es.agent.closed}
+              </div>
+            </Show>
+            <div class="agent-doc">
+              <Show
+                when={hasSession()}
+                fallback={
+                  <div class="agent-empty">
+                    <p class="agent-empty-title">{es.agent.emptyTitle}</p>
+                    <p class="muted">{es.agent.emptyHint}</p>
+                  </div>
+                }
+              >
+                <VirtualList
+                  ids={agent.ids()}
+                  label={es.agent.document}
+                  busy={agent.syncing() || agent.docState() === 'opening'}
+                  estimate={(id) => untrack(() => estimateHeight(agent.block(id)()))}
+                  renderItem={(id) => <BlockView id={id} />}
+                  frame={app.frame}
+                  api={(a) => {
+                    list = a
+                  }}
+                />
+              </Show>
+            </div>
+            <Show when={pending().length > 0}>
+              <Show
+                when={!compact()}
+                fallback={
+                  // Compacto: el contador y «Ir al siguiente» viven en la cabecera de cada tarjeta pendiente; aquí queda
+                  // solo el aviso para lectores de pantalla.
+                  <div class="sr-only" role="status">
+                    {format(es.agent.pendingCount, { count: pending().length })}
+                  </div>
+                }
+              >
+                <div class="agent-banner pending" role="status">
+                  <span>{format(es.agent.pendingCount, { count: pending().length })}</span>
+                  <button type="button" class="text-button" onClick={() => focusPending(1)}>
+                    {es.agent.goToPending}
+                  </button>
+                  <kbd>Alt+Shift+↓</kbd>
+                </div>
+              </Show>
+            </Show>
+            <Show when={!compact()}>
+              <MemoryBar model={agent} />
+            </Show>
+            <Composer
+              model={agent}
+              providers={providersState()}
+              defaultCwd={props.defaultCwd}
+              trailing={compact() ? <MemoryBar model={agent} inline /> : undefined}
             />
-          </Show>
-        </div>
-        <Show when={pending().length > 0}>
-          <div class="agent-banner pending" role="status">
-            <span>{format(es.agent.pendingCount, { count: pending().length })}</span>
-            <button type="button" class="text-button" onClick={() => focusPending(1)}>
-              {es.agent.goToPending}
-            </button>
-            <kbd>Alt+Shift+↓</kbd>
           </div>
-        </Show>
-        <MemoryBar model={agent} />
-        <Composer model={agent} providers={providersState()} defaultCwd={props.defaultCwd} />
-      </div>
+        </PendingNavContext.Provider>
+      </CompactContext.Provider>
     </AgentModelContext.Provider>
   )
 }

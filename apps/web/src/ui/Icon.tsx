@@ -45,6 +45,20 @@ const ICONS = {
     'm2 2 20 20',
   ],
   gauge: ['m12 14 4-4', 'M3.3 19a10 10 0 1 1 17.4 0'],
+  folder: [
+    'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z',
+  ],
+  'refresh-cw': [
+    'M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8',
+    'M21 3v5h-5',
+    'M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16',
+    'M8 16H3v5',
+  ],
+  ellipsis: [
+    { d: 'M5 10.4a1.6 1.6 0 1 0 0 3.2a1.6 1.6 0 0 0 0-3.2z', fill: true },
+    { d: 'M12 10.4a1.6 1.6 0 1 0 0 3.2a1.6 1.6 0 0 0 0-3.2z', fill: true },
+    { d: 'M19 10.4a1.6 1.6 0 1 0 0 3.2a1.6 1.6 0 0 0 0-3.2z', fill: true },
+  ],
 } as const satisfies Record<string, readonly Shape[]>
 
 export type IconName = keyof typeof ICONS

@@ -71,6 +71,44 @@ al 90 % del área útil del monitor principal (sin bajar de `WINDOW_MIN_SIZE`). 
   (880 px); con ventanas más estrechas ocupa todo el ancho.
 - Diálogos: 520 px en portátiles; crecen con la ventana (30 vw, hasta 720 px) en pantallas grandes. Por debajo de
   520 px de ancho o 480 px de alto ocupan toda la ventana.
-- Ventanas bajas (< 480 px de alto): el redactor y las franjas del agente reducen su relleno.
+- Paneles de agente bajos: modo compacto (sección siguiente).
 - Con muchos paneles en un mínimo de 120 px, la división se desplaza dentro de su contenedor en vez de aplastarlos.
 - La mascota se esconde sola con menos de 520 px de alto.
+
+## Modo compacto del agente (issue #87)
+
+Lo decide la **altura del panel del agente**, no la de la ventana: así también se activa en un panel dividido hacia
+abajo en una pantalla grande. `.agent-panel` es un contenedor (`container: agent / size`) y `agent.css` aplica el
+modo con `@container agent (max-height: 420px)`. El umbral es `COMPACT_MAX_HEIGHT` (`agent/compact.ts`): con menos
+de 420 px el diseño normal (franjas, fichas y tarjetas) deja menos de unas 10 líneas de conversación. Una prueba
+unitaria vigila que el CSS y la constante coinciden. Lo que el CSS no puede mover (juntar la memoria con las fichas,
+quitar la franja de pendientes) lo hace `createCompact`, que sigue la altura del panel con un `ResizeObserver` y
+entrega el modo por contexto (`useCompact`); un panel oculto (altura 0) conserva su modo.
+
+Qué cambia en compacto (fuera de él el diseño es el de siempre):
+
+- **Una fila de fichas.** Con sesión: resumen «proveedor · modelo · esfuerzo» (con `title` completo), modo de
+  permisos, la carpeta como icono (ruta en `title` y en `aria-label`), la memoria recibida como icono y «Renovar
+  sesión» como botón de icono (mismos textos accesibles, ahora en `sr-only` o `aria-label`). Sin sesión: proveedor,
+  modelo y permisos, y un botón «⋯» (`aria-expanded`, `aria-controls`) que despliega esfuerzo, carpeta y los avisos de
+  proveedores no disponibles; Esc lo cierra y devuelve el foco al botón.
+- **Pendientes en la tarjeta.** La franja «N pendiente(s)» desaparece (queda su región viva `sr-only`, así que los
+  lectores oyen lo mismo). Con más de una pendiente, cada tarjeta lleva «k de N» y un botón de icono «Ir al
+  siguiente» (`title` con Alt+Shift+↓; el atajo sigue igual).
+- **Tarjeta de permiso de una fila.** Herramienta, título (con elipsis y `title`) y botones juntos si caben; la ayuda
+  «Pulsa 1-2…» queda oculta a la vista pero enlazada con `aria-describedby`. El detalle del comando se limita a unas
+  tres líneas con desplazamiento.
+- **Campo de texto de una línea** que crece hasta 4 (8 en modo normal), con enviar y detener a la derecha, alineados
+  con la primera línea. Los objetivos de clic miden 28 px (`--hit`).
+
+Líneas de conversación a la vista (`.vlist` ÷ altura de línea, prueba «líneas de conversación visibles» de
+`equipos.spec.ts`; el mínimo es el de la prueba, a la derecha el valor medido):
+
+| Caso                                    |       Antes | Después | Mínimo exigido |
+| --------------------------------------- | ----------: | ------: | -------------: |
+| 480×360, permiso pendiente              |         6,3 |    10,1 |             10 |
+| 480×360, sin nada pendiente             |         8,2 |    10,1 |             10 |
+| 1280×720, panel dividido, permiso       |         6,4 |    11,6 |             10 |
+| 1280×720, panel dividido, sin pendiente |         8,7 |    11,6 |             10 |
+| 683×728 (permiso / sin pendiente)       |   23,7 / 26 |   igual |    23,2 / 25,5 |
+| 1280×720 (permiso / sin pendiente)      | 23,3 / 25,6 |   igual |    22,8 / 25,1 |

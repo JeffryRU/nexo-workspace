@@ -14,6 +14,7 @@ import { es, format } from '../i18n/es.ts'
 import { Icon, type IconName } from '../ui/Icon.tsx'
 import { PathLink } from '../viewer/PathLink.tsx'
 import { ansiClass, parseAnsi, tailLines } from './ansi.ts'
+import { PendingNavContext, pendingPosition, useCompact } from './compact.ts'
 import { diffStats, parseDiff } from './diff.ts'
 import { formatDuration, usageParts } from './format.ts'
 import { Markdown } from './markdown.tsx'
@@ -287,8 +288,39 @@ export function permissionKeys(count: number): string {
   return count <= 1 ? '1' : `1-${count}`
 }
 
+/**
+ * «1 de N» y «Ir al siguiente» en la cabecera de una tarjeta pendiente. Solo en modo compacto (donde no hay franja
+ * de pendientes) y con más de una pendiente.
+ */
+function PendingCounter(props: { id: string }) {
+  const nav = useContext(PendingNavContext)
+  const compact = useCompact()
+  const position = () => (nav === undefined ? undefined : pendingPosition(nav.ids(), props.id))
+  return (
+    <Show when={compact() ? position() : undefined}>
+      {(p) => (
+        <span class="pending-nav">
+          <span class="pending-count">{format(es.agent.pendingOf, p())}</span>
+          <button
+            type="button"
+            class="icon-button"
+            title={`${es.agent.goToPending} (Alt+Shift+↓)`}
+            aria-label={es.agent.goToPending}
+            aria-keyshortcuts="Alt+Shift+ArrowDown"
+            onClick={() => nav?.go(1)}
+          >
+            <Icon name="arrow-down" />
+          </button>
+        </span>
+      )}
+    </Show>
+  )
+}
+
 function PermissionView(props: { block: Of<'permission'> }) {
   const model = useAgentModel()
+  const compact = useCompact()
+  const hintId = `perm-hint-${props.block.id}`
   const [sending, setSending] = createSignal(false)
   let group!: HTMLFieldSetElement
   const pending = () => props.block.state === 'pending'
@@ -342,7 +374,12 @@ function PermissionView(props: { block: Of<'permission'> }) {
     >
       <header>
         <span class="perm-tool">{props.block.tool}</span>
-        <strong class="perm-title">{props.block.title}</strong>
+        <strong class="perm-title" title={props.block.title}>
+          {props.block.title}
+        </strong>
+        <Show when={pending()}>
+          <PendingCounter id={props.block.id} />
+        </Show>
       </header>
       <Show when={props.block.detail}>{(d) => <pre class="output">{d()}</pre>}</Show>
       <Show
@@ -353,7 +390,7 @@ function PermissionView(props: { block: Of<'permission'> }) {
           </p>
         }
       >
-        <fieldset ref={group} class="perm-options" onKeyDown={onKeyDown}>
+        <fieldset ref={group} class="perm-options" aria-describedby={hintId} onKeyDown={onKeyDown}>
           <legend class="sr-only">{es.agent.permissionOptions}</legend>
           <For each={props.block.options}>
             {(o, i) => (
@@ -371,7 +408,7 @@ function PermissionView(props: { block: Of<'permission'> }) {
             )}
           </For>
         </fieldset>
-        <p class="hint">
+        <p class={compact() ? 'hint sr-only' : 'hint'} id={hintId}>
           {format(es.agent.permissionHint, {
             keys: permissionKeys(Math.min(props.block.options.length, 9)),
           })}
@@ -428,6 +465,9 @@ function QuestionView(props: { block: Of<'question'> }) {
       aria-label={es.agent.questionLabel}
       onSubmit={submit}
     >
+      <Show when={pending()}>
+        <PendingCounter id={props.block.id} />
+      </Show>
       <For each={props.block.questions}>
         {(q) => (
           <fieldset disabled={!enabled()}>
