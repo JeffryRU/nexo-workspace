@@ -25,12 +25,7 @@ const COMBOS = matrix(process.env.NEXO_EQUIPOS).filter(
 )
 const CAPTURAS = process.env.NEXO_EQUIPOS_CAPTURAS
 const ONLY = process.env.NEXO_EQUIPOS_SOLO
-// Con la fuente de reserva de Linux la celda de la terminal se mide distinto; en Windows (Cascadia Mono / Consolas)
-// la terminal debe quedar bien ajustada. Se puede forzar con NEXO_EQUIPOS_TERM_SLACK.
-const TERMINAL_SLACK = Number(
-  process.env.NEXO_EQUIPOS_TERM_SLACK ?? (process.platform === 'win32' ? 0.1 : 0.15),
-)
-const AUDIT = { ...AUDIT_DEFAULTS, terminalSlack: TERMINAL_SLACK }
+const AUDIT = AUDIT_DEFAULTS
 
 const MEMORY_FILLER = 'Usamos pnpm y Biome en este proyecto. '.repeat(120)
 const LONG = 'a'.repeat(260)

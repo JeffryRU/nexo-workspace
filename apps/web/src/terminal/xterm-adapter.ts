@@ -6,6 +6,7 @@ import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import type { TerminalSink } from './hub.ts'
+import { watchDevicePixelRatio, watchFonts } from './metrics.ts'
 import { terminalTheme, withSymbolsFallback } from './theme.ts'
 
 /** Lo que el resto de la interfaz necesita de una terminal; xterm queda detrás de esta interfaz. */
@@ -99,7 +100,28 @@ export function createXtermHandle(): XtermHandle {
     terms.push(probe)
   }
   let opened = false
+  let disposing = false
   let webgl: WebglAddon | undefined
+  let stopWatching: (() => void)[] = []
+
+  /** Ajusta filas y columnas al contenedor con la celda que mide el renderer actual. No hace nada si ya cuadra. */
+  const refit = (): boolean => {
+    if (!opened || element.clientWidth === 0 || element.clientHeight === 0) return false
+    try {
+      fit.fit()
+      return true
+    } catch {
+      return false
+    }
+  }
+  /** Obliga a xterm a volver a medir la celda (fuente nueva, otra escala) y vuelve a ajustar. */
+  const remeasure = () => {
+    if (!opened) return
+    const family = term.options.fontFamily ?? 'monospace'
+    term.options.fontFamily = family === 'monospace' ? 'sans-serif' : 'monospace'
+    term.options.fontFamily = family
+    refit()
+  }
 
   const dropWebgl = () => {
     const w = webgl
@@ -109,6 +131,8 @@ export function createXtermHandle(): XtermHandle {
     } catch {
       // ya liberado
     }
+    // Sin WebGL vuelve el renderer DOM, que mide la celda sin redondear a píxeles de pantalla.
+    if (w !== undefined && !disposing) refit()
   }
 
   return {
@@ -127,18 +151,17 @@ export function createXtermHandle(): XtermHandle {
       if (!opened) {
         opened = true
         term.open(element)
+        stopWatching = [
+          watchFonts(document.fonts, remeasure),
+          watchDevicePixelRatio(window, remeasure),
+        ]
       }
     },
     unmount() {
       element.remove()
     },
     fit() {
-      if (!opened || element.clientWidth === 0 || element.clientHeight === 0) return undefined
-      try {
-        fit.fit()
-      } catch {
-        return undefined
-      }
+      if (!refit()) return undefined
       return { cols: term.cols, rows: term.rows }
     },
     onData(cb) {
@@ -160,6 +183,8 @@ export function createXtermHandle(): XtermHandle {
         })
         term.loadAddon(addon)
         webgl = addon
+        // WebGL redondea la celda a píxeles de pantalla (7,8 px pasan a 7): hay que ajustar con esa medida.
+        refit()
       } catch {
         webgl = undefined
       }
@@ -187,6 +212,9 @@ export function createXtermHandle(): XtermHandle {
       const terms = globalThis.__NEXO_E2E_TERMS__
       const at = terms?.indexOf(probe) ?? -1
       if (at >= 0) terms?.splice(at, 1)
+      disposing = true
+      for (const stop of stopWatching) stop()
+      stopWatching = []
       dropWebgl()
       term.dispose()
       element.remove()
