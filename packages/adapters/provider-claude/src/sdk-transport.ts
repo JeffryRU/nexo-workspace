@@ -40,6 +40,11 @@ export type SdkTransportOptions = {
 }
 
 const MAX_WARM = 4
+/** El prompt de sistema de Claude Code, el mismo que usa `claude` en la terminal. */
+export const CLAUDE_CODE_PROMPT = {
+  type: 'preset',
+  preset: 'claude_code',
+} as const satisfies NonNullable<Options['systemPrompt']>
 const MODELS_TIMEOUT_MS = 15_000
 
 /** Cola asíncrona de mensajes de usuario: la «entrada en streaming» del SDK. */
@@ -166,6 +171,9 @@ class SdkTransport implements ClaudeTransport {
     return {
       cwd,
       env,
+      // Sin `systemPrompt`, el Agent SDK usa un prompt mínimo que omite las instrucciones de Claude Code (también
+      // las de seguridad); `claude` en la terminal usa este preset. La memoria lo amplía con `append`.
+      systemPrompt: CLAUDE_CODE_PROMPT,
       includePartialMessages: true,
       canUseTool: canUseToolFor(routes),
       stderr: (data) => routes.onStderr?.(data),
