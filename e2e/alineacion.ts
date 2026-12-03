@@ -117,6 +117,34 @@ export async function auditAlignment(
         })
       }
 
+      // 4. Límites: el porcentaje va en la fila del nombre de su ventana, no en otra más abajo.
+      for (const li of document.querySelectorAll<HTMLElement>('.limits-window')) {
+        const name = li.querySelector('.limits-window-name')
+        const pct = li.querySelector('.limits-window-pct')
+        if (name === null || pct === null || !shown(name) || !shown(pct)) continue
+        const a = name.getBoundingClientRect()
+        const b = pct.getBoundingClientRect()
+        const d = Math.abs(a.top + a.height / 2 - (b.top + b.height / 2))
+        if (d > opts.rowTolerance)
+          problems.push(`límites: el porcentaje está a ${d.toFixed(2)} px de la fila de su nombre`)
+      }
+
+      // 5. Historial: el separador « · » entre la fecha y la ruta de una sesión abierta no se pierde.
+      for (const meta of document.querySelectorAll<HTMLElement>('.history-session-info-meta')) {
+        const fixed = meta.querySelector('.history-meta-fixed')
+        const cwd = meta.querySelector('.history-meta-cwd')
+        if (fixed === null || cwd === null || !shown(fixed) || !shown(cwd)) continue
+        // La ruta empieza por « · »: el primer carácter (el espacio) debe ocupar ancho; en un elemento flex con
+        // `white-space` normal se colapsa y la fecha queda pegada al punto.
+        const node = cwd.firstChild
+        if (node === null || node.nodeType !== 3) continue
+        const r = document.createRange()
+        r.setStart(node, 0)
+        r.setEnd(node, 1)
+        if (r.getBoundingClientRect().width < 1)
+          problems.push('historial: el espacio antes del « · » de la ruta se pierde')
+      }
+
       // 3. Rellenos comparables entre vistas.
       const padding: Record<string, string> = {}
       for (const sel of ['.dialog-header', '.dialog-body', '.perm', '.ask']) {

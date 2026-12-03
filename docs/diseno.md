@@ -59,6 +59,12 @@ y la terminal deja sin usar un 10–15 % del ancho.
   `title`.
 - `e2e/alineacion.ts`, llamada desde `equipos.spec.ts` en cada vista y combinación: centrado de iconos (0,5 px), centro
   vertical de las filas (1 px) y coherencia de rellenos entre diálogos y entre tarjetas.
+  También vigila el porcentaje de cada ventana de límites (en la fila de su nombre, no en una propia) y que la ruta de una
+  sesión abierta del historial conserve su separador « · » (en un elemento flex el espacio inicial se colapsa si no lleva
+  `white-space: pre`).
+- La lista del agente (`VirtualList`) solo suelta el final cuando la subida del scroll es del usuario (rueda, gesto,
+  teclas o barra); un recorte o recolocación del navegador no cuenta. Las pruebas que desplazan por código deben
+  disparar antes un `wheel` con `deltaY < 0` (`e2e/historial-reanudar.spec.ts`, `e2e/perf.spec.ts`).
 
 # Accesibilidad (issue #94)
 

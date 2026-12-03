@@ -80,8 +80,12 @@
   grid-template-columns: 1fr auto;
   gap: var(--space-1) var(--space-4);
 }
+.limits-window-name {
+  grid-row: 1;
+}
 .limits-bar {
   grid-column: 1 / -1;
+  grid-row: 2;
   height: 5px;
   border-radius: var(--radius-sm);
   background: var(--bg-sunken);
@@ -93,11 +97,15 @@
   background: var(--accent);
 }
 .limits-window-pct {
+  /* En la fila del nombre (antes caía en una tercera fila, sola y a la derecha, lejos de lo que mide). */
+  grid-column: 2;
+  grid-row: 1;
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
 .limits-window-reset {
   grid-column: 1 / -1;
+  grid-row: 3;
 }
 .limits-meta {
   margin: var(--space-2) 0 0;
