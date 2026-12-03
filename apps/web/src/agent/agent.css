@@ -613,6 +613,13 @@ select.chip {
   flex: 1 1 160px;
   max-width: 100%;
 }
+/* Carpeta de una sesión ya abierta: más ancha que el resto de chips y con «…» (en un `inline-flex` el texto no
+   recibe `text-overflow`, así que va en bloque, como el resumen compacto). */
+.chip.chip-path {
+  display: block;
+  max-width: min(480px, 100%);
+  line-height: calc(var(--hit) - 2px);
+}
 .composer-row {
   display: flex;
   gap: var(--space-3);

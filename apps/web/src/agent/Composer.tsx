@@ -285,7 +285,7 @@ export function Composer(props: {
         <span class="chip fixed" title={es.agent.chipPermissions}>
           {es.agent.permissionMode[session()?.permissionMode ?? 'ask']}
         </span>
-        <span class="chip fixed ellipsis" title={session()?.cwd}>
+        <span class="chip fixed ellipsis chip-path" title={session()?.cwd}>
           {session()?.cwd}
         </span>
       </>

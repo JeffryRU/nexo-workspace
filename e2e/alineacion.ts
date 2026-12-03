@@ -235,6 +235,27 @@ export async function auditAlignment(
         if (skew > 1) problems.push(`visor: la prosa está ${skew.toFixed(1)} px descentrada`)
       }
 
+      // 4d. El buscador de la terminal no tapa el título de ningún panel.
+      for (const bar of document.querySelectorAll<HTMLElement>('.searchbar')) {
+        if (!shown(bar)) continue
+        const s = bar.getBoundingClientRect()
+        for (const title of document.querySelectorAll<HTMLElement>('.pane-title')) {
+          if (!shown(title)) continue
+          const t = title.getBoundingClientRect()
+          if (s.left < t.right && t.left < s.right && s.top < t.bottom && t.top < s.bottom)
+            problems.push(`buscador: tapa el título del panel «${title.textContent?.trim() ?? ''}»`)
+        }
+      }
+
+      // 4e. Un texto `.ellipsis` recortado muestra «…»: en un contenedor flex o grid el texto anónimo no recibe
+      // `text-overflow` y se corta en seco.
+      for (const el of document.querySelectorAll<HTMLElement>('.ellipsis')) {
+        if (!shown(el) || el.scrollWidth <= el.clientWidth + 1) continue
+        const d = getComputedStyle(el).display
+        if (/flex|grid/.test(d))
+          problems.push(`${label(el)}: texto recortado sin «…» (display: ${d})`)
+      }
+
       // 5. Historial: el separador « · » entre la fecha y la ruta de una sesión abierta no se pierde.
       for (const meta of document.querySelectorAll<HTMLElement>('.history-session-info-meta')) {
         const fixed = meta.querySelector('.history-meta-fixed')
