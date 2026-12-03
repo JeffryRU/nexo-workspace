@@ -60,6 +60,11 @@ export const AgentSession = z.strictObject({
   provider: ProviderId,
   /** Ficha del proveedor para reanudar (la conoce tras abrir). */
   providerSessionId: ProviderSessionToken.optional(),
+  /**
+   * Ficha de la sesión del historial de la que se reanudó (`agent.create { resume }`): la interfaz la lee con
+   * `history.read` para pintar la conversación previa. No está en las sesiones nuevas.
+   */
+  resumedFrom: ProviderSessionToken.optional(),
   paneId: PaneId,
   title: lineText(LIMITS.maxTitleLength).optional(),
   model: Token.optional(),

@@ -2,11 +2,12 @@ import type { HistorySession } from '@nexo/contracts'
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import {
+  compareKeys,
   decodeHistoryCursor,
   encodeHistoryCursor,
-  orderHistory,
+  keyOfSession,
+  orderSessions,
   pageHistory,
-  projectKeyOf,
 } from './history-paging.ts'
 
 const arbSession: fc.Arbitrary<HistorySession> = fc.record({
@@ -31,6 +32,8 @@ const uniq = (list: HistorySession[]): HistorySession[] => {
   })
 }
 
+const id = (s: HistorySession): string => `${s.provider}|${s.sessionId}`
+
 describe('historial (propiedades)', () => {
   it('las páginas juntas son exactamente el orden total, sin repetir ni perder', () => {
     fc.assert(
@@ -38,9 +41,7 @@ describe('historial (propiedades)', () => {
         fc.array(arbSession, { maxLength: 60 }).map(uniq),
         fc.integer({ min: 1, max: 12 }),
         (all, limit) => {
-          const expected = orderHistory(all).map(
-            (o) => `${o.session.provider}|${o.session.sessionId}`,
-          )
+          const expected = orderSessions(all).map(id)
           const got: string[] = []
           let cursor: string | null = null
           for (let guard = 0; guard < 100; guard++) {
@@ -49,12 +50,48 @@ describe('historial (propiedades)', () => {
             const page = pageHistory(all, { limit, ...(key === undefined ? {} : { cursor: key }) })
             for (const p of page.projects) {
               expect(p.sessions.length).toBeGreaterThan(0)
-              for (const x of p.sessions) got.push(`${x.provider}|${x.sessionId}`)
+              for (const x of p.sessions) got.push(id(x))
             }
             cursor = page.nextCursor
             if (cursor === null) break
           }
           expect(got).toEqual(expected)
+        },
+      ),
+      { numRuns: 200 },
+    )
+  })
+
+  it('con horizonte nunca se sirve nada posterior a él y las páginas siguen sin saltos', () => {
+    fc.assert(
+      fc.property(
+        fc.array(arbSession, { minLength: 1, maxLength: 50 }).map(uniq),
+        fc.integer({ min: 1, max: 8 }),
+        fc.nat(49),
+        (all, limit, at) => {
+          const ordered = orderSessions(all)
+          const horizon = keyOfSession(ordered[Math.min(at, ordered.length - 1)] as HistorySession)
+          const got: string[] = []
+          let cursor: string | null = null
+          for (let guard = 0; guard < 100; guard++) {
+            const key: ReturnType<typeof decodeHistoryCursor> =
+              cursor === null ? undefined : decodeHistoryCursor(cursor)
+            const page = pageHistory(all, {
+              limit,
+              horizon,
+              ...(key === undefined ? {} : { cursor: key }),
+            })
+            for (const p of page.projects) {
+              for (const x of p.sessions) {
+                expect(compareKeys(keyOfSession(x), horizon)).toBeLessThanOrEqual(0)
+                got.push(id(x))
+              }
+            }
+            cursor = page.nextCursor
+            if (cursor === null) break
+          }
+          const reliable = ordered.filter((x) => compareKeys(keyOfSession(x), horizon) <= 0)
+          expect(got).toEqual(reliable.map(id))
         },
       ),
       { numRuns: 200 },
@@ -69,10 +106,6 @@ describe('historial (propiedades)', () => {
         (all, limit) => {
           const page = pageHistory(all, { limit })
           expect(page.projects.flatMap((p) => p.sessions).length).toBeLessThanOrEqual(limit)
-          for (const p of page.projects) {
-            const keys = new Set(p.sessions.map((x) => projectKeyOf(x.cwd)))
-            expect(keys.size).toBe(1)
-          }
         },
       ),
       { numRuns: 200 },
@@ -83,8 +116,6 @@ describe('historial (propiedades)', () => {
     fc.assert(
       fc.property(
         fc.record({
-          m: fc.integer({ min: 0, max: Number.MAX_SAFE_INTEGER }),
-          h: fc.integer({ min: 0, max: 0xffffffff }),
           u: fc.integer({ min: 0, max: Number.MAX_SAFE_INTEGER }),
           p: fc.string({ minLength: 1, maxLength: 20 }),
           i: fc.string({ minLength: 1, maxLength: 60 }),
@@ -103,7 +134,7 @@ describe('historial (propiedades)', () => {
     fc.assert(
       fc.property(fc.string({ maxLength: 200 }), (text) => {
         const r = decodeHistoryCursor(text)
-        expect(r === undefined || typeof r.m === 'number').toBe(true)
+        expect(r === undefined || typeof r.u === 'number').toBe(true)
       }),
       { numRuns: 500 },
     )

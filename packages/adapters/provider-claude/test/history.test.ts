@@ -14,7 +14,7 @@ type StoredSession = { info: Record<string, unknown>; messages: unknown[] }
 /** Transporte de prueba que solo sabe de historial: imita `listSessions` y `getSessionMessages` del SDK. */
 class HistoryTransport implements ClaudeTransport {
   readonly sessions = new Map<string, StoredSession>()
-  listCalls: { cwd?: string; limit: number }[] = []
+  listCalls: { cwd?: string; limit: number; offset?: number }[] = []
   failWith: Error | undefined
   rawList: unknown[] | undefined
 
@@ -24,15 +24,16 @@ class HistoryTransport implements ClaudeTransport {
   async start(): Promise<never> {
     throw new Error('no se abre ninguna sesión en estas pruebas')
   }
-  async listSessions(o: { cwd?: string; limit: number }): Promise<unknown[]> {
+  async listSessions(o: { cwd?: string; limit: number; offset?: number }): Promise<unknown[]> {
     this.listCalls.push(o)
     if (this.failWith !== undefined) throw this.failWith
-    if (this.rawList !== undefined) return this.rawList
+    if (this.rawList !== undefined)
+      return this.rawList.slice(o.offset ?? 0, (o.offset ?? 0) + o.limit)
     return [...this.sessions.values()]
       .map((s) => s.info)
       .filter((i) => o.cwd === undefined || i.cwd === o.cwd)
       .sort((a, b) => Number(b.lastModified) - Number(a.lastModified))
-      .slice(0, o.limit)
+      .slice(o.offset ?? 0, (o.offset ?? 0) + o.limit)
   }
   async readSession(o: { sessionId: string; cwd?: string; maxMessages: number }) {
     if (this.failWith !== undefined) throw this.failWith
@@ -124,6 +125,25 @@ describe('ClaudeHistory', () => {
     const { transport, history } = make()
     await history.list({ limit: 7, cwd: '/work/app' })
     expect(transport.listCalls).toEqual([{ cwd: '/work/app', limit: 7 }])
+  })
+
+  it('con offset pasa el salto al SDK y reúne las válidas aunque haya entradas hostiles entre medias', async () => {
+    const { transport, history } = make()
+    const ids = Array.from({ length: 6 }, () => randomUUID())
+    transport.rawList = [
+      { sessionId: ids[0], lastModified: 600 },
+      { sessionId: '../../x', lastModified: 500 },
+      { sessionId: ids[1], lastModified: 400 },
+      { sessionId: ids[2], lastModified: 300 },
+      { sessionId: ids[3], lastModified: 200 },
+      { sessionId: ids[4], lastModified: 100 },
+    ]
+    const first = await history.list({ limit: 2, offset: 0 })
+    expect(first.map((x) => x.sessionId)).toEqual([ids[0], ids[1]])
+    const rest = await history.list({ limit: 10, offset: 3 })
+    expect(rest.map((x) => x.sessionId)).toEqual([ids[2], ids[3], ids[4]])
+    expect(transport.listCalls[0]).toEqual({ limit: 2 })
+    expect(transport.listCalls.some((c) => c.offset === 3)).toBe(true)
   })
 
   it('traduce herramientas, razonamiento y resultados a bloques de acción', async () => {

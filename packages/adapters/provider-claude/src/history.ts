@@ -19,6 +19,9 @@ export const CLAUDE_SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 /** Mensajes de una transcripción que se piden al SDK como máximo (cada uno da uno o varios bloques). */
 const MAX_MESSAGES = 20_000
 
+/** Tramos del SDK por llamada a `list` (cada uno pide solo lo que falta). */
+const MAX_ROUNDS = 8
+
 /** Forma mínima de `SDKSessionInfo` (el SDK añade campos: se ignoran). */
 const SessionInfo = z.looseObject({
   sessionId: z.string(),
@@ -65,39 +68,49 @@ export class ClaudeHistory implements HistoryPort {
     if (request.signal?.aborted) throw new HistoryError('ABORTED', 'cancelado')
     const list = this.#transport.listSessions?.bind(this.#transport)
     if (list === undefined) throw new HistoryError('UNSUPPORTED', 'Claude Code no lista sesiones')
-    let raw: unknown[]
-    try {
-      raw = await list({
-        limit: request.limit,
-        ...(request.cwd === undefined ? {} : { cwd: request.cwd }),
-      })
-    } catch (error) {
-      throw this.#fail(error)
-    }
-    if (request.signal?.aborted) throw new HistoryError('ABORTED', 'cancelado')
     const out: HistorySessionInfo[] = []
-    for (const item of Array.isArray(raw) ? raw : []) {
-      const p = SessionInfo.safeParse(item)
-      if (
-        !p.success ||
-        !CLAUDE_SESSION_ID.test(p.data.sessionId) ||
-        !isMillis(p.data.lastModified)
-      ) {
-        continue
+    // Se pide por tramos del SDK hasta reunir `limit` válidas o agotar la lista: así devolver menos de `limit` significa
+    // que no quedan más, aunque el SDK traiga alguna entrada hostil que se descarta.
+    let rawOffset = Math.max(0, request.offset ?? 0)
+    for (let round = 0; round < MAX_ROUNDS && out.length < request.limit; round++) {
+      const want = request.limit - out.length
+      let raw: unknown[]
+      try {
+        raw = await list({
+          limit: want,
+          ...(rawOffset === 0 ? {} : { offset: rawOffset }),
+          ...(request.cwd === undefined ? {} : { cwd: request.cwd }),
+        })
+      } catch (error) {
+        throw this.#fail(error)
       }
-      const title = line(
-        p.data.customTitle ?? p.data.summary ?? p.data.firstPrompt ?? '',
-        LIMITS.maxTitleLength,
-      )
-      out.push({
-        sessionId: p.data.sessionId,
-        ...(title === '' ? {} : { title: this.#redact(title) }),
-        ...(p.data.cwd === undefined || p.data.cwd === '' ? {} : { cwd: p.data.cwd }),
-        ...(isMillis(p.data.createdAt) ? { createdAt: Math.trunc(p.data.createdAt) } : {}),
-        updatedAt: Math.trunc(p.data.lastModified),
-        resumable: true,
-      })
-      if (out.length >= request.limit) break
+      if (request.signal?.aborted) throw new HistoryError('ABORTED', 'cancelado')
+      const items = Array.isArray(raw) ? raw : []
+      for (const item of items) {
+        const p = SessionInfo.safeParse(item)
+        if (
+          !p.success ||
+          !CLAUDE_SESSION_ID.test(p.data.sessionId) ||
+          !isMillis(p.data.lastModified)
+        ) {
+          continue
+        }
+        const title = line(
+          p.data.customTitle ?? p.data.summary ?? p.data.firstPrompt ?? '',
+          LIMITS.maxTitleLength,
+        )
+        out.push({
+          sessionId: p.data.sessionId,
+          ...(title === '' ? {} : { title: this.#redact(title) }),
+          ...(p.data.cwd === undefined || p.data.cwd === '' ? {} : { cwd: p.data.cwd }),
+          ...(isMillis(p.data.createdAt) ? { createdAt: Math.trunc(p.data.createdAt) } : {}),
+          updatedAt: Math.trunc(p.data.lastModified),
+          resumable: true,
+        })
+        if (out.length >= request.limit) break
+      }
+      if (items.length < want) break
+      rawOffset += items.length
     }
     return out
   }

@@ -95,6 +95,23 @@ export function runHistoryConformance(
       expect((await r.history.list({ limit: 1 })).length).toBeLessThanOrEqual(1)
     })
 
+    it('con offset lista por tramos: juntos son la lista entera, sin repetir y de más reciente a más antigua', async () => {
+      const r = await make()
+      for (let i = 0; i < 5; i++) await r.seed(sample({ updatedAt: 1_700_000_000_000 + i * 1000 }))
+      const all = await r.history.list({ limit: 50 })
+      const parts: string[] = []
+      for (let offset = 0; offset < 8; offset += 2) {
+        const part = await r.history.list({ limit: 2, offset })
+        expect(part.length).toBeLessThanOrEqual(2)
+        parts.push(...part.map((x) => x.sessionId))
+      }
+      expect(parts).toEqual(all.map((x) => x.sessionId))
+      expect(new Set(parts).size).toBe(parts.length)
+      const times = all.map((x) => x.updatedAt)
+      expect(times).toEqual([...times].sort((x, y) => y - x))
+      expect(await r.history.list({ limit: 5, offset: all.length })).toEqual([])
+    })
+
     it('con cwd solo devuelve las sesiones de esa carpeta', async () => {
       const r = await make()
       const a = await r.seed(sample({ cwd: '/work/uno' }))

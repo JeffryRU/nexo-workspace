@@ -74,7 +74,9 @@ export class AcpHistory implements HistoryPort {
       const resumable = init.agentCapabilities?.loadSession === true
       const out: HistorySessionInfo[] = []
       let cursor: string | undefined
-      for (let page = 0; page < MAX_PAGES && out.length < request.limit; page++) {
+      let toSkip = Math.max(0, request.offset ?? 0)
+      const maxPages = MAX_PAGES + Math.ceil(toSkip / 50)
+      for (let page = 0; page < maxPages && out.length < request.limit; page++) {
         const res = await client.call(
           'session/list',
           {
@@ -89,6 +91,10 @@ export class AcpHistory implements HistoryPort {
           if (!s.success) continue
           const updatedAt = parseTime(s.data.updatedAt)
           if (updatedAt === undefined) continue
+          if (toSkip > 0) {
+            toSkip--
+            continue
+          }
           const title = line(s.data.title ?? '', LIMITS.maxTitleLength)
           out.push({
             sessionId: s.data.sessionId,

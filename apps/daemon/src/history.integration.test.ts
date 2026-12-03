@@ -61,8 +61,9 @@ describe('history.* en el daemon', () => {
     history.add({ cwd: '/w/b', updatedAt: 20 })
     history.add({ cwd: '/w/a', updatedAt: 10 })
     const r = await api.list()
-    expect(r.projects.map((p) => p.name)).toEqual(['a', 'b'])
-    expect(r.projects[0]?.sessions).toHaveLength(2)
+    // El orden es por recencia: las sesiones consecutivas de una carpeta se agrupan y el cliente junta por carpeta.
+    expect(r.projects.map((p) => p.name)).toEqual(['a', 'b', 'a'])
+    expect(r.projects[0]?.sessions).toHaveLength(1)
     const status = Object.fromEntries(r.providers.map((p) => [p.provider, p.status]))
     expect(status).toEqual({ fake: 'ok', otro: 'unsupported', lista: 'ok' })
     const byCwd = await api.list({ cwd: '/w/b' })

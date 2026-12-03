@@ -59,6 +59,13 @@ describe('contratos del historial', () => {
     expect(read.safeParse({ provider: 'codex', sessionId: 'abc' }).success).toBe(true)
     expect(read.safeParse({ provider: 'codex' }).success).toBe(false)
     expect(read.safeParse({ provider: 'codex', sessionId: 'abc', limit: 101 }).success).toBe(false)
+    expect(read.safeParse({ provider: 'codex', sessionId: 'abc', from: 'end' }).success).toBe(true)
+    expect(read.safeParse({ provider: 'codex', sessionId: 'abc', from: 'start' }).success).toBe(
+      true,
+    )
+    expect(read.safeParse({ provider: 'codex', sessionId: 'abc', from: 'medio' }).success).toBe(
+      false,
+    )
   })
 
   it('una página de bloques de tope cabe en un mensaje', () => {

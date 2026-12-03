@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest'
 import {
   decodeHistoryCursor,
   encodeHistoryCursor,
+  keyOfSession,
   NO_FOLDER_NAME,
-  orderHistory,
+  orderSessions,
   pageHistory,
   projectDisplayName,
 } from './history-paging.ts'
@@ -21,18 +22,20 @@ const s = (
 const noControl = (v: string): boolean => !Array.from(v).some((c) => c.charCodeAt(0) < 0x20)
 
 describe('orden y agrupado del historial', () => {
-  it('ordena carpetas por su sesión más reciente y sesiones de más a menos reciente', () => {
+  it('ordena de la sesión más reciente a la más antigua y agrupa las consecutivas por carpeta', () => {
     const all = [
       s({ sessionId: 'a1', cwd: '/w/a', updatedAt: 10 }),
       s({ sessionId: 'b1', cwd: '/w/b', updatedAt: 50 }),
       s({ sessionId: 'a2', cwd: '/w/a', updatedAt: 100 }),
+      s({ sessionId: 'a3', cwd: '/w/a', updatedAt: 90 }),
       s({ sessionId: 'n1', updatedAt: 20 }),
     ]
     const page = pageHistory(all, { limit: 10 })
-    expect(page.projects.map((p) => p.name)).toEqual(['a', 'b', NO_FOLDER_NAME])
-    expect(page.projects[0]?.sessions.map((x) => x.sessionId)).toEqual(['a2', 'a1'])
+    expect(page.projects.map((p) => p.name)).toEqual(['a', 'b', NO_FOLDER_NAME, 'a'])
+    expect(page.projects[0]?.sessions.map((x) => x.sessionId)).toEqual(['a2', 'a3'])
     expect(page.projects[2]?.cwd).toBeNull()
     expect(page.nextCursor).toBeNull()
+    expect(page.satisfied).toBe(true)
   })
 
   it('agrupa C:\\Work\\App y c:/work/app/ como la misma carpeta de Windows', () => {
@@ -59,18 +62,31 @@ describe('orden y agrupado del historial', () => {
       cursor = page.nextCursor
       if (cursor === null) break
     }
-    expect(seen).toHaveLength(23)
+    expect(seen).toEqual(orderSessions(all).map((x) => x.sessionId))
     expect(new Set(seen).size).toBe(23)
-    expect(seen).toEqual(orderHistory(all).map((o) => o.session.sessionId))
   })
 
   it('un cursor al final del orden devuelve una página vacía', () => {
     const all = [s({ sessionId: 'a', cwd: '/w', updatedAt: 5 })]
-    const last = orderHistory(all)[0]?.key
-    expect(last).toBeDefined()
-    const page = pageHistory(all, { limit: 5, ...(last === undefined ? {} : { cursor: last }) })
+    const page = pageHistory(all, { limit: 5, cursor: keyOfSession(all[0] as HistorySession) })
     expect(page.projects).toEqual([])
     expect(page.nextCursor).toBeNull()
+  })
+
+  it('con horizonte solo cuenta lo fiable y pide más si no alcanza', () => {
+    const all = [10, 9, 8, 7, 6].map((u) => s({ sessionId: `s${u}`, updatedAt: u }))
+    const horizon = keyOfSession(all[3] as HistorySession) // s7: lo anterior aún no se ha cargado
+    const short = pageHistory(all, { limit: 4, horizon })
+    expect(short.satisfied).toBe(false)
+    expect(short.projects.flatMap((p) => p.sessions).map((x) => x.sessionId)).toEqual([
+      's10',
+      's9',
+      's8',
+      's7',
+    ])
+    const ok = pageHistory(all, { limit: 3, horizon })
+    expect(ok.satisfied).toBe(true)
+    expect(ok.nextCursor).not.toBeNull()
   })
 
   it('el nombre de carpeta se limpia de caracteres de control', () => {
@@ -84,7 +100,7 @@ describe('orden y agrupado del historial', () => {
 describe('cursor del historial', () => {
   it('ida y vuelta con ids de caracteres especiales', () => {
     for (const i of ['a-b_c', 'ñ/日本', 'x.y:z@1+2=', '-', '_', '%41']) {
-      const key = { m: 5, h: 77, u: 4, p: 'codex', i }
+      const key = { u: 4, p: 'codex', i }
       const text = encodeHistoryCursor(key)
       expect(text).toMatch(/^[A-Za-z0-9_-]+$/)
       expect(decodeHistoryCursor(text)).toEqual(key)

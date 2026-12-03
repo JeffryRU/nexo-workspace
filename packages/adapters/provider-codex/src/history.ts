@@ -78,11 +78,13 @@ export class CodexHistory implements HistoryPort {
     return this.#withClient(request.signal, async (client) => {
       const out: HistorySessionInfo[] = []
       let cursor: string | undefined
-      for (let page = 0; page < MAX_PAGES && out.length < request.limit; page++) {
+      let toSkip = Math.max(0, request.offset ?? 0)
+      const maxPages = MAX_PAGES + Math.ceil(toSkip / PAGE)
+      for (let page = 0; page < maxPages && out.length < request.limit; page++) {
         const res = await client.call(
           'thread/list',
           {
-            limit: Math.min(PAGE, request.limit - out.length),
+            limit: Math.min(PAGE, toSkip + request.limit - out.length),
             archived: false,
             sortKey: 'updated_at',
             sortDirection: 'desc',
@@ -98,6 +100,10 @@ export class CodexHistory implements HistoryPort {
           if (!t.success || !CODEX_THREAD_ID.test(t.data.id)) continue
           const updatedAt = secondsToMs(t.data.updatedAt) ?? secondsToMs(t.data.createdAt)
           if (updatedAt === undefined) continue
+          if (toSkip > 0) {
+            toSkip--
+            continue
+          }
           const title = line(t.data.name ?? t.data.preview ?? '', LIMITS.maxTitleLength)
           const createdAt = secondsToMs(t.data.createdAt)
           out.push({

@@ -8,7 +8,14 @@ import {
   type MethodResult,
 } from '@nexo/contracts'
 import { DomainError } from './errors.ts'
-import { decodeHistoryCursor, pageHistory, projectKeyOf } from './history-paging.ts'
+import {
+  compareKeys,
+  decodeHistoryCursor,
+  type HistoryOrderKey,
+  keyOfSession,
+  pageHistory,
+  projectKeyOf,
+} from './history-paging.ts'
 import type { AgentProviderPort } from './ports/agent.ts'
 import {
   HistoryError,
@@ -68,12 +75,36 @@ export const DEFAULT_HISTORY_CONFIG = {
   maxCachedTranscripts: 4,
 } as const satisfies Required<HistoryServiceConfig>
 
-const MAX_LIST_CACHE = 64
+const MAX_POOLS = 64
+/** Una lista a medio recorrer se conserva mientras se siga paginando; pasado este rato sin uso se descarta. */
+const POOL_IDLE_MS = 120_000
 const READ_CURSOR = /^o(\d{1,5})$/
 
-type ListOutcome =
-  | { kind: 'ok'; sessions: HistorySession[] }
-  | { kind: 'fail'; status: HistoryProviderStatus['status']; reason: string }
+type ListFailure = { status: HistoryProviderStatus['status']; reason: string }
+
+/**
+ * Sesiones de un proveedor (y carpeta) cargadas hasta ahora, de la más reciente hacia atrás. Se amplía por tramos
+ * (`LIMITS.maxHistoryListChunk`) solo cuando una página pide sesiones más antiguas que las cargadas.
+ */
+type Pool = {
+  key: string
+  history: HistoryPort
+  providerId: string
+  cwd: string | undefined
+  sessions: Map<string, HistorySession>
+  /** La más antigua cargada (la frontera de lo que se sabe completo). */
+  oldest: HistoryOrderKey | undefined
+  /** Sesiones pedidas al proveedor hasta ahora (el `offset` del siguiente tramo). */
+  offset: number
+  exhausted: boolean
+  capped: boolean
+  failed?: ListFailure
+  /** Un tramo posterior falló: se sirve lo cargado y se avisa. */
+  deepenFailure?: string
+  createdAt: number
+  usedAt: number
+  flight?: Promise<void> | undefined
+}
 
 type Cached<T> = { at: number; value: T }
 
@@ -96,8 +127,7 @@ export class HistoryService {
   readonly #cfg: Required<HistoryServiceConfig>
   readonly #ports = new Map<string, { provider: AgentProviderPort; history: HistoryPort }>()
   readonly #providers = new Map<string, AgentProviderPort>()
-  readonly #lists = new Map<string, Cached<ListOutcome>>()
-  readonly #listFlights = new Map<string, Promise<ListOutcome>>()
+  readonly #pools = new Map<string, Pool>()
   readonly #transcripts = new Map<string, Cached<Transcript>>()
   readonly #readFlights = new Map<string, Promise<Transcript>>()
   readonly #stoppers = new Set<Stopper>()
@@ -121,7 +151,7 @@ export class HistoryService {
   close(): void {
     this.#closed = true
     for (const s of [...this.#stoppers]) s.abort()
-    this.#lists.clear()
+    this.#pools.clear()
     this.#transcripts.clear()
   }
 
@@ -140,40 +170,73 @@ export class HistoryService {
       (p) => wanted === undefined || p.id === wanted,
     )
     const statuses: HistoryProviderStatus[] = []
-    const sessions: HistorySession[] = []
-    const outcomes = await Promise.all(
-      targets.map(async (provider) => {
-        const entry = this.#ports.get(provider.id)
-        if (entry === undefined) {
-          return {
-            provider,
-            outcome: {
-              kind: 'fail',
-              status: 'unsupported',
-              reason: `${provider.displayName} no ofrece historial`,
-            } as ListOutcome,
-            cached: false,
-          }
-        }
-        const got = await this.#listFor(entry.history, provider.id, params.cwd)
-        return { provider, outcome: got.outcome, cached: got.cached }
-      }),
-    )
-    for (const { provider, outcome, cached } of outcomes) {
-      if (outcome.kind === 'fail') {
-        statuses.push({ provider: provider.id, status: outcome.status, reason: outcome.reason })
+    const now = this.#deps.clock.now()
+    const pools: { pool: Pool; fresh: boolean }[] = []
+    for (const provider of targets) {
+      const entry = this.#ports.get(provider.id)
+      if (entry === undefined) {
+        statuses.push({
+          provider: provider.id,
+          status: 'unsupported',
+          reason: `${provider.displayName} no ofrece historial`,
+        })
         continue
       }
-      statuses.push({ provider: provider.id, status: 'ok', ...(cached ? { cached: true } : {}) })
-      for (const s of outcome.sessions) {
-        if (cwdKey !== undefined && projectKeyOf(s.cwd) !== cwdKey) continue
-        sessions.push(s)
+      pools.push(this.#poolFor(entry.history, provider.id, params.cwd, cursor !== undefined, now))
+    }
+    // Primer tramo de cada proveedor, en paralelo (compartido con las llamadas simultáneas).
+    await Promise.all(pools.map(({ pool }) => this.#advance(pool, true)))
+    const fresh = new Set(pools.filter((p) => p.fresh).map((p) => p.pool))
+    const limit = params.limit ?? 50
+    const usable = pools.map((p) => p.pool).filter((p) => p.failed === undefined)
+    for (const { pool } of pools) pool.usedAt = this.#deps.clock.now()
+
+    let page: ReturnType<typeof pageHistory>
+    for (;;) {
+      const open = usable.filter((p) => !p.exhausted && p.oldest !== undefined)
+      let horizon: HistoryOrderKey | undefined
+      let binding: Pool | undefined
+      for (const p of open) {
+        const o = p.oldest as HistoryOrderKey
+        if (horizon === undefined || compareKeys(o, horizon) < 0) {
+          horizon = o
+          binding = p
+        }
+      }
+      const sessions: HistorySession[] = []
+      for (const p of usable) {
+        for (const s of p.sessions.values()) {
+          if (cwdKey !== undefined && projectKeyOf(s.cwd) !== cwdKey) continue
+          sessions.push(s)
+        }
+      }
+      page = pageHistory(sessions, {
+        ...(cursor === undefined ? {} : { cursor }),
+        limit,
+        ...(horizon === undefined ? {} : { horizon }),
+      })
+      if (page.satisfied || binding === undefined) break
+      fresh.add(binding)
+      await this.#advance(binding, false)
+    }
+
+    for (const { pool } of pools) {
+      const provider = pool.providerId
+      if (pool.failed !== undefined) {
+        statuses.push({ provider, status: pool.failed.status, reason: pool.failed.reason })
+      } else if (pool.deepenFailure !== undefined) {
+        statuses.push({ provider, status: 'error', reason: pool.deepenFailure })
+      } else {
+        statuses.push({
+          provider,
+          status: 'ok',
+          ...(pool.capped
+            ? { reason: `se muestran las ${pool.sessions.size} sesiones más recientes` }
+            : {}),
+          ...(fresh.has(pool) ? {} : { cached: true }),
+        })
       }
     }
-    const page = pageHistory(sessions, {
-      ...(cursor === undefined ? {} : { cursor }),
-      limit: params.limit ?? 50,
-    })
     return { projects: page.projects, nextCursor: page.nextCursor, providers: statuses }
   }
 
@@ -190,7 +253,8 @@ export class HistoryService {
         `${provider.displayName} no permite leer su historial`,
       )
     }
-    let offset = 0
+    const backward = params.from === 'end'
+    let offset = backward ? -1 : 0
     if (params.cursor !== undefined) {
       const m = READ_CURSOR.exec(params.cursor)
       if (m === null) throw new DomainError('INVALID_PARAMS', 'cursor no válido')
@@ -201,9 +265,33 @@ export class HistoryService {
       throw new DomainError('INVALID_PARAMS', 'cursor fuera de la transcripción')
     }
     const limit = params.limit ?? 50
+    if (backward) {
+      // Hacia atrás: la página termina en el cursor (o al final) y su cursor lleva a lo anterior; sale en orden.
+      const end = offset < 0 ? transcript.blocks.length : offset
+      const page: HistoryBlock[] = []
+      let size = 0
+      let from = end
+      while (from > 0 && page.length < limit) {
+        const b = transcript.blocks[from - 1] as HistoryBlock
+        const n = JSON.stringify(b).length
+        if (page.length > 0 && size + n > LIMITS.maxHistoryPageBytes) break
+        page.push(b)
+        size += n
+        from--
+      }
+      page.reverse()
+      return {
+        provider: provider.id,
+        sessionId: params.sessionId,
+        blocks: page,
+        nextCursor: from > 0 ? `o${from}` : null,
+        total: transcript.blocks.length,
+        truncated: transcript.truncated,
+      }
+    }
     const blocks: HistoryBlock[] = []
     let bytes = 0
-    let at = offset
+    let at = Math.max(0, offset)
     while (at < transcript.blocks.length && blocks.length < limit) {
       const b = transcript.blocks[at] as HistoryBlock
       const size = JSON.stringify(b).length
@@ -224,69 +312,105 @@ export class HistoryService {
 
   // ---- lista ----
 
-  async #listFor(
+  /** La lista en curso de un proveedor y carpeta: la reutiliza si es reciente o la crea (sin pedir nada aún). */
+  #poolFor(
     history: HistoryPort,
     providerId: string,
     cwd: string | undefined,
-  ): Promise<{ outcome: ListOutcome; cached: boolean }> {
+    paging: boolean,
+    now: number,
+  ): { pool: Pool; fresh: boolean } {
     const key = `${providerId}|${cwd === undefined ? '' : (projectKeyOf(cwd) ?? '')}`
-    const now = this.#deps.clock.now()
-    const hit = this.#lists.get(key)
+    const hit = this.#pools.get(key)
     if (hit !== undefined) {
-      const stable = hit.value.kind === 'ok' || hit.value.status === 'unsupported'
-      const ttl = stable ? this.#cfg.listTtlMs : this.#cfg.failureTtlMs
-      if (now - hit.at < ttl) return { outcome: hit.value, cached: true }
-      this.#lists.delete(key)
+      const stable = hit.failed === undefined || hit.failed.status === 'unsupported'
+      // Una primera página pide datos recientes; seguir paginando reutiliza lo cargado mientras haya uso.
+      const ttl = !stable ? this.#cfg.failureTtlMs : paging ? POOL_IDLE_MS : this.#cfg.listTtlMs
+      const age = paging && stable ? now - hit.usedAt : now - hit.createdAt
+      if (age < ttl || hit.flight !== undefined) {
+        this.#pools.delete(key)
+        this.#pools.set(key, hit)
+        return { pool: hit, fresh: false }
+      }
+      this.#pools.delete(key)
     }
-    let flight = this.#listFlights.get(key)
-    if (flight === undefined) {
-      flight = this.#fetchList(history, providerId, cwd)
-        .then((outcome) => {
-          if (!this.#closed) {
-            this.#lists.set(key, { at: this.#deps.clock.now(), value: outcome })
-            while (this.#lists.size > MAX_LIST_CACHE) {
-              const oldest = this.#lists.keys().next().value
-              if (oldest === undefined) break
-              this.#lists.delete(oldest)
-            }
-          }
-          return outcome
-        })
-        .finally(() => this.#listFlights.delete(key))
-      this.#listFlights.set(key, flight)
+    const pool: Pool = {
+      key,
+      history,
+      providerId,
+      cwd,
+      sessions: new Map(),
+      oldest: undefined,
+      offset: 0,
+      exhausted: false,
+      capped: false,
+      createdAt: now,
+      usedAt: now,
     }
-    return { outcome: await flight, cached: false }
+    this.#pools.set(key, pool)
+    this.#evictPools(pool)
+    return { pool, fresh: true }
   }
 
-  async #fetchList(
-    history: HistoryPort,
-    providerId: string,
-    cwd: string | undefined,
-  ): Promise<ListOutcome> {
+  #evictPools(keep: Pool): void {
+    let total = 0
+    for (const p of this.#pools.values()) total += p.sessions.size
+    for (const [key, p] of this.#pools) {
+      if (this.#pools.size <= MAX_POOLS && total <= LIMITS.maxHistoryPooledSessions) break
+      if (p === keep || p.flight !== undefined) continue
+      this.#pools.delete(key)
+      total -= p.sessions.size
+    }
+  }
+
+  /** Carga el siguiente tramo del pool (o, con `initial`, solo el primero). Las llamadas simultáneas lo comparten. */
+  #advance(pool: Pool, initial: boolean): Promise<void> {
+    if (pool.flight !== undefined) return pool.flight
+    if (pool.exhausted || pool.failed !== undefined) return Promise.resolve()
+    if (initial && pool.offset > 0) return Promise.resolve()
+    const flight = this.#fetchChunk(pool).finally(() => {
+      pool.flight = undefined
+      this.#evictPools(pool)
+    })
+    pool.flight = flight
+    return flight
+  }
+
+  async #fetchChunk(pool: Pool): Promise<void> {
+    const first = pool.offset === 0
     try {
       const raw = await this.#withDeadline(this.#cfg.listTimeoutMs, (signal) =>
-        history.list({
-          limit: LIMITS.maxHistorySessionsPerProvider,
+        pool.history.list({
+          limit: LIMITS.maxHistoryListChunk,
+          offset: pool.offset,
           signal,
-          ...(cwd === undefined ? {} : { cwd }),
+          ...(pool.cwd === undefined ? {} : { cwd: pool.cwd }),
         }),
       )
-      return { kind: 'ok', sessions: this.#validSessions(providerId, history, raw) }
+      if (this.#closed) return
+      const got = Array.isArray(raw) ? raw.slice(0, LIMITS.maxHistoryListChunk) : []
+      for (const item of got) {
+        const s = this.#normalizeSession(pool.providerId, pool.history, item as HistorySessionInfo)
+        if (s === undefined) continue
+        const prev = pool.sessions.get(s.sessionId)
+        if (prev === undefined || prev.updatedAt < s.updatedAt) pool.sessions.set(s.sessionId, s)
+        const key = keyOfSession(s)
+        if (pool.oldest === undefined || compareKeys(key, pool.oldest) > 0) pool.oldest = key
+      }
+      pool.offset += got.length
+      if (got.length < LIMITS.maxHistoryListChunk) pool.exhausted = true
+      if (pool.sessions.size >= LIMITS.maxHistorySessionsPerProvider) {
+        pool.exhausted = true
+        pool.capped = true
+      }
     } catch (error) {
-      return this.#failure(providerId, error)
+      const failure = this.#failure(pool.providerId, error)
+      if (first) pool.failed = failure
+      else {
+        pool.exhausted = true
+        pool.deepenFailure = failure.reason
+      }
     }
-  }
-
-  #validSessions(providerId: string, history: HistoryPort, raw: unknown): HistorySession[] {
-    if (!Array.isArray(raw)) return []
-    const byId = new Map<string, HistorySession>()
-    for (const item of raw.slice(0, LIMITS.maxHistorySessionsPerProvider)) {
-      const s = this.#normalizeSession(providerId, history, item as HistorySessionInfo)
-      if (s === undefined) continue
-      const prev = byId.get(s.sessionId)
-      if (prev === undefined || prev.updatedAt < s.updatedAt) byId.set(s.sessionId, s)
-    }
-    return [...byId.values()]
   }
 
   #normalizeSession(
@@ -316,20 +440,20 @@ export class HistoryService {
     return bare.success ? bare.data : undefined
   }
 
-  #failure(providerId: string, error: unknown): ListOutcome {
+  #failure(providerId: string, error: unknown): ListFailure {
     if (error instanceof DeadlineError) {
-      return { kind: 'fail', status: 'timeout', reason: 'el proveedor no respondió a tiempo' }
+      return { status: 'timeout', reason: 'el proveedor no respondió a tiempo' }
     }
     if (error instanceof HistoryError) {
       if (error.code === 'UNSUPPORTED') {
-        return { kind: 'fail', status: 'unsupported', reason: reasonOf(error) }
+        return { status: 'unsupported', reason: reasonOf(error) }
       }
       if (error.code === 'UNAVAILABLE') {
-        return { kind: 'fail', status: 'unavailable', reason: reasonOf(error) }
+        return { status: 'unavailable', reason: reasonOf(error) }
       }
     }
     this.#deps.logger?.warn('history.list falló', { provider: providerId, error: String(error) })
-    return { kind: 'fail', status: 'error', reason: reasonOf(error) }
+    return { status: 'error', reason: reasonOf(error) }
   }
 
   // ---- transcripción ----

@@ -90,7 +90,10 @@ export class FakeHistory implements HistoryPort {
         (i) => key === undefined || (i.cwd !== undefined && normalizeProjectPath(i.cwd) === key),
       )
       .sort((a, b) => b.updatedAt - a.updatedAt)
-      .slice(0, Math.max(0, request.limit))
+      .slice(
+        Math.max(0, request.offset ?? 0),
+        Math.max(0, request.offset ?? 0) + Math.max(0, request.limit),
+      )
   }
 
   async read(request: HistoryReadRequest): Promise<HistoryTranscript> {

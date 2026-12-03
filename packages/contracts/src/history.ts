@@ -101,6 +101,12 @@ export const historyMethods = {
       cwd: Cwd.optional(),
       cursor: HistoryCursor.optional(),
       limit: z.int().min(1).max(LIMITS.maxHistoryBlocksPage).optional(),
+      /**
+       * `start` (por omisión): de la primera página hacia delante. `end`: sin cursor devuelve la última página y con
+       * `cursor` la anterior a esa posición (hacia atrás); los bloques de cada página salen siempre en orden. Sirve
+       * para pintar primero lo más reciente y cargar lo anterior al desplazar hacia arriba.
+       */
+      from: z.enum(['start', 'end']).optional(),
     }),
     result: z.strictObject({
       provider: ProviderId,
