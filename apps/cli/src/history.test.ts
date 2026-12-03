@@ -159,6 +159,15 @@ describe('nexo history show', () => {
     expect(out.blocks).toHaveLength(3)
   })
 
+  it('--from se pasa tal cual a history.read y se valida', async () => {
+    const env = makeEnv()
+    env.client.handlers.set('history.read', () => read())
+    expect(await run(env, 'history', 'show', 'claude', 'abc', '--from', 'end')).toBe(0)
+    expect(env.client.callsTo('history.read')[0]).toMatchObject({ from: 'end' })
+    expect(await run(env, 'history', 'show', 'claude', 'abc', '--from', 'medio')).toBe(1)
+    expect(env.client.callsTo('history.read')).toHaveLength(1)
+  })
+
   it('exige proveedor y sesión', async () => {
     const env = makeEnv()
     expect(await run(env, 'history', 'show', 'claude')).toBe(1)

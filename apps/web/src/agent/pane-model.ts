@@ -10,6 +10,7 @@ import type {
   AgentSession,
   Attention,
   Block,
+  HistoryBlock,
   MethodParams,
   PermissionMode,
   QuestionAnswer,
@@ -308,7 +309,9 @@ export class AgentPaneModel {
       if (run !== this.#preludeRun || this.#disposed || this.#preludeFor !== key) return
       this.#preludeCursor = page.nextCursor
       const fresh: string[] = []
-      for (const h of page.blocks) {
+      const kept =
+        cursor === undefined || cursor === null ? this.#withoutLiveTail(page.blocks) : page.blocks
+      for (const h of kept) {
         const block = toBlock(h)
         if (this.#preludeBlocks.has(block.id)) continue
         this.#preludeBlocks.set(block.id, signal<Block | undefined>(block))
@@ -320,6 +323,27 @@ export class AgentPaneModel {
     } finally {
       if (run === this.#preludeRun) this.#preludeLoading.set(false)
     }
+  }
+
+  /**
+   * Si el usuario escribe antes de que llegue la primera página, esta ya puede traer el turno nuevo (que el documento
+   * vivo también tiene). Se quita del final de la página el tramo más largo que coincide con el principio del
+   * documento vivo (mismo tipo y texto, en orden).
+   */
+  #withoutLiveTail(page: readonly HistoryBlock[]): readonly HistoryBlock[] {
+    type Keyed = { type?: unknown; text?: unknown }
+    const key = (b: Keyed): string => `${String(b.type)}\u0000${String(b.text ?? '')}`
+    const live: string[] = []
+    for (const id of this.#ids.get()) {
+      const b = this.block(id)()
+      if (b !== undefined) live.push(key(b as Keyed))
+    }
+    for (let k = Math.min(live.length, page.length); k > 0; k--) {
+      const tail = page.slice(page.length - k)
+      if (tail.every((h, i) => key(h.block as Keyed) === live[i]))
+        return page.slice(0, page.length - k)
+    }
+    return page
   }
 
   #describe(error: unknown): string {

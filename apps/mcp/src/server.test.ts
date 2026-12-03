@@ -310,6 +310,9 @@ describe('lectura', () => {
     const r = await callTool(pair, 'history_read', { provider: 'claude', sessionId: 'abc123' })
     expect(r.text).toContain('#0 usuario')
     expect(r.text).toContain('1 bloques en total')
+    expect(pair.fake.callsTo('history.read')[0]).not.toHaveProperty('from')
+    await callTool(pair, 'history_read', { provider: 'claude', sessionId: 'abc123', from: 'end' })
+    expect(pair.fake.callsTo('history.read')[1]).toMatchObject({ from: 'end' })
   })
 
   it('limits_status resume el peor porcentaje', async () => {

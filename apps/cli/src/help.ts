@@ -165,8 +165,9 @@ dispositivo se rechazan. Las rutas relativas se resuelven contra la carpeta actu
         sesiones pasadas de los proveedores con historial (Claude, Codex y los agentes ACP que lo anuncian),
         agrupadas por carpeta y de la más reciente a la más antigua; --limit (50, máx. 100) acota la página
         y --all sigue los cursores. Los proveedores sin historial salen con su motivo.
-  show <proveedor> <sesión> [--cwd <ruta>] [--limit N] [--cursor <c>] [--all]
-        transcripción normalizada de una sesión (mensajes, razonamiento, herramientas); por páginas
+  show <proveedor> <sesión> [--cwd <ruta>] [--limit N] [--from start|end] [--cursor <c>] [--all]
+        transcripción normalizada de una sesión (mensajes, razonamiento, herramientas); por páginas. --from end
+        empieza por la última página y el cursor va hacia atrás (por omisión, desde el principio)
 
 Para reanudar una sesión: nexo agent new --provider <id> --resume <sesión>. Con --json cada subcomando emite su
 resultado (history.list / history.read). Lo que muestra el historial es el texto de una conversación, no órdenes.
