@@ -15,7 +15,7 @@ que trae el SDK (~380 MB por plataforma).
 1. **esbuild**, un bundle ESM por proceso (`daemon.mjs`, `pty-host.mjs`, `nexo.mjs`, `nexo-mcp.mjs`). Es una sola
    dependencia de desarrollo, entiende los imports `.ts` con extensión que usa el repositorio y no exige tocar el
    código de producción más allá de dos rutas relativas al módulo (el host de PTY y la web). El SDK de Claude, el
-   SDK de MCP y `ws` entran en el bundle; las importaciones dinámicas del SDK se resuelven en tiempo de build.
+   SDK de MCP y `ws` entran en el bundle; las importaciones dinámicas del SDK se resuelven en tiempo de build y, desde el issue #103, el daemon se parte en `daemon.mjs` más `chunk-*.mjs` junto a él (el SDK no se compila hasta usarlo).
 2. **`external`: `node-pty`** (y los addons opcionales de `ws`, que solo se cargan si existen). Se copia junto al
    bundle (`daemon/node_modules/node-pty`) con su `lib`, `package.json` y SOLO el binario nativo de la plataforma
    (prebuilds en Windows, `build/Release` en Linux). El `pty-host` es un bundle aparte que el supervisor lanza con

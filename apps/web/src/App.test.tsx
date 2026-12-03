@@ -414,9 +414,10 @@ describe('pantallas de estado', () => {
     expect(retried).toBe(1)
   })
 
-  it('estado indefinido no pinta nada', () => {
+  it('estado indefinido pinta solo el esqueleto, sin controles', () => {
     const { container } = render(() => <App state={undefined} />)
-    expect(container.textContent).toBe('')
+    expect(container.querySelector('.skeleton')).not.toBeNull()
+    expect(container.querySelectorAll('button, input, a')).toHaveLength(0)
   })
 
   it('un error de una acción aparece en un aviso descartable', async () => {

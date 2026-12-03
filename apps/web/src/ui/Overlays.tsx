@@ -1,9 +1,7 @@
-import { createEffect, For, Show } from 'solid-js'
+import { createEffect, Show } from 'solid-js'
 import { useModel } from '../app/model.tsx'
 import type { InfoFailure } from '../daemon/info.ts'
-import { es, format } from '../i18n/es.ts'
-import type { ShortcutAction } from '../shortcuts/keymap.ts'
-import { Dialog } from './Dialog.tsx'
+import { es } from '../i18n/es.ts'
 import { Icon } from './Icon.tsx'
 import { useCurrentTab } from './parts.tsx'
 import './EmptyState.css'
@@ -108,70 +106,6 @@ export function Toast() {
           </button>
         </div>
       )}
-    </Show>
-  )
-}
-
-const HELP_ORDER = [
-  'tab.new',
-  'pane.close',
-  'pane.split-right',
-  'pane.split-down',
-  'pane.focus-left',
-  'pane.focus-right',
-  'pane.focus-up',
-  'pane.focus-down',
-  'tab.next',
-  'tab.prev',
-  'agent.new-tab',
-  'agent.split-right',
-  'terminal.search',
-  'attention.next',
-  'help.toggle',
-] as const satisfies readonly ShortcutAction[]
-
-/** Botón de la barra de estado que abre la ayuda: los atajos se descubren sin tener que adivinar «?». */
-export function HelpToggle() {
-  const { ui } = useModel()
-  const title = () => format(es.help.openHint, { key: ui.keymap['help.toggle'][0] ?? '?' })
-  return (
-    <button
-      type="button"
-      class="status-toggle help-toggle"
-      title={title()}
-      aria-label={es.help.open}
-      aria-haspopup="dialog"
-      onClick={() => ui.setHelpOpen(true)}
-    >
-      <Icon name="help" />
-    </button>
-  )
-}
-
-export function HelpDialog() {
-  const { ui } = useModel()
-  const close = () => ui.setHelpOpen(false)
-  return (
-    <Show when={ui.helpOpen()}>
-      <Dialog label={es.help.title} closeLabel={es.help.close} onClose={close} class="help-dialog">
-        <dl class="shortcut-list">
-          <For each={HELP_ORDER}>
-            {(action) => (
-              <>
-                <dt>{es.shortcuts[action]}</dt>
-                <dd>
-                  <For each={ui.keymap[action]}>{(combo) => <kbd>{combo}</kbd>}</For>
-                </dd>
-              </>
-            )}
-          </For>
-          <dt>{es.shortcuts['tab.goto']}</dt>
-          <dd>
-            <kbd>{ui.keymap['tab.goto-1'][0] ?? 'Alt+1'}</kbd>
-          </dd>
-        </dl>
-        <p class="muted">{es.help.hint}</p>
-      </Dialog>
     </Show>
   )
 }

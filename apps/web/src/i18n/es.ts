@@ -71,6 +71,7 @@ export const es = {
     exitedWithSignal: 'El proceso terminó por la señal {signal}',
     pressEnter: 'Pulsa Intro para reiniciarlo.',
     loading: 'Iniciando terminal…',
+    loadFailed: 'No se pudo cargar la terminal. Recarga la página.',
   },
   attention: {
     idle: 'En reposo',

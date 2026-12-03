@@ -34,7 +34,6 @@ import {
   type MemoryThresholds,
   ProviderSummarizer,
   type PtyPort,
-  SnapshotService,
   type SummarizerPort,
   TerminalService,
   type TerminalServiceConfig,
@@ -48,7 +47,7 @@ import { ScriptedAgentProvider } from './adapters/scripted-agent-provider.ts'
 import { ScriptedSummarizer } from './adapters/scripted-summarizer.ts'
 import { SystemClock } from './adapters/system-clock.ts'
 import { UuidIds } from './adapters/uuid-ids.ts'
-import { watchAgentPanes } from './agent-warmup.ts'
+import { createWorkspaceWarmer, WarmingSnapshotService, watchAgentPanes } from './agent-warmup.ts'
 import { generateToken } from './auth.ts'
 import { defaultWebRoot } from './bundle.ts'
 import { fileCompanionSelection } from './companion-settings.ts'
@@ -301,6 +300,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
   })
   const memory = await createMemory()
   const stopWarmup = watchAgentPanes({ bus, panes: layout, provider: providers[0], logger })
+  const warmLoaded = createWorkspaceWarmer({ layout, provider: providers[0], logger })
   const workspaces = new WorkspaceService({
     layout,
     terminals,
@@ -451,7 +451,10 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
         ...(history === undefined ? {} : { history: history.handlers }),
         ...(limits === undefined ? {} : { limits: limits.handlers }),
         companions: companions.handlers,
-        snapshot: new SnapshotService({ layout, identity, currentSeq: hooks.currentSeq }),
+        snapshot: new WarmingSnapshotService(
+          { layout, identity, currentSeq: hooks.currentSeq },
+          warmLoaded,
+        ),
         subscribe: hooks.subscribe,
         shutdown: () => {
           // Un respiro para que la respuesta salga antes de cerrar las conexiones.

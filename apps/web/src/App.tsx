@@ -2,20 +2,16 @@ import { useQuery } from '@tanstack/solid-query'
 import { createEffect, createMemo, Match, onCleanup, onMount, Show, Switch } from 'solid-js'
 import { type AppModel, ModelProvider } from './app/model.tsx'
 import { useAttentionEffects } from './attention/effects.ts'
-import { CompanionDialog, CompanionToggle } from './companion/CompanionDialog.tsx'
 import { CompanionProvider, createCompanionModel } from './companion/model.tsx'
 import type { InfoFailure } from './daemon/info.ts'
-import { HistoryDialog, HistoryToggle } from './history/HistoryDialog.tsx'
 import { es } from './i18n/es.ts'
 import { paneIdsOf } from './layout/tree.ts'
 import { LimitsIndicator } from './limits/LimitsIndicator.tsx'
-import { MemoryDialog, MemoryToggle } from './memory/MemoryDialog.tsx'
 import { useMemoryEvents } from './memory/queries.ts'
 import { installShortcuts } from './shortcuts/handler.ts'
+import { CompanionDialog, HelpDialog, HistoryDialog, MemoryDialog } from './ui/lazy-dialogs.tsx'
 import {
   ConnectionScreen,
-  HelpDialog,
-  HelpToggle,
   NoDaemonScreen,
   ReconnectBanner,
   SearchBar,
@@ -23,7 +19,9 @@ import {
 } from './ui/Overlays.tsx'
 import { NotificationToggle } from './ui/parts.tsx'
 import { SideColumn, type SideMode } from './ui/SideColumn.tsx'
+import { Skeleton } from './ui/Skeleton.tsx'
 import { Stage } from './ui/Stage.tsx'
+import { CompanionToggle, HelpToggle, HistoryToggle, MemoryToggle } from './ui/StatusToggles.tsx'
 import { TabBar } from './ui/TabBar.tsx'
 import { createNarrow } from './ui/use-narrow.ts'
 import './styles/app.css'
@@ -35,6 +33,9 @@ export type AppProps =
 export function App(props: { state: AppProps | undefined }) {
   return (
     <Switch>
+      <Match when={props.state === undefined}>
+        <Skeleton />
+      </Match>
       <Match when={props.state?.kind === 'ready' && (props.state as { model: AppModel }).model}>
         {(model) => (
           <ModelProvider value={model()}>
@@ -103,7 +104,14 @@ function Workbench(props: { model: AppModel }) {
   }))
 
   return (
-    <Show when={everOpened()} fallback={<ConnectionScreen />}>
+    <Show
+      when={everOpened()}
+      fallback={
+        <Skeleton>
+          <ConnectionScreen />
+        </Skeleton>
+      }
+    >
       <CompanionProvider value={companion}>
         <div class="workbench" data-sidebar={sideMode() === 'drawer' ? 'hidden' : sideMode()}>
           <SideColumn mode={sideMode()} />
@@ -129,10 +137,19 @@ function Workbench(props: { model: AppModel }) {
             </footer>
           </div>
           <ReconnectBanner />
-          <HelpDialog />
-          <MemoryDialog />
-          <HistoryDialog />
-          <CompanionDialog />
+          {/* Diálogos diferidos: su módulo se descarga al abrirlos (o antes, en reposo o al apuntar su botón). Sin Suspense: las consultas de dentro no deben ocultar todo el diálogo mientras cargan. */}
+          <Show when={ui.helpOpen()}>
+            <HelpDialog />
+          </Show>
+          <Show when={ui.memoryOpen()}>
+            <MemoryDialog />
+          </Show>
+          <Show when={ui.historyOpen()}>
+            <HistoryDialog />
+          </Show>
+          <Show when={ui.companionOpen()}>
+            <CompanionDialog />
+          </Show>
           <Toast />
         </div>
       </CompanionProvider>

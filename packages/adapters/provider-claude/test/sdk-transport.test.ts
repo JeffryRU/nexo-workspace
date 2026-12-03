@@ -254,9 +254,66 @@ describe('warmUp', () => {
       },
     )
     expect(asked).toEqual(['Bash'])
-    // se consume: el siguiente start abre una consulta normal
+    // se consume, pero reclamarlo deja otro precalentado para la siguiente sesión en esa carpeta
+    await vi.waitFor(() => expect(sdk.startup).toHaveBeenCalledTimes(2))
+    await new Promise((r) => setTimeout(r, 5))
     await t.start(start('/work'))
-    expect(sdk.query).toHaveBeenCalledTimes(1)
+    expect(sdk.query).not.toHaveBeenCalled()
+    // el segundo también se consumió y repuso otro; el tercero ya no queda pendiente de nada más
+    await vi.waitFor(() => expect(sdk.startup).toHaveBeenCalledTimes(3))
+  })
+
+  it('no precalienta si Claude no está disponible', async () => {
+    const { api, sdk } = fakeSdk()
+    const t = make(api, { fileExists: async () => false, resolveBundledExecutable: () => [] })
+    await t.warmUp?.({ cwd: '/work' })
+    expect(sdk.startup).not.toHaveBeenCalled()
+  })
+
+  it('el tope cuenta también los procesos en arranque: una ráfaga no abre más de 4', async () => {
+    const { api, sdk, warms } = fakeSdk()
+    const t = make(api)
+    const cwds = Array.from({ length: 12 }, (_, i) => `/r${i}`)
+    await Promise.all(cwds.map((c) => t.warmUp?.({ cwd: c })))
+    expect(sdk.startup.mock.calls.length).toBeLessThanOrEqual(4)
+    expect(warms.filter((w) => !w.closed).length).toBeLessThanOrEqual(4)
+    // Ya con cupo lleno de precalentados, uno nuevo desplaza al más viejo pero nunca supera el tope.
+    await t.warmUp?.({ cwd: '/otra' })
+    expect(warms.filter((w) => !w.closed).length).toBe(4)
+  })
+
+  it('un fallo al arrancar libera el hueco del cupo', async () => {
+    const { api, sdk, warms } = fakeSdk()
+    const t = make(api)
+    sdk.startup.mockRejectedValueOnce(new Error('sin cuenta'))
+    await expect(t.warmUp?.({ cwd: '/a' })).rejects.toThrow('sin cuenta')
+    for (const c of ['/b', '/c', '/d', '/e']) await t.warmUp?.({ cwd: c })
+    expect(warms.filter((w) => !w.closed)).toHaveLength(4)
+  })
+
+  it('reponer tras reclamar no desplaza a los precalentados de otras carpetas', async () => {
+    const { api, warms } = fakeSdk()
+    const t = make(api)
+    for (const c of ['/a', '/b', '/c', '/d']) await t.warmUp?.({ cwd: c })
+    await t.start(start('/a'))
+    await new Promise((r) => setTimeout(r, 20))
+    // /a se reclamó y su reposición cupo: libre el hueco de /a, así que se repuso sin cerrar nada.
+    expect(warms.filter((w) => w.closed)).toHaveLength(0)
+    expect(warms).toHaveLength(5)
+    // Reclamar otro y reponerlo tampoco cierra a nadie; los reclamados ya son sesiones, no precalentados.
+    await t.start(start('/b'))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(warms.filter((w) => w.closed)).toHaveLength(0)
+    expect(warms).toHaveLength(6)
+  })
+
+  it('reclamar con memoria, resume o bypass no repone (no se consumió el precalentado)', async () => {
+    const { api, sdk } = fakeSdk()
+    const t = make(api)
+    await t.warmUp?.({ cwd: '/work' })
+    await t.start({ ...start('/work'), effort: 'low' })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(sdk.startup).toHaveBeenCalledTimes(1)
   })
 
   it('no reclama si hay esfuerzo, bypass, resume u otra carpeta', async () => {
