@@ -121,6 +121,32 @@ pulsos, desvanecidos de pestañas y del cajón) lleva su bloque `@media (prefers
 animación. Toda animación o transición nueva trae el suyo. La mascota queda en su primer cuadro. La prueba lo mide en todas las vistas con `getComputedStyle` y `document.getAnimations()`, y comprueba que sin
 la preferencia sí hay movimiento (que la comprobación no sea vacía).
 
+## Contraste alto (forced-colors)
+
+Con un tema de contraste de Windows (Configuración > Accesibilidad > Temas de contraste), WebView2 activa
+`forced-colors: active`: los fondos y colores del CSS se sustituyen por los del sistema y **`box-shadow` desaparece**. Un
+estado que solo se marca con sombra, fondo o color deja de verse.
+
+Regla para todo estado nuevo (foco, activo, seleccionado, atención, error, progreso, separador):
+
+- Además del color, el estado lleva algo que sobrevive: `outline` o `border` (ancho ≥ 1 px, estilo distinto de `none`), la
+  forma, el subrayado o el estilo del borde (continuo, discontinuo, punteado, doble). Nunca solo `box-shadow` ni solo un
+  fondo.
+- Se arregla en un `@media (forced-colors: active)` al final del CSS del propio componente, con colores de sistema:
+  `Highlight` para lo activo o enfocado, `CanvasText` y `GrayText` para el resto, `ButtonBorder` para líneas separadoras,
+  `Canvas` para «vacío». Los colores de sistema no se mezclan con tokens.
+- `forced-color-adjust: none` solo donde el color es el contenido (relleno de una barra, punto de atención, divisor): ahí
+  se usan únicamente colores de sistema. Los iconos SVG con `currentColor` y las imágenes no necesitan nada.
+- Un `:hover` o un estado con contorno lleva `:not(:focus-visible)` para no pisar el anillo de foco.
+- Una `border` de color `transparent` no es fiable: se sustituye por un color de sistema; pon el color de forma explícita
+  (`Canvas` para ocultarla).
+
+`e2e/contraste.spec.ts` emula `forced-colors: active` (esquemas oscuro y claro, 1280×720 y 480×360) sobre las vistas de
+`escena.ts`: mide con `getComputedStyle` que el panel enfocado, la pestaña activa, el foco por teclado, la selección,
+los separadores, las barras de límites y los puntos de atención tengan contorno, borde o color distinto del lienzo, y pasa
+axe (sin `color-contrast`: con forced-colors axe lee los colores del autor y no los del sistema; los colores los garantiza
+el tema de Windows y los tokens ya los vigila `accesibilidad.spec.ts`). `NEXO_CONTRASTE_CAPTURAS=<carpeta>` guarda una captura por vista. Añade a `probe` la medida del estado nuevo.
+
 # Primer arranque y estados vacíos (issue #99)
 
 Lo primero que ve el usuario al instalar es el primer arranque; todo estado sin datos tiene que explicar qué pasa y cuál
