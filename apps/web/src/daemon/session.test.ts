@@ -70,6 +70,86 @@ describe('createDaemonSession', () => {
     expect(session.failure()).toBeUndefined()
   })
 
+  describe('daemon que tarda en arrancar (bootRetry)', () => {
+    const boot = (client: FakeClient, waits: number[], attempts = 3, onWait?: () => void) =>
+      createDaemonSession({
+        info,
+        makeClient: () => client,
+        frame: manualFrames().frame,
+        bootRetry: { attempts, delayMs: (n) => 100 * (n + 1) },
+        sleep: async (ms) => {
+          waits.push(ms)
+          onWait?.()
+        },
+      })
+
+    it('reintenta solo con espera creciente y se conecta cuando el daemon responde', async () => {
+      const client = new FakeClient()
+      client.connectError = new Error('rechazada')
+      client.snapshot = snapshotOf([mkWorkspace('w1')], 1)
+      const waits: number[] = []
+      const session = boot(client, waits, 5, () => {
+        if (waits.length === 2) client.connectError = undefined
+      })
+      await session.start()
+      expect(waits).toEqual([100, 200])
+      expect(session.status()).toBe('open')
+      expect(session.slow()).toBe(false)
+      expect(session.failure()).toBeUndefined()
+    })
+
+    it('mientras reintenta sigue «conectando» y avisa de que tarda', async () => {
+      const client = new FakeClient()
+      client.connectError = new Error('rechazada')
+      const seen: [string, boolean][] = []
+      let session: ReturnType<typeof boot> | undefined
+      session = boot(client, [], 3, () =>
+        seen.push([session?.status() ?? '', session?.slow() ?? false]),
+      )
+      await session.start()
+      expect(seen).toEqual([
+        ['connecting', true],
+        ['connecting', true],
+        ['connecting', true],
+      ])
+    })
+
+    it('al agotar los intentos queda sin conexión y el reintento manual vuelve a contar', async () => {
+      const client = new FakeClient()
+      client.connectError = new Error('rechazada')
+      const waits: number[] = []
+      const session = boot(client, waits, 2)
+      await session.start()
+      expect(waits).toEqual([100, 200])
+      expect(session.status()).toBe('offline')
+      expect(session.failure()).toBe('unreachable')
+      expect(session.slow()).toBe(false)
+      await session.retry()
+      expect(waits).toEqual([100, 200, 100, 200])
+      client.connectError = undefined
+      await session.retry()
+      expect(session.status()).toBe('open')
+    })
+
+    it('un reintento manual en plena espera sustituye al automático (sin carreras)', async () => {
+      const client = new FakeClient()
+      client.connectError = new Error('rechazada')
+      const waits: number[] = []
+      let session: ReturnType<typeof boot> | undefined
+      let once = true
+      session = boot(client, waits, 4, () => {
+        if (once) {
+          once = false
+          client.connectError = undefined
+          void session?.retry()
+        }
+      })
+      await session.start()
+      await tick()
+      expect(session.status()).toBe('open')
+    })
+  })
+
   it('aplica los eventos del daemon al store', async () => {
     const { session, client } = setup()
     client.snapshot = snapshotOf([mkWorkspace('w1', [mkTab('t1')])], 1)

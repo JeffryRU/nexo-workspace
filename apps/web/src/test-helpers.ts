@@ -154,7 +154,11 @@ export class FakeClient implements ClientLike {
   }
 
   async connect(): Promise<void> {
-    if (this.connectError !== undefined) throw this.connectError
+    if (this.connectError !== undefined) {
+      // Igual que `NexoClient`: una primera conexión fallida cierra el cliente (emite `closed`) antes de rechazar.
+      this.setState('closed')
+      throw this.connectError
+    }
     this.setState('open')
   }
 

@@ -52,6 +52,22 @@ export type SessionDeps = {
   queryClient?: QueryClient
   /** Caracteres por fotograma que recibe una terminal oculta (0: ninguno hasta que se muestre). */
   hiddenBudget?: number
+  /**
+   * Primer arranque: si el daemon aún no escucha (tarda en arrancar), la primera conexión se reintenta sola
+   * esperando `delayMs(n)` antes de cada intento, sin pasar a «sin conexión» hasta agotarlos. Por omisión
+   * (sin esto) un fallo al abrir deja la sesión sin conexión de inmediato.
+   */
+  bootRetry?: BootRetry
+  /** Espera inyectable (pruebas). */
+  sleep?: (ms: number) => Promise<void>
+}
+
+export type BootRetry = { attempts: number; delayMs: (attempt: number) => number }
+
+/** ~20 s en total: cubre un daemon lento sin dejar al usuario esperando para siempre. */
+export const DEFAULT_BOOT_RETRY: BootRetry = {
+  attempts: 8,
+  delayMs: (attempt) => Math.min(500 * 2 ** attempt, 4000),
 }
 
 const READ_CHUNK_BYTES = 256 * 1024
@@ -98,6 +114,10 @@ export function createDaemonSession(deps: SessionDeps) {
   const ui = createUiState()
   const [status, setStatus] = createSignal<SessionStatus>('connecting')
   const [failure, setFailure] = createSignal<SessionFailure | undefined>()
+  /** Cierto mientras la primera conexión se reintenta porque el daemon aún no responde. */
+  const [slow, setSlow] = createSignal(false)
+  let everOpened = false
+  let bootAttempt = 0
   let client: ClientLike | undefined
   let generation = 0
   let current = deps.info
@@ -144,6 +164,9 @@ export function createDaemonSession(deps: SessionDeps) {
     setFailure(undefined)
     let opened = false
     let staleAttempts = 0
+    /** Cerrar el cliente de un intento fallido que se va a repetir no es «sin conexión». */
+    let retrying =
+      !everOpened && deps.bootRetry !== undefined && bootAttempt < deps.bootRetry.attempts
     const c = makeClient({
       transport: async () => {
         if (mine !== generation) throw new Error('sesión reemplazada')
@@ -181,10 +204,14 @@ export function createDaemonSession(deps: SessionDeps) {
       if (mine !== generation) return
       if (s === 'open') {
         opened = true
+        everOpened = true
+        retrying = false
+        setSlow(false)
         staleAttempts = 0
         setStatus('open')
       } else if (s === 'reconnecting') setStatus('reconnecting')
       else if (s === 'closed') {
+        if (retrying) return
         setStatus('offline')
         // 'restarted' ya fijó su motivo antes de cerrar.
         if (failure() !== 'restarted') setFailure('closed')
@@ -224,10 +251,26 @@ export function createDaemonSession(deps: SessionDeps) {
       setStatus('open')
     } catch {
       if (mine !== generation) return
+      const boot = deps.bootRetry
       c.close()
+      if (retrying && boot !== undefined) {
+        // El daemon aún no escucha: se vuelve a intentar solo, sin enseñar «sin conexión» todavía.
+        const wait = boot.delayMs(bootAttempt++)
+        setSlow(true)
+        await (deps.sleep ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms))))(wait)
+        if (mine !== generation) return
+        return start()
+      }
+      setSlow(false)
       setStatus('offline')
       setFailure('unreachable')
     }
+  }
+
+  /** Reintento manual: vuelve a contar los intentos del primer arranque. */
+  const retry = (): Promise<void> => {
+    bootAttempt = 0
+    return start()
   }
 
   return {
@@ -237,6 +280,7 @@ export function createDaemonSession(deps: SessionDeps) {
     actions,
     status,
     failure,
+    slow,
     start,
     /** Llamada al daemon con el cliente actual (para consultas de solid-query). */
     request<M extends MethodName>(method: M, params: MethodParams<M>): Promise<MethodResult<M>> {
@@ -247,7 +291,7 @@ export function createDaemonSession(deps: SessionDeps) {
     agentClient(): ClientLike | undefined {
       return status() === 'open' ? client : undefined
     },
-    retry: start,
+    retry,
     dispose(): void {
       generation++
       client?.close()

@@ -34,6 +34,44 @@ export function DialogHeader(props: {
 }
 
 /**
+ * Mientras el cuerpo desplaza (su contenido es más alto que él) lo hace alcanzable con teclado: `tabindex="0"` y
+ * `role="region"` con nombre. Sigue su tamaño y el de sus hijos directos (el contenido cambia al cargar datos).
+ * Sin `ResizeObserver` (pruebas) no hace nada.
+ */
+export function watchScroll(label: string): (body: HTMLElement) => void {
+  return (body) => {
+    const apply = () => {
+      const scrolls = body.scrollHeight > body.clientHeight + 1
+      if (scrolls) {
+        body.tabIndex = 0
+        body.setAttribute('role', 'region')
+        body.setAttribute('aria-label', label)
+      } else {
+        body.removeAttribute('tabindex')
+        body.removeAttribute('role')
+        body.removeAttribute('aria-label')
+      }
+    }
+    if (typeof ResizeObserver === 'undefined') return
+    const resize = new ResizeObserver(apply)
+    const observeAll = () => {
+      resize.disconnect()
+      resize.observe(body)
+      for (const child of body.children) resize.observe(child)
+      apply()
+    }
+    const mutations =
+      typeof MutationObserver === 'undefined' ? undefined : new MutationObserver(observeAll)
+    mutations?.observe(body, { childList: true })
+    observeAll()
+    onCleanup(() => {
+      resize.disconnect()
+      mutations?.disconnect()
+    })
+  }
+}
+
+/**
  * Diálogo modal: fondo, caja con `role="dialog"`, cabecera común y cuerpo con desplazamiento interno. Enfoca la
  * caja al abrir, atrapa Tab, cierra con Esc (o `onEscape`, que puede, por ejemplo, volver un paso atrás) y al
  * desmontarse devuelve el foco a lo que lo tenía. En anchos estrechos ocupa toda la ventana.
@@ -90,7 +128,12 @@ export function Dialog(props: {
           onClose={props.onClose}
           actions={props.actions}
         />
-        <div class="dialog-body">{props.children}</div>
+        {/* Región con desplazamiento: si el contenido no cabe (ventanas bajas) se llega a ella con teclado (WCAG 2.1.1,
+            axe: scrollable-region-focusable). Se marca por ref porque `noNoninteractiveTabindex` de Biome no distingue un
+            contenedor desplazable de un `div` decorativo. */}
+        <div class="dialog-body" ref={watchScroll(props.label)}>
+          {props.children}
+        </div>
       </div>
     </div>
   )

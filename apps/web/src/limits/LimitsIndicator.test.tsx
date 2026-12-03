@@ -56,12 +56,21 @@ describe('indicador de límites', () => {
     expect(chips(h.container).map((c) => c[1])).toEqual(['ok', 'warn', 'warn', 'high'])
   })
 
-  it('no aparece si ningún proveedor ofrece límites', async () => {
+  it('si ningún proveedor ofrece límites muestra un indicador que explica cuándo aparecerán', async () => {
     const h = await mountHistory({
       limits: [{ provider: 'ollama', status: 'unsupported', windows: [] }],
     })
     await settle(10)
-    expect(el(h.container, '.limits')).toBeNull()
+    expect(chips(h.container)).toEqual([])
+    const toggle = el<HTMLButtonElement>(h.container, '.limits-empty .limits-toggle')
+    expect(toggle?.getAttribute('aria-label')).toBe('Límites de uso')
+    expect(el(h.container, '.limits-detail')).toBeNull()
+    fireEvent.click(toggle as HTMLElement)
+    const detail = el(h.container, '.limits-detail')
+    expect(detail?.textContent).toContain('Aún no hay datos de límites')
+    expect(detail?.querySelector('[data-icon="gauge"]')).not.toBeNull()
+    fireEvent.keyDown(toggle as HTMLElement, { key: 'Escape' })
+    expect(el(h.container, '.limits-detail')).toBeNull()
   })
 
   it('el detalle se despliega con las ventanas, el reinicio local, la frescura y el origen; Escape lo cierra', async () => {
@@ -69,7 +78,7 @@ describe('indicador de límites', () => {
     await settle(10)
     const toggle = el<HTMLButtonElement>(h.container, '.limits-toggle') as HTMLButtonElement
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(toggle.getAttribute('aria-label')).toContain('Límites de uso: Codex falso 42 %')
+    expect(toggle.textContent).toContain('Límites de uso: codex 42 %')
     fireEvent.click(toggle)
     await settle(2)
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
