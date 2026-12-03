@@ -255,10 +255,12 @@ Una prueba opcional con Ollama real (usa tu máquina):
 La barra de estado tiene el botón **Historial** y, a su lado, el indicador de **límites de uso**.
 
 **Historial.** Lista las sesiones pasadas de los proveedores agrupadas por proyecto (Claude Code y Codex; los agentes ACP que lo anuncian solo
-listan; Antigravity y Ollama no tienen). Filtra por proveedor, busca por título o carpeta (sobre lo ya cargado; «Cargar más» amplía la búsqueda) y
+listan; Antigravity y Ollama no tienen). Filtra por proveedor, busca por título o carpeta (en todas las sesiones: sin tope, se cargan al desplazar la lista y la búsqueda sigue
+cargando hasta recorrerlas) y
 dice qué proveedor no está disponible o no tiene historial sin romper al resto. **Ver** abre la sesión de solo lectura con el mismo render de
 bloques del panel de agente (sin redactor y sin nada que responder), con enlaces de archivo que abren el visor; **Reanudar en una pestaña**
-abre una pestaña nueva y continúa la sesión (`agent.create { resume }`). Los títulos y mensajes del historial se muestran como texto o con el
+abre una pestaña nueva, **pinta la conversación anterior** (la última parte primero y lo anterior al desplazar hacia arriba) y continúa la
+sesión (`agent.create { resume }`). Los títulos y mensajes del historial se muestran como texto o con el
 render seguro de Markdown: nada de lo que haya dentro se interpreta ni se ejecuta.
 
 ![Historial agrupado por proyecto](docs/capturas/f4-5-historial.png)

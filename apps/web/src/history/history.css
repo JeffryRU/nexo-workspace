@@ -11,7 +11,7 @@
   gap: var(--space-3);
   min-height: 0;
   flex: 1;
-  overflow: auto;
+  overflow: hidden;
 }
 .history-toolbar {
   display: flex;
@@ -54,12 +54,20 @@
 .history-error {
   color: var(--danger);
 }
-.history-projects {
-  display: grid;
-  gap: var(--space-4);
+/* Lista virtual de sesiones: ocupa lo que queda de la ventana y se desplaza por dentro. */
+.history-scroll {
+  display: flex;
+  flex: 1;
+  min-height: 0;
 }
-.history-project h3 {
-  margin: 0 0 var(--space-2);
+.history-list .vlist {
+  padding-inline: 0;
+}
+.history-list .vitem {
+  padding: var(--space-1) 0;
+}
+.history-project-head {
+  margin: var(--space-2) 0 0;
   font-size: var(--text-md);
   color: var(--fg-strong);
   display: flex;
@@ -74,13 +82,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.history-sessions {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--space-1);
 }
 .history-session {
   display: flex;
@@ -122,8 +123,9 @@
 .history-readonly {
   color: var(--warn);
 }
-.history-more {
-  align-self: center;
+.history-loading-more {
+  margin: 0;
+  text-align: center;
 }
 .history-session-head {
   display: flex;
@@ -149,8 +151,5 @@
   flex: 0 1 auto;
 }
 .history-transcript {
-  display: grid;
-  gap: var(--space-4);
-  flex: none;
-  padding: var(--space-2) var(--space-1);
+  flex: 1;
 }

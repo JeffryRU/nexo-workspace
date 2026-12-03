@@ -154,10 +154,8 @@ test.describe('historial de los proveedores', () => {
     await expect(dialog(app)).toBeVisible()
 
     // Agrupado por proyecto, con la sesión más reciente primero.
-    await expect(dialog(app).locator('.history-project')).toHaveCount(2)
-    await expect(dialog(app).locator('.history-project').first().locator('h3')).toContainText(
-      'proyecto',
-    )
+    await expect(dialog(app).locator('.history-project-head')).toHaveCount(2)
+    await expect(dialog(app).locator('.history-project-head').first()).toContainText('proyecto')
     await expect(dialog(app).locator('.history-session')).toHaveCount(3)
 
     // Búsqueda sobre lo cargado.

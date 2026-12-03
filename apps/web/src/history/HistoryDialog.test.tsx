@@ -34,16 +34,19 @@ describe('historial: lista', () => {
   it('agrupa por carpeta con el nombre del proyecto y las sesiones en orden', async () => {
     const h = await mountHistory()
     await openHistory(h)
-    const groups = all(historyDialog(h), '.history-project')
-    expect(groups.map((g) => g.querySelector('h3')?.textContent)).toEqual([
+    const heads = all(historyDialog(h), '.history-project-head')
+    expect(heads.map((g) => g.textContent)).toEqual([
       expect.stringContaining('app'),
       expect.stringContaining('otra'),
     ])
-    expect(
-      all(groups[0] as HTMLElement, '.history-session-title').map((e) => e.textContent),
-    ).toEqual(['Sesión 1', 'Sesión 2'])
-    expect(groups[0]?.textContent).toContain('Proveedor falso')
-    expect(groups[0]?.textContent).toContain('1 mensaje(s)')
+    expect(all(historyDialog(h), '.history-session-title').map((e) => e.textContent)).toEqual([
+      'Sesión 1',
+      'Sesión 2',
+      'Sesión 3',
+    ])
+    const first = all(historyDialog(h), '.history-session')[0] as HTMLElement
+    expect(first.textContent).toContain('Proveedor falso')
+    expect(first.textContent).toContain('1 mensaje(s)')
   })
 
   it('el filtro de proveedor lo pide al daemon', async () => {
@@ -85,18 +88,14 @@ describe('historial: lista', () => {
     expect(historyDialog(h).textContent).toContain('Ninguna sesión coincide con la búsqueda.')
   })
 
-  it('pagina de forma incremental con «Cargar más» y junta la carpeta partida', async () => {
+  it('carga más páginas al llegar al final de la lista, sin botón, y junta la carpeta partida', async () => {
     const sessions = [1, 2, 3, 4, 5].map((n) => hs(n))
     const h = await mountHistory({ sessions, pageSize: 2 })
     await openHistory(h)
-    expect(all(historyDialog(h), '.history-session')).toHaveLength(2)
-    for (const expected of [4, 5]) {
-      fireEvent.click(button(historyDialog(h), 'Cargar más'))
-      await settle(10)
-      expect(all(historyDialog(h), '.history-session')).toHaveLength(expected)
-    }
+    await settle(20)
+    expect(all(historyDialog(h), '.history-session')).toHaveLength(5)
     expect(button(historyDialog(h), 'Cargar más')).toBeUndefined()
-    expect(all(historyDialog(h), '.history-project')).toHaveLength(1)
+    expect(all(historyDialog(h), '.history-project-head')).toHaveLength(1)
     expect(
       h.client.callsOf('history.list').map((c) => (c.params as { cursor?: string }).cursor),
     ).toEqual([undefined, 'c2', 'c4'])
@@ -277,7 +276,7 @@ describe('historial: sesión antigua de solo lectura', () => {
     })
   })
 
-  it('pagina los bloques y avisa del total', async () => {
+  it('pagina los bloques al desplazarse, sin botón', async () => {
     const many = Array.from({ length: 5 }, (_, i) => userBlock(i, `mensaje ${i}`))
     const h = await mountHistory({
       sessions: [hs(1)],
@@ -287,14 +286,11 @@ describe('historial: sesión antigua de solo lectura', () => {
     await openHistory(h)
     fireEvent.click(button(historyDialog(h), 'Ver'))
     await settle(10)
-    expect(all(historyDialog(h), '.blk')).toHaveLength(2)
-    expect(historyDialog(h).textContent).toContain('2 de 5 bloques')
-    fireEvent.click(button(historyDialog(h), 'Cargar más bloques'))
-    await settle(10)
-    expect(all(historyDialog(h), '.blk')).toHaveLength(4)
-    fireEvent.click(button(historyDialog(h), 'Cargar más bloques'))
-    await settle(10)
+    await settle(20)
     expect(all(historyDialog(h), '.blk')).toHaveLength(5)
+    expect(
+      h.client.callsOf('history.read').map((c) => (c.params as { cursor?: string }).cursor),
+    ).toEqual([undefined, 'o2', 'o4'])
     expect(button(historyDialog(h), 'Cargar más bloques')).toBeUndefined()
   })
 

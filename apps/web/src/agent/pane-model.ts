@@ -3,6 +3,7 @@ import {
   AgentDocument,
   type AgentDocumentEvent,
   agentApi,
+  historyApi,
   type NexoClient,
 } from '@nexo/client'
 import type {
@@ -15,6 +16,7 @@ import type {
 } from '@nexo/contracts'
 import { AgentSessionId as AgentSessionIdSchema, BlockId } from '@nexo/contracts'
 import { type Accessor, createSignal, type Setter } from 'solid-js'
+import { toBlock } from '../history/view.ts'
 import { locateBlock } from '../memory/view.ts'
 
 export type AgentClient = Pick<NexoClient, 'call' | 'on'>
@@ -40,6 +42,10 @@ export type CreateOptions = {
 
 /** Abrir la sesión nueva de un proveedor (Claude, Codex...) puede tardar más que una llamada normal. */
 const RENEW_TIMEOUT_MS = 120_000
+
+/** Bloques de la conversación previa que se piden por página (la primera, la última de la sesión). */
+const PRELUDE_PAGE = 40
+const PRELUDE_TIMEOUT_MS = 60_000
 
 export type PaneDocState = 'none' | 'opening' | 'live' | 'failed'
 
@@ -71,6 +77,14 @@ export class AgentPaneModel {
   readonly #pendingBlocks = new Map<string, Block>()
   readonly #pending = signal<string[]>([])
   #known = new Set<string>()
+  /** Conversación previa de una sesión reanudada (de la historia del proveedor), de más antigua a más reciente. */
+  readonly #preludeIds = signal<string[]>([])
+  readonly #preludeBlocks = new Map<string, Signal<Block | undefined>>()
+  readonly #preludeLoading = signal(false)
+  /** `undefined`: aún no se pidió nada; `null`: ya no hay nada anterior. */
+  #preludeCursor: string | null | undefined
+  #preludeFor: string | undefined
+  #preludeRun = 0
   #structureDirty = false
   #structureChanged = false
   #fullDirty = false
@@ -131,8 +145,24 @@ export class AgentPaneModel {
     return this.#sid.get()
   }
 
+  /** Ids de la lista del panel: primero la conversación previa (si la sesión se reanudó) y luego la sesión. */
+  listIds(): string[] {
+    const before = this.#preludeIds.get()
+    return before.length === 0 ? this.#ids.get() : [...before, ...this.#ids.get()]
+  }
+  /** Bloques de la conversación previa que ya están cargados. */
+  get preludeCount(): number {
+    return this.#preludeIds.get().length
+  }
+  /** `true` mientras se pide una página de la conversación previa. */
+  get preludeLoading(): Accessor<boolean> {
+    return this.#preludeLoading.get
+  }
+
   /** Señal del bloque `id` (se crea al pedirla). */
   block(id: string): Accessor<Block | undefined> {
+    const old = this.#preludeBlocks.get(id)
+    if (old !== undefined) return old.get
     return this.#blockSignal(id).get
   }
 
@@ -217,6 +247,7 @@ export class AgentPaneModel {
       this.#offDoc = doc.subscribe((e) => this.#onEvent(e))
       this.#docState.set('live')
       this.#syncSession(doc)
+      this.#startPrelude(doc.session, client)
       this.#structureDirty = true
       this.#fullDirty = true
       this.#flush()
@@ -224,6 +255,70 @@ export class AgentPaneModel {
       if (token !== this.#opening || this.#disposed) return
       this.#docState.set('failed')
       this.#docError.set(this.#describe(error))
+    }
+  }
+
+  /**
+   * Una sesión reanudada pinta lo que ya se había hablado: la última página de `history.read` primero y lo anterior
+   * según se desplaza hacia arriba (`loadOlder`). No bloquea nada (se pide y se sigue) y un fallo (proveedor que no
+   * lee su historial, sesión desaparecida) simplemente deja la lista sin conversación previa.
+   */
+  #startPrelude(session: AgentSession | undefined, client: AgentClient): void {
+    const from = session?.resumedFrom
+    if (session === undefined || from === undefined) return
+    const key = `${session.provider}|${from}`
+    if (this.#preludeFor === key) return
+    this.#preludeFor = key
+    this.#preludeRun++
+    this.#preludeLoading.set(false)
+    this.#preludeCursor = undefined
+    this.#preludeBlocks.clear()
+    this.#preludeIds.set([])
+    void this.#fetchPrelude(key, session, client)
+  }
+
+  /** Pide la página anterior de la conversación previa (si la hay y no hay otra pidiéndose). */
+  loadOlder(): void {
+    const session = this.#session.get()
+    const client = this.#deps.getClient()
+    const key = this.#preludeFor
+    if (session === undefined || client === undefined || key === undefined) return
+    if (this.#preludeCursor === null || this.#preludeLoading.get()) return
+    void this.#fetchPrelude(key, session, client)
+  }
+
+  async #fetchPrelude(key: string, session: AgentSession, client: AgentClient): Promise<void> {
+    const from = session.resumedFrom
+    const run = this.#preludeRun
+    if (from === undefined || this.#preludeLoading.get()) return
+    this.#preludeLoading.set(true)
+    try {
+      const cursor = this.#preludeCursor
+      const page = await historyApi(client).read(
+        {
+          provider: session.provider,
+          sessionId: from,
+          cwd: session.cwd,
+          from: 'end',
+          limit: PRELUDE_PAGE,
+          ...(cursor === undefined || cursor === null ? {} : { cursor }),
+        },
+        { timeoutMs: PRELUDE_TIMEOUT_MS },
+      )
+      if (run !== this.#preludeRun || this.#disposed || this.#preludeFor !== key) return
+      this.#preludeCursor = page.nextCursor
+      const fresh: string[] = []
+      for (const h of page.blocks) {
+        const block = toBlock(h)
+        if (this.#preludeBlocks.has(block.id)) continue
+        this.#preludeBlocks.set(block.id, signal<Block | undefined>(block))
+        fresh.push(block.id)
+      }
+      if (fresh.length > 0) this.#preludeIds.set([...fresh, ...this.#preludeIds.get()])
+    } catch {
+      if (run === this.#preludeRun) this.#preludeCursor = null
+    } finally {
+      if (run === this.#preludeRun) this.#preludeLoading.set(false)
     }
   }
 
@@ -448,5 +543,8 @@ export class AgentPaneModel {
     this.#opening++
     this.#closeDoc()
     this.#docState.set('none')
+    this.#preludeRun++
+    this.#preludeBlocks.clear()
+    this.#preludeIds.set([])
   }
 }

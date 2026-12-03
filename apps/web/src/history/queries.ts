@@ -6,7 +6,9 @@ import { useModel } from '../app/model.tsx'
 import { es } from '../i18n/es.ts'
 import { mergeBlocks, mergeProjects } from './view.ts'
 
+/** La primera página es corta (primera lista rápida); las siguientes, que se piden al desplazar o buscar, más grandes. */
 const PAGE = 50
+const PAGE_MORE = 100
 const BLOCKS_PAGE = 100
 /** La lista de un proveedor real puede tardar (lanza un proceso): se espera más que una llamada normal. */
 const LIST_TIMEOUT_MS = 60_000
@@ -42,7 +44,7 @@ export function useHistoryList(provider: () => string | undefined) {
       const p = provider()
       return historyApi(client).list(
         {
-          limit: PAGE,
+          limit: pageParam === null ? PAGE : PAGE_MORE,
           ...(p === undefined ? {} : { provider: p }),
           ...(pageParam === null ? {} : { cursor: pageParam }),
         },

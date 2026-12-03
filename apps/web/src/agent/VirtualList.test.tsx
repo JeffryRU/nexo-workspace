@@ -1,5 +1,5 @@
 import { fireEvent, render } from '@solidjs/testing-library'
-import { createSignal } from 'solid-js'
+import { type ComponentProps, createSignal } from 'solid-js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { manualFrames } from '../test-helpers.ts'
 import { VirtualList, type VirtualListApi } from './VirtualList.tsx'
@@ -56,7 +56,7 @@ afterEach(() => {
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `i${i}`)
 
-function mount(initial: string[]) {
+function mount(initial: string[], extra: Partial<ComponentProps<typeof VirtualList>> = {}) {
   const frames = manualFrames()
   const [list, setList] = createSignal(initial)
   let api: VirtualListApi | undefined
@@ -66,6 +66,7 @@ function mount(initial: string[]) {
       label="Documento"
       estimate={() => 50}
       frame={frames.frame}
+      {...extra}
       api={(a) => {
         api = a
       }}
@@ -182,6 +183,78 @@ describe('VirtualList', () => {
     m.api().scrollToEnd()
     m.frames.flush()
     expect(m.container.querySelector('.vlist-end')).toBeNull()
+  })
+
+  it('con follow=false no sigue el final, no ofrece «ir al final» y empieza arriba', () => {
+    const m = mount(ids(300), { follow: false })
+    m.frames.flush()
+    expect(m.scroller.scrollTop).toBe(0)
+    m.scroller.scrollTop = 3000
+    fireEvent.scroll(m.scroller)
+    m.scroller.scrollTop = 1000
+    fireEvent.scroll(m.scroller)
+    expect(m.container.querySelector('.vlist-end')).toBeNull()
+    m.setList(ids(310))
+    m.frames.flush()
+    expect(m.scroller.scrollTop).toBe(1000)
+  })
+
+  it('onNearEnd y onNearStart avisan solo cuando lo dibujado llega a cada borde', () => {
+    let near = { start: 0, end: 0 }
+    const m = mount(ids(500), {
+      follow: false,
+      onNearStart: () => near.start++,
+      onNearEnd: () => near.end++,
+    })
+    m.frames.flush()
+    expect(near.start).toBeGreaterThan(0)
+    expect(near.end).toBe(0)
+    near = { start: 0, end: 0 }
+    m.scroller.scrollTop = 10_000
+    fireEvent.scroll(m.scroller)
+    expect(near.start).toBe(0)
+    expect(near.end).toBe(0)
+    m.scroller.scrollTop = 25_000
+    fireEvent.scroll(m.scroller)
+    expect(near.start).toBe(0)
+    expect(near.end).toBeGreaterThan(0)
+  })
+
+  it('sin elementos no avisa de ningún borde', () => {
+    let calls = 0
+    mount([], { follow: false, onNearStart: () => calls++, onNearEnd: () => calls++ })
+    expect(calls).toBe(0)
+  })
+
+  it('al añadir elementos por arriba conserva lo que se está mirando (sin saltos)', () => {
+    const m = mount(ids(300).slice(100), { follow: false })
+    m.frames.flush()
+    m.scroller.scrollTop = 2000
+    fireEvent.scroll(m.scroller)
+    const watching = () =>
+      [...m.container.querySelectorAll('.vitem')].map((el) => el.getAttribute('data-id'))
+    expect(watching()).toContain('i140')
+    // Llegan 100 elementos anteriores (50 px estimados cada uno).
+    m.setList(ids(300))
+    m.frames.flush()
+    expect(m.scroller.scrollTop).toBe(2000 + 100 * 50)
+    expect(watching()).toContain('i140')
+    expect(watching()).not.toContain('i0')
+  })
+
+  it('añadir elementos por abajo no mueve el scroll', () => {
+    const m = mount(ids(200), { follow: false })
+    m.frames.flush()
+    m.scroller.scrollTop = 1500
+    fireEvent.scroll(m.scroller)
+    m.setList(ids(260))
+    m.frames.flush()
+    expect(m.scroller.scrollTop).toBe(1500)
+  })
+
+  it('con algo que desplazar es enfocable con el teclado', () => {
+    const m = mount(ids(300))
+    expect(m.scroller.getAttribute('tabindex')).toBe('0')
   })
 
   it('la lista vacía no pinta elementos', () => {

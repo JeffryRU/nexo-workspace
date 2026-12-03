@@ -7,6 +7,7 @@ import {
   onCleanup,
   onMount,
   Show,
+  untrack,
 } from 'solid-js'
 import { es } from '../i18n/es.ts'
 import { VirtualModel } from './virtual-model.ts'
@@ -20,6 +21,8 @@ export type VirtualListApi = {
 /** Distancia al final (px) a partir de la cual se considera que el usuario subió. */
 const STICK_THRESHOLD = 32
 const OVERSCAN = 600
+/** Posiciones del borde a partir de las cuales se avisa de que hay que cargar más. */
+const NEAR_EDGE = 2
 /** Alto que se supone cuando el contenedor no tiene layout (oculto, o jsdom). */
 const FALLBACK_VIEWPORT = 600
 
@@ -31,6 +34,12 @@ type Props = {
   frame?: (cb: () => void) => void
   label: string
   busy?: boolean
+  /** `false`: no sigue el final (listas que se leen de arriba abajo). Por omisión, sí. */
+  follow?: boolean
+  /** Se avisa (cada vez que cambia la ventana) cuando lo dibujado llega a las primeras posiciones. */
+  onNearStart?: () => void
+  /** Igual, al llegar a las últimas. */
+  onNearEnd?: () => void
   api?: (api: VirtualListApi) => void
 }
 
@@ -50,7 +59,7 @@ export function VirtualList(props: Props) {
   const [version, setVersion] = createSignal(0)
   const [scrollTop, setScrollTop] = createSignal(0)
   const [viewport, setViewport] = createSignal(FALLBACK_VIEWPORT)
-  const [stuck, setStuck] = createSignal(true)
+  const [stuck, setStuck] = createSignal(props.follow !== false)
   let scroller!: HTMLDivElement
   let observer: ResizeObserver | undefined
   let scheduled = false
@@ -58,13 +67,58 @@ export function VirtualList(props: Props) {
   let pendingAdjust = 0
   /** Último `scrollTop` conocido: sirve para distinguir que el usuario subió de que el contenido creció. */
   let lastTop = 0
+  /** Lo que hay que mover el scroll porque se añadieron elementos por encima de lo que se ve. */
+  let prependShift = 0
 
   const win = createMemo(() => {
     version()
-    model.setIds(props.ids)
-    return model.window(scrollTop(), viewport(), OVERSCAN)
+    const ids = props.ids
+    if (model.count > 0 && !untrack(stuck)) {
+      // Si se añaden elementos arriba, el que se está mirando se desplaza: se conserva su posición en pantalla.
+      const top = untrack(scrollTop) + prependShift
+      const at = model.indexAt(top)
+      const anchor = model.idAt(at)
+      const rel = top - model.offsetOf(at)
+      model.setIds(ids)
+      const moved = anchor === undefined ? -1 : model.indexOf(anchor)
+      if (moved > at) prependShift += model.offsetOf(moved) + rel - top
+    } else model.setIds(ids)
+    return model.window(scrollTop() + prependShift, viewport(), OVERSCAN)
   })
   const visible = createMemo(() => model.slice(win().start, win().end))
+
+  /**
+   * Una región que se desplaza debe poder recorrerse con el teclado: con texto solo (sin botones ni enlaces dentro) no
+   * habría nada enfocable en ella. Se hace enfocable solo mientras tenga qué desplazar.
+   */
+  const syncScrollable = () => {
+    if (scroller.scrollHeight > scroller.clientHeight + 1) scroller.setAttribute('tabindex', '0')
+    else scroller.removeAttribute('tabindex')
+  }
+
+  // Tras pintar el relleno nuevo, el scroll se mueve lo que se añadió arriba: lo que se mira no salta.
+  createEffect(() => {
+    win()
+    if (prependShift === 0 || isHidden()) return
+    const d = prependShift
+    prependShift = 0
+    scroller.scrollTop += d
+    lastTop = scroller.scrollTop
+    setScrollTop(lastTop)
+  })
+
+  createEffect(() => {
+    win()
+    syncScrollable()
+  })
+
+  createEffect(() => {
+    const w = win()
+    const n = props.ids.length
+    if (n === 0 || isHidden()) return
+    if (w.start <= NEAR_EDGE) untrack(() => props.onNearStart?.())
+    if (w.end >= n - NEAR_EDGE) untrack(() => props.onNearEnd?.())
+  })
 
   /**
    * Una pestaña oculta (`hidden`, `display: none`) no tiene layout: `scrollHeight` es 0 y mover el scroll llevaría la
@@ -165,6 +219,7 @@ export function VirtualList(props: Props) {
     const distance = scroller.scrollHeight - top - scroller.clientHeight
     // Sin layout (jsdom) no hay nada que decidir.
     if (!Number.isFinite(distance) || scroller.clientHeight <= 0) return
+    if (props.follow === false) return
     if (distance <= STICK_THRESHOLD) setStuck(true)
     // Solo subir desengancha: que el contenido crezca por debajo (el `scroll` programático llega después de
     // que el contenido ya creció) no es una acción del usuario.
@@ -205,7 +260,7 @@ export function VirtualList(props: Props) {
           </For>
         </div>
       </div>
-      <Show when={!stuck() && props.ids.length > 0}>
+      <Show when={props.follow !== false && !stuck() && props.ids.length > 0}>
         <button
           type="button"
           class="vlist-end"

@@ -1,7 +1,9 @@
 import type { HistoryProject, HistorySession } from '@nexo/contracts'
-import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
-import { AgentModelContext, BlockView } from '../agent/blocks.tsx'
+import { createEffect, createMemo, createSignal, For, Show, untrack } from 'solid-js'
+import { AgentModelContext, BlockView, estimateHeight } from '../agent/blocks.tsx'
 import { MarkdownEnvContext } from '../agent/markdown.tsx'
+import { VirtualList, type VirtualListApi } from '../agent/VirtualList.tsx'
+import '../agent/agent.css'
 import { useModel } from '../app/model.tsx'
 import { es, format } from '../i18n/es.ts'
 import { Dialog } from '../ui/Dialog.tsx'
@@ -10,11 +12,11 @@ import { Icon } from '../ui/Icon.tsx'
 import { useHistoryBlocks, useHistoryList, useProviderNames } from './queries.ts'
 import { createReadOnlyModel } from './readonly-model.ts'
 import {
-  capSessions,
   countSessions,
   filterProjects,
+  flattenRows,
   formatLocalWhen,
-  MAX_RENDERED_SESSIONS,
+  type HistoryRow,
   providerNotice,
   sessionTitle,
   toBlock,
@@ -113,7 +115,8 @@ function HistoryList(props: { onPick: (p: Picked) => void; onResumed: () => void
 
   const filtered = createMemo(() => filterProjects(list.projects(), query()))
   const total = createMemo(() => countSessions(filtered()))
-  const shown = createMemo(() => capSessions(filtered(), MAX_RENDERED_SESSIONS))
+  const rows = createMemo(() => flattenRows(filtered()))
+  const rowByKey = createMemo(() => new Map(rows().map((r) => [r.key, r])))
   const notices = createMemo(() =>
     list
       .statuses()
@@ -122,6 +125,22 @@ function HistoryList(props: { onPick: (p: Picked) => void; onResumed: () => void
   )
   const loaded = () => list.query.data !== undefined
   const hasNext = () => list.query.hasNextPage === true
+  // `cancelRefetch: false`: pedir otra vez la página que ya está en camino no la cancela ni la repite.
+  const loadMore = () => {
+    if (!hasNext() || list.query.isError) return
+    void list.query.fetchNextPage({ cancelRefetch: false })
+  }
+  // Al cambiar la búsqueda o el proveedor la lista vuelve arriba (lo que se miraba ya no tiene por qué estar).
+  let listApi: VirtualListApi | undefined
+  createEffect(() => {
+    query()
+    provider()
+    untrack(() => listApi?.scrollToIndex(0))
+  })
+  // Buscar recorre todas las sesiones: mientras haya texto se siguen pidiendo páginas hasta agotarlas.
+  createEffect(() => {
+    if (query().trim() !== '' && hasNext() && !list.query.isFetchingNextPage) untrack(loadMore)
+  })
 
   return (
     <div class="history-body">
@@ -184,106 +203,138 @@ function HistoryList(props: { onPick: (p: Picked) => void; onResumed: () => void
           live
         />
       </Show>
-      <Show when={total() > MAX_RENDERED_SESSIONS}>
-        <p class="muted" role="status">
-          {format(es.history.capped, { shown: MAX_RENDERED_SESSIONS, total: total() })}
-        </p>
+      <Show when={rows().length > 0}>
+        <div class="history-scroll history-list">
+          <VirtualList
+            ids={rows().map((r) => r.key)}
+            label={es.history.title}
+            follow={false}
+            busy={list.query.isFetchingNextPage}
+            estimate={(key) => (key.startsWith('h:') ? HEAD_HEIGHT : SESSION_HEIGHT)}
+            onNearEnd={loadMore}
+            api={(a) => {
+              listApi = a
+            }}
+            renderItem={(key) => {
+              const row = () => rowByKey().get(key)
+              return (
+                <Show when={row()}>
+                  {(r) => (
+                    <HistoryRowView
+                      row={r()}
+                      providerName={names.name}
+                      busy={busy()}
+                      onPick={props.onPick}
+                      onResume={(s) => void resume(s)}
+                    />
+                  )}
+                </Show>
+              )
+            }}
+          />
+        </div>
       </Show>
-
-      <div class="history-projects">
-        <For each={shown()}>
-          {(project) => (
-            <ProjectGroup
-              project={project}
-              providerName={names.name}
-              busy={busy()}
-              onPick={props.onPick}
-              onResume={(s) => void resume(s)}
-            />
-          )}
-        </For>
-      </div>
-
-      <Show when={hasNext()}>
-        <button
-          type="button"
-          class="text-button history-more"
-          disabled={list.query.isFetchingNextPage}
-          aria-busy={list.query.isFetchingNextPage}
-          onClick={() => void list.query.fetchNextPage()}
-        >
-          {list.query.isFetchingNextPage ? es.history.loadingMore : es.history.loadMore}
-        </button>
+      <Show when={list.query.isFetchingNextPage}>
+        <p class="muted history-loading-more" role="status">
+          {es.history.loadingMore}
+        </p>
       </Show>
     </div>
   )
 }
 
-function ProjectGroup(props: {
-  project: HistoryProject
+/** Alturas estimadas (px) de las filas aún no medidas de la lista virtual. */
+const HEAD_HEIGHT = 34
+const SESSION_HEIGHT = 56
+
+function HistoryRowView(props: {
+  row: HistoryRow
   providerName: (id: string) => string
   busy: boolean
   onPick: (p: Picked) => void
   onResume: (s: HistorySession) => void
 }) {
+  return (
+    <Show
+      when={props.row.kind === 'session' ? props.row : undefined}
+      fallback={<ProjectHead project={props.row.project} />}
+    >
+      {(row) => (
+        <SessionRow
+          session={row().session}
+          providerName={props.providerName}
+          busy={props.busy}
+          onPick={props.onPick}
+          onResume={props.onResume}
+        />
+      )}
+    </Show>
+  )
+}
+
+function ProjectHead(props: { project: HistoryProject }) {
   const heading = () => props.project.name || es.history.noFolder
   return (
-    <section class="history-project" aria-label={heading()}>
-      <h3 class="ellipsis" title={props.project.cwd ?? es.history.noFolder}>
-        {heading()}
-        <Show when={props.project.cwd}>
-          {(cwd) => <span class="history-cwd muted">{cwd()}</span>}
-        </Show>
-      </h3>
-      <ul class="history-sessions">
-        <For each={props.project.sessions}>
-          {(s) => (
-            <li class="history-session" data-provider={s.provider}>
-              <div class="history-session-main">
-                <span class="history-session-title ellipsis" title={sessionTitle(s)}>
-                  {sessionTitle(s)}
-                </span>
-                <span class="history-session-meta muted">
-                  <span class="history-tag">{props.providerName(s.provider)}</span>
-                  {` · ${formatLocalWhen(s.updatedAt)}`}
-                  <Show when={s.messageCount !== undefined}>
-                    {` · ${format(es.history.messages, { count: s.messageCount ?? 0 })}`}
-                  </Show>
-                </span>
-              </div>
-              <div class="history-session-actions">
-                <button
-                  type="button"
-                  class="text-button"
-                  title={s.readable ? es.history.viewTitle : es.history.notReadable}
-                  disabled={!s.readable}
-                  onClick={() =>
-                    props.onPick({
-                      provider: s.provider,
-                      sessionId: s.sessionId,
-                      ...(s.cwd === undefined ? {} : { cwd: s.cwd }),
-                      title: sessionTitle(s),
-                      session: s,
-                    })
-                  }
-                >
-                  {es.history.view}
-                </button>
-                <button
-                  type="button"
-                  class="text-button"
-                  title={s.resumable ? es.history.resumeTitle : es.history.notResumable}
-                  disabled={!s.resumable || props.busy}
-                  onClick={() => props.onResume(s)}
-                >
-                  {es.history.resume}
-                </button>
-              </div>
-            </li>
-          )}
-        </For>
-      </ul>
-    </section>
+    <h3 class="history-project-head ellipsis" title={props.project.cwd ?? es.history.noFolder}>
+      {heading()}
+      <Show when={props.project.cwd}>
+        {(cwd) => <span class="history-cwd muted">{cwd()}</span>}
+      </Show>
+    </h3>
+  )
+}
+
+function SessionRow(props: {
+  session: HistorySession
+  providerName: (id: string) => string
+  busy: boolean
+  onPick: (p: Picked) => void
+  onResume: (s: HistorySession) => void
+}) {
+  const s = () => props.session
+  return (
+    <div class="history-session" data-provider={s().provider}>
+      <div class="history-session-main">
+        <span class="history-session-title ellipsis" title={sessionTitle(s())}>
+          {sessionTitle(s())}
+        </span>
+        <span class="history-session-meta muted">
+          <span class="history-tag">{props.providerName(s().provider)}</span>
+          {` · ${formatLocalWhen(s().updatedAt)}`}
+          <Show when={s().messageCount !== undefined}>
+            {` · ${format(es.history.messages, { count: s().messageCount ?? 0 })}`}
+          </Show>
+        </span>
+      </div>
+      <div class="history-session-actions">
+        <button
+          type="button"
+          class="text-button"
+          title={s().readable ? es.history.viewTitle : es.history.notReadable}
+          disabled={!s().readable}
+          onClick={() =>
+            props.onPick({
+              provider: s().provider,
+              sessionId: s().sessionId,
+              ...(s().cwd === undefined ? {} : { cwd: s().cwd as string }),
+              title: sessionTitle(s()),
+              session: s(),
+            })
+          }
+        >
+          {es.history.view}
+        </button>
+        <button
+          type="button"
+          class="text-button"
+          title={s().resumable ? es.history.resumeTitle : es.history.notResumable}
+          disabled={!s().resumable || props.busy}
+          onClick={() => props.onResume(s())}
+        >
+          {es.history.resume}
+        </button>
+      </div>
+    </div>
   )
 }
 
@@ -361,31 +412,35 @@ function SessionView(props: { picked: Picked; onBack: () => void; onResumed: () 
           {es.history.blocksEmpty}
         </p>
       </Show>
-      <AgentModelContext.Provider value={model}>
-        <MarkdownEnvContext.Provider value={env}>
-          <div class="agent-panel history-transcript" role="log" aria-label={es.history.document}>
-            <For each={blocks()}>{(b) => <BlockView id={b.id} />}</For>
-          </div>
-        </MarkdownEnvContext.Provider>
-      </AgentModelContext.Provider>
+      <Show when={blocks().length > 0}>
+        <AgentModelContext.Provider value={model}>
+          <MarkdownEnvContext.Provider value={env}>
+            <div class="agent-panel history-transcript">
+              <VirtualList
+                ids={blocks().map((b) => b.id)}
+                label={es.history.document}
+                follow={false}
+                busy={data.query.isFetchingNextPage}
+                estimate={(id) => estimateHeight(model.block(id)())}
+                onNearEnd={() => {
+                  if (data.query.hasNextPage !== true || data.query.isError) return
+                  void data.query.fetchNextPage({ cancelRefetch: false })
+                }}
+                renderItem={(id) => <BlockView id={id} />}
+              />
+            </div>
+          </MarkdownEnvContext.Provider>
+        </AgentModelContext.Provider>
+      </Show>
+      <Show when={data.query.isFetchingNextPage}>
+        <p class="muted history-loading-more" role="status">
+          {es.history.loadingMore}
+        </p>
+      </Show>
       <Show when={data.truncated()}>
         <p class="muted" role="status">
           {es.history.truncated}
         </p>
-      </Show>
-      <Show when={data.query.hasNextPage === true}>
-        <p class="muted">
-          {format(es.history.blocksCount, { shown: blocks().length, total: data.total() })}
-        </p>
-        <button
-          type="button"
-          class="text-button history-more"
-          disabled={data.query.isFetchingNextPage}
-          aria-busy={data.query.isFetchingNextPage}
-          onClick={() => void data.query.fetchNextPage()}
-        >
-          {data.query.isFetchingNextPage ? es.history.loadingMore : es.history.blocksMore}
-        </button>
       </Show>
     </div>
   )

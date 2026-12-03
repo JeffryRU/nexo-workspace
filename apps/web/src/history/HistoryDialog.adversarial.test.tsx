@@ -7,6 +7,7 @@ import {
   hs,
   mountHistory,
   openHistory,
+  scrollToEnd,
   textBlock,
   userBlock,
 } from './test-helpers.ts'
@@ -110,22 +111,20 @@ describe('historial: texto hostil (es dato, no marcado ni órdenes)', () => {
 })
 
 describe('historial: volumen y carreras', () => {
-  it('miles de sesiones: se pintan como mucho 500 y la búsqueda las recorre todas', async () => {
+  it('miles de sesiones: se pintan pocas filas, se cargan al desplazar y la búsqueda las recorre todas', async () => {
     const sessions = Array.from({ length: 2000 }, (_, i) =>
       hs(i + 1, { cwd: `/work/p${i % 40}`, title: i === 1999 ? 'la aguja' : `pajar ${i}` }),
     )
     const h = await mountHistory({ sessions })
     await openHistory(h)
-    // Carga páginas hasta el final.
-    for (let i = 0; i < 80; i++) {
-      const more = button(historyDialog(h), 'Cargar más')
-      if (more === undefined) break
-      fireEvent.click(more)
+    // Se desplaza hasta el final: cada llegada pide la página siguiente.
+    const list = historyDialog(h).querySelector('.vlist') as HTMLElement
+    for (let i = 0; i < 80 && h.client.callsOf('history.list').length < 40; i++) {
+      scrollToEnd(list)
       await settle(6)
     }
     expect(h.client.callsOf('history.list').length).toBe(40)
-    expect(all(historyDialog(h), '.history-session').length).toBe(500)
-    expect(historyDialog(h).textContent).toContain('Se muestran 500 de 2000 sesiones')
+    expect(all(historyDialog(h), '.history-session').length).toBeLessThan(80)
     const input = historyDialog(h).querySelector('input[type="search"]') as HTMLInputElement
     fireEvent.input(input, { target: { value: 'aguja' } })
     await settle(3)

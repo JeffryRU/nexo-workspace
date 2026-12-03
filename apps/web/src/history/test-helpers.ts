@@ -106,8 +106,20 @@ export async function mountHistory(options: HistoryHarnessOptions = {}) {
         if (state.readFails !== undefined) throw new Error(state.readFails)
         const params = p as MethodParams<'history.read'>
         const all = state.transcripts[params.sessionId] ?? []
-        const from = params.cursor === undefined ? 0 : Number(params.cursor.slice(1))
         const size = Math.min(params.limit ?? 100, options.blocksPage ?? 100)
+        if (params.from === 'end') {
+          const end = params.cursor === undefined ? all.length : Number(params.cursor.slice(1))
+          const start = Math.max(0, end - size)
+          return {
+            provider: params.provider,
+            sessionId: params.sessionId,
+            blocks: all.slice(start, end),
+            nextCursor: start > 0 ? `o${start}` : null,
+            total: all.length,
+            truncated: false,
+          }
+        }
+        const from = params.cursor === undefined ? 0 : Number(params.cursor.slice(1))
         return {
           provider: params.provider,
           sessionId: params.sessionId,
@@ -134,6 +146,12 @@ export type HistoryHarness = Awaited<ReturnType<typeof mountHistory>>
 
 export const historyDialog = (h: { container: HTMLElement }): HTMLElement =>
   h.container.querySelector<HTMLElement>('.history-dialog') as HTMLElement
+
+/** Lleva una lista virtual al final (como el usuario que se desplaza) y avisa del scroll. */
+export function scrollToEnd(list: HTMLElement): void {
+  list.scrollTop = 1e9
+  list.dispatchEvent(new Event('scroll'))
+}
 
 /** Abre el historial con el botón de la barra de estado y espera las consultas. */
 export async function openHistory(h: HistoryHarness): Promise<void> {

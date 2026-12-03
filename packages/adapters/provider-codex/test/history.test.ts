@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BlockDraft } from '@nexo/contracts'
 import { type HistoryRig, runHistoryConformance } from '@nexo/testkit/conformance'
@@ -61,6 +62,50 @@ describe('CodexHistory', () => {
     }
     expect(await rig.history.list({ limit: 50 })).toHaveLength(5)
     expect(await rig.history.list({ limit: 3 })).toHaveLength(3)
+  })
+
+  it('lista por tramos: cada tramo sigue desde el cursor donde terminó el anterior y juntos son la lista entera', async () => {
+    const log = join(dir, `log-${randomUUID()}.jsonl`)
+    writeFileSync(log, '')
+    const rig = codexRig({ FAKE_CODEX_PAGE: '3', FAKE_CODEX_LOG: log })
+    for (let i = 0; i < 10; i++) {
+      rig.add(
+        threadFrom({
+          updatedAt: 1_700_000_000_000 + i * 1000,
+          messages: [{ role: 'user', text: `m${i}` }],
+        }),
+      )
+    }
+    const parts = [
+      ...(await rig.history.list({ limit: 4, offset: 0 })),
+      ...(await rig.history.list({ limit: 4, offset: 4 })),
+      ...(await rig.history.list({ limit: 4, offset: 8 })),
+    ]
+    const all = await rig.history.list({ limit: 50 })
+    expect(parts.map((x) => x.sessionId)).toEqual(all.map((x) => x.sessionId))
+    const cursors = readFileSync(log, 'utf8')
+      .split('\n')
+      .filter((l) => l !== '')
+      .map((l) => JSON.parse(l) as { list?: { cursor: string | null } })
+      .filter((e) => e.list !== undefined)
+      .map((e) => e.list?.cursor)
+    // Segundo tramo: su primera consulta ya parte del cursor del primero (no de cero).
+    expect(cursors[2]).toBe('4')
+  })
+
+  it('un salto sin tramo previo recorre desde el principio', async () => {
+    const rig = codexRig({ FAKE_CODEX_PAGE: '2' })
+    for (let i = 0; i < 7; i++) {
+      rig.add(
+        threadFrom({
+          updatedAt: 1_700_000_000_000 + i * 1000,
+          messages: [{ role: 'user', text: `m${i}` }],
+        }),
+      )
+    }
+    const all = await rig.history.list({ limit: 50 })
+    const tail = await rig.history.list({ limit: 50, offset: 5 })
+    expect(tail.map((x) => x.sessionId)).toEqual(all.slice(5).map((x) => x.sessionId))
   })
 
   it('traduce items de herramientas y razonamiento a bloques', async () => {

@@ -65,7 +65,22 @@ export function AgentPanel(props: {
     if (at === undefined) return
     app.ui.setJump(undefined)
     // Tras revelar el panel (que puede estar oculto) la lista ya tiene su altura.
-    queueMicrotask(() => list?.scrollToIndex(at))
+    queueMicrotask(() => list?.scrollToIndex(agent.preludeCount + at))
+  })
+
+  // Al enviar un mensaje (el bloque `user` nuevo) la lista baja al final aunque se estuviera leyendo lo anterior.
+  let knownIds: string[] | undefined
+  createEffect(() => {
+    const ids = agent.ids()
+    const before = knownIds
+    knownIds = ids
+    if (before === undefined) return
+    const added = ids.slice(before.length)
+    if (added.length === 0) return
+    // Los bloques de un mismo fotograma llegan juntos (el mensaje y ya su respuesta): basta con que haya uno `user`.
+    queueMicrotask(() => {
+      if (added.some((id) => agent.block(id)()?.type === 'user')) list?.scrollToEnd()
+    })
   })
 
   const noneReady = () => {
@@ -86,7 +101,7 @@ export function AgentPanel(props: {
     const at = current === null || current === undefined ? -1 : ids.indexOf(current)
     const next = at < 0 ? (step === 1 ? 0 : ids.length - 1) : (at + step + ids.length) % ids.length
     const id = ids[next] as string
-    list?.scrollToIndex(Math.max(0, agent.ids().indexOf(id)))
+    list?.scrollToIndex(agent.preludeCount + Math.max(0, agent.ids().indexOf(id)))
     queueMicrotask(() => {
       const block = `[data-block-id="${id}"]`
       // La tarjeta compacta lleva antes un botón «Ir al siguiente»: el foco va a la respuesta, no a él.
@@ -136,9 +151,10 @@ export function AgentPanel(props: {
             <div class="agent-doc">
               <Show when={hasSession()} fallback={<AgentEmpty providers={providersState()} />}>
                 <VirtualList
-                  ids={agent.ids()}
+                  ids={agent.listIds()}
                   label={es.agent.document}
-                  busy={agent.syncing() || agent.docState() === 'opening'}
+                  busy={agent.syncing() || agent.docState() === 'opening' || agent.preludeLoading()}
+                  onNearStart={() => agent.loadOlder()}
                   estimate={(id) => untrack(() => estimateHeight(agent.block(id)()))}
                   renderItem={(id) => <BlockView id={id} />}
                   frame={app.frame}

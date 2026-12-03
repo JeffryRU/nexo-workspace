@@ -13,9 +13,6 @@ export const formatLocalWhen = formatResetAt
 
 /** Funciones puras de la vista de historial (F4.5): juntar páginas, filtrar, acotar lo que se pinta y convertir bloques. */
 
-/** Sesiones que se pintan como mucho a la vez: miles de filas congelarían la ventana. */
-export const MAX_RENDERED_SESSIONS = 500
-
 const NO_FOLDER = '\u0000'
 const folderKey = (cwd: string | null): string => (cwd === null ? NO_FOLDER : normalizeCwd(cwd))
 
@@ -80,17 +77,28 @@ export function countSessions(projects: readonly HistoryProject[]): number {
   return n
 }
 
-/** Las primeras `max` sesiones, por orden, sin dejar carpetas vacías. */
-export function capSessions(projects: readonly HistoryProject[], max: number): HistoryProject[] {
-  const out: HistoryProject[] = []
-  let room = Math.max(0, Math.floor(max))
+/** Fila de la lista virtual: la cabecera de una carpeta o una de sus sesiones. */
+export type HistoryRow =
+  | { kind: 'head'; key: string; project: HistoryProject }
+  | { kind: 'session'; key: string; project: HistoryProject; session: HistorySession }
+
+/** Aplana los proyectos en filas (cabecera y sesiones) con claves únicas, para pintarlas en una lista virtual. */
+export function flattenRows(projects: readonly HistoryProject[]): HistoryRow[] {
+  const rows: HistoryRow[] = []
+  const seen = new Set<string>()
   for (const project of projects) {
-    if (room <= 0) break
-    const sessions = project.sessions.slice(0, room)
-    room -= sessions.length
-    out.push(sessions.length === project.sessions.length ? project : { ...project, sessions })
+    const head = `h:${folderKey(project.cwd)}`
+    if (project.sessions.length === 0 || seen.has(head)) continue
+    seen.add(head)
+    rows.push({ kind: 'head', key: head, project })
+    for (const session of project.sessions) {
+      const key = `s:${session.provider}\u0000${session.sessionId}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      rows.push({ kind: 'session', key, project, session })
+    }
   }
-  return out
+  return rows
 }
 
 /** Título para mostrar: nunca vacío. El texto se pinta como texto plano. */
