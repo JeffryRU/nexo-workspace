@@ -112,6 +112,8 @@ describe('start', () => {
       effort: 'high',
       permissionMode: 'acceptEdits',
       includePartialMessages: true,
+      // Sin esto, el SDK usa un prompt mínimo en vez del de Claude Code.
+      systemPrompt: { type: 'preset', preset: 'claude_code' },
       sessionId: s.sessionId,
       pathToClaudeCodeExecutable: '/bin/claude',
       env: { ANTHROPIC_API_KEY: 'k' },
@@ -225,6 +227,8 @@ describe('warmUp', () => {
     await Promise.all([t.warmUp?.({ cwd: '/work' }), t.warmUp?.({ cwd: '/work' })])
     await t.warmUp?.({ cwd: '/work' })
     expect(sdk.startup).toHaveBeenCalledTimes(1)
+    // El proceso precalentado también arranca con el prompt de sistema de Claude Code.
+    expect(warms[0]?.options.systemPrompt).toEqual({ type: 'preset', preset: 'claude_code' })
     const warmSession = warms[0]?.options.sessionId
     const asked: string[] = []
     const s = await t.start({
