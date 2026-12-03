@@ -12,6 +12,7 @@ import {
 } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { es } from '../i18n/es.ts'
+import { watchScroll } from '../ui/scroll-region.ts'
 import { classifyHref } from '../viewer/paths.ts'
 import { safeHref } from './safe-url.ts'
 
@@ -247,7 +248,9 @@ function ListView(props: { list: Tokens.List; depth: number }) {
 function TableView(props: { table: Tokens.Table }) {
   const cls = (align: string | null) => (align === null ? undefined : `md-align-${align}`)
   return (
-    <div class="md-table-wrap">
+    // Una tabla más ancha que la columna desplaza en horizontal: con teclado se llega a ella (axe:
+    // scrollable-region-focusable), solo mientras no cabe para no añadir paradas de tabulación de más.
+    <div class="md-table-wrap" ref={watchScroll(es.agent.table)}>
       <table>
         <thead>
           <tr>

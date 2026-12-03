@@ -251,6 +251,7 @@ export const es = {
     code: 'código',
     copy: 'Copiar',
     image: 'Imagen',
+    table: 'Tabla',
     imageBlocked: 'Las imágenes remotas no se cargan',
     untitled: 'sin descripción',
     linkBlocked: 'Enlace desactivado por seguridad',
