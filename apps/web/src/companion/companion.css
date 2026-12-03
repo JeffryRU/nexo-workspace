@@ -174,3 +174,11 @@
 .side-column.rail .companion-hide {
   display: none;
 }
+
+/* Contraste alto: la opción elegida se distinguía por el color del borde y el fondo; se añade un contorno. */
+@media (forced-colors: active) {
+  .companion-choice:has(input:checked) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

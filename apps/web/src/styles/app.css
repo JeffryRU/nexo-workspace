@@ -207,3 +207,11 @@ button {
     padding: 0 var(--space-2);
   }
 }
+
+/* Contraste alto: la franja que separa los grupos de la barra de estado es un fondo, que se sustituye. */
+@media (forced-colors: active) {
+  .statusbar-sep {
+    forced-color-adjust: none;
+    background: ButtonBorder;
+  }
+}

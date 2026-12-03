@@ -121,3 +121,24 @@
   padding-top: var(--space-3);
   border-top: 1px solid var(--border);
 }
+
+/* Contraste alto: la pista y el relleno son fondos y se sustituyen por el lienzo; la pista lleva contorno y el
+   relleno conserva un color de sistema. El nivel (alto, alcanzado) se marca también con el subrayado del texto. */
+@media (forced-colors: active) {
+  .limits-bar {
+    outline: 1px solid CanvasText;
+    background: Canvas;
+  }
+  .limits-bar-fill {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+  .limits-chip[data-level="warn"] {
+    text-decoration: underline dotted;
+  }
+  .limits-chip[data-level="high"],
+  .limits-chip[data-reached="true"] {
+    text-decoration: underline;
+    font-weight: 700;
+  }
+}
