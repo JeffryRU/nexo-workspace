@@ -288,3 +288,78 @@ describe('PdfView con PDF hostiles', () => {
     expect(alert.textContent).toContain('página rota')
   })
 })
+
+describe('PdfView ajusta las páginas al ancho del panel', () => {
+  let blobs: ReturnType<typeof stubBlobUrls>
+  let resize: (() => void) | undefined
+  beforeEach(() => {
+    blobs = stubBlobUrls()
+    HTMLCanvasElement.prototype.getContext = (() => ({})) as never
+    resize = undefined
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: () => void) {
+          resize = cb
+        }
+        observe() {}
+        disconnect() {
+          resize = undefined
+        }
+      },
+    )
+  })
+  afterEach(() => {
+    blobs.restore()
+    vi.unstubAllGlobals()
+  })
+
+  // Página de 1000×1400 puntos: el ancho dibujado sigue al del panel (menos 24 px de margen).
+  const a4: PdfDocument = {
+    numPages: 1,
+    getPage: async () => ({
+      getViewport: ({ scale }: { scale: number }) => ({
+        width: 1000 * scale,
+        height: 1400 * scale,
+      }),
+      render: () => ({ promise: Promise.resolve(), cancel() {} }),
+    }),
+    destroy: async () => {},
+  }
+  const width = (el: HTMLElement, px: number) =>
+    Object.defineProperty(el, 'clientWidth', { configurable: true, value: px })
+
+  it('en una pestaña oculta (ancho 0) espera a verse en vez de dibujar al mínimo', async () => {
+    const view = render(() => <PdfView bytes={enc('%PDF')} loader={async () => a4} />)
+    const host = view.container.querySelector('.viewer-pdf') as HTMLElement
+    await until(() => view.container.querySelector('canvas') !== null && resize !== undefined)
+    const canvas = view.container.querySelector('canvas') as HTMLCanvasElement
+    expect(canvas.dataset.rendered).toBeUndefined()
+
+    width(host, 800)
+    resize?.()
+    await until(() => canvas.dataset.rendered === 'true')
+    expect(canvas.style.width).toBe('776px')
+  })
+
+  it('al cambiar el ancho del panel vuelve a dibujar; un cambio de pocos píxeles no', async () => {
+    const view = render(() => <PdfView bytes={enc('%PDF')} loader={async () => a4} />)
+    const host = view.container.querySelector('.viewer-pdf') as HTMLElement
+    width(host, 800)
+    await until(() => resize !== undefined)
+    resize?.()
+    const canvas = await until(() =>
+      view.container.querySelector<HTMLCanvasElement>('canvas[data-rendered="true"]'),
+    )
+    expect(canvas.style.width).toBe('776px')
+
+    width(host, 804)
+    resize?.()
+    await tick(250)
+    expect(canvas.style.width).toBe('776px')
+
+    width(host, 524)
+    resize?.()
+    await until(() => canvas.style.width === '500px')
+  })
+})
