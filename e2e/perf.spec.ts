@@ -500,6 +500,113 @@ test('cambiar de pestaña con agentes activos emitiendo: p95 < 16 ms', async ({ 
   expect(work.p95).toBeLessThan(TAB_SWITCH_P95_MS)
 })
 
+// Arranque de la interfaz: esqueleto pintado enseguida, interfaz lista con el estado del daemon, sin saltos de
+// diseño y con el JS inicial dentro de un presupuesto (la web diferida: xterm/WebGL, diálogos y visor PDF no
+// cuentan). Umbrales holgados para los runners compartidos de CI; las cifras reales se guardan en results/.
+const FIRST_PAINT_MAX_MS = Number(process.env.NEXO_PERF_FIRST_PAINT_MS ?? '2500')
+const READY_MAX_MS = Number(process.env.NEXO_PERF_READY_MS ?? '6000')
+const CLS_MAX = Number(process.env.NEXO_PERF_CLS ?? '0.05')
+// JS inicial (sin descomprimir) que enlaza index.html. Antes de la carga diferida eran ~940 kB.
+const INITIAL_JS_BUDGET_KB = Number(process.env.NEXO_PERF_INITIAL_JS_KB ?? '450')
+
+type BootMarks = { cls: number; fcp?: number; ready?: number }
+
+test('arranque: primer pintado, interfaz lista, CLS y JS inicial dentro del presupuesto', async ({
+  stack,
+  app,
+}) => {
+  await stack.newTab('base', ECHO_SCRIPT)
+  await app.addInitScript(() => {
+    const w = globalThis as unknown as { __NEXO_BOOT__: BootMarks }
+    w.__NEXO_BOOT__ = { cls: 0 }
+    try {
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) {
+          if (e.name === 'first-contentful-paint') w.__NEXO_BOOT__.fcp = e.startTime
+        }
+      }).observe({ type: 'paint', buffered: true })
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries() as unknown as {
+          value: number
+          hadRecentInput: boolean
+        }[]) {
+          if (!e.hadRecentInput) w.__NEXO_BOOT__.cls += e.value
+        }
+      }).observe({ type: 'layout-shift', buffered: true })
+    } catch {
+      // sin soporte de Paint Timing o Layout Instability
+    }
+    new MutationObserver(() => {
+      if (w.__NEXO_BOOT__.ready === undefined && document.querySelector('.statusbar-version')) {
+        w.__NEXO_BOOT__.ready = performance.now()
+      }
+    }).observe(document, { childList: true, subtree: true })
+  })
+  await app.goto(stack.url())
+  await expect(app.locator('.statusbar-version')).toBeVisible()
+  await expect(app.getByRole('tab', { name: 'base' })).toBeVisible()
+  await sleep(1500) // deja pasar el reposo: precargas diferidas y cualquier salto tardío
+
+  const boot = await app.evaluate(async () => {
+    const w = globalThis as unknown as { __NEXO_BOOT__: BootMarks }
+    // El JS inicial es lo que enlaza el index.html servido; el DOM actual ya incluye los modulepreload que la
+    // propia aplicación añade al precargar lo diferido.
+    const html = new DOMParser().parseFromString(
+      await (await fetch(location.pathname)).text(),
+      'text/html',
+    )
+    const initial = [...html.querySelectorAll('script[src], link[rel="modulepreload"]')]
+      .map(
+        (el) =>
+          new URL(el.getAttribute('src') ?? el.getAttribute('href') ?? '', location.href).href,
+      )
+      .filter((u) => u.endsWith('.js'))
+    const sizes = initial.map((u) => {
+      const entry = performance.getEntriesByName(u)[0] as PerformanceResourceTiming | undefined
+      return { url: u.split('/').pop() ?? u, bytes: entry?.decodedBodySize ?? 0 }
+    })
+    return { ...w.__NEXO_BOOT__, sizes }
+  })
+  const initialKb = Math.round(boot.sizes.reduce((a, s) => a + s.bytes, 0) / 1024)
+  const result = {
+    firstPaintMs: Math.round(boot.fcp ?? Number.NaN),
+    readyMs: Math.round(boot.ready ?? Number.NaN),
+    cls: Math.round(boot.cls * 10000) / 10000,
+    initialJsKb: initialKb,
+    initialScripts: boot.sizes,
+    limits: {
+      firstPaintMs: FIRST_PAINT_MAX_MS,
+      readyMs: READY_MAX_MS,
+      cls: CLS_MAX,
+      initialJsKb: INITIAL_JS_BUDGET_KB,
+    },
+  }
+  save('startup', result)
+  console.log(`arranque: ${JSON.stringify(result)}`)
+
+  expect(boot.sizes.length).toBeGreaterThan(0)
+  expect(result.initialJsKb).toBeLessThanOrEqual(INITIAL_JS_BUDGET_KB)
+  expect(result.firstPaintMs).toBeLessThan(FIRST_PAINT_MAX_MS)
+  expect(result.readyMs).toBeLessThan(READY_MAX_MS)
+  expect(result.cls).toBeLessThan(CLS_MAX)
+})
+
+test('xterm se descarga aparte del módulo de entrada y las terminales siguen funcionando', async ({
+  stack,
+  app,
+}) => {
+  const { paneId } = await stack.newTab('diferido', ECHO_SCRIPT)
+  const loaded: string[] = []
+  app.on('response', (r) => {
+    if (r.url().endsWith('.js')) loaded.push(r.url().split('/').pop() ?? '')
+  })
+  await app.goto(stack.url())
+  await expect(app.getByRole('tab', { name: 'diferido' })).toBeVisible()
+  await expect.poll(() => bufferText(app, paneId), { timeout: 20_000 }).not.toBeNull()
+  // La terminal vive en un módulo distinto al de entrada.
+  expect(new Set(loaded).size).toBeGreaterThan(1)
+})
+
 // Historial a gran escala (#102): 2 000 sesiones sintéticas, 40 de ellas con 500 mensajes. El tiempo hasta la primera
 // lista no depende de cuántas sesiones haya (solo se pide un tramo), cargarlas todas se hace al desplazar y la
 // transcripción de una sesión larga sale al reanudar sin esperar a leerla entera.

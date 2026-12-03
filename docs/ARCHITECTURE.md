@@ -132,6 +132,13 @@ Todo en `packages/core`, sin I/O; el daemon (F1.3) solo los conecta con adaptado
   `NEXO_LOG_LEVEL`, `NEXO_MAX_CONNECTIONS` (128), `NEXO_AUTH_TIMEOUT_MS` (5000), `NEXO_PTY_MODE` (`host` | `direct`; por omisión
   `host` en Windows y `direct` en Linux/macOS), `NEXO_AGENT_PROVIDERS`, `NEXO_ACP_AGENTS`, `NEXO_CLAUDE_EXECUTABLE`, `NEXO_CODEX_EXECUTABLE`, `NEXO_AGY_EXECUTABLE` y `NEXO_OLLAMA_URL` (ver «Agentes en el daemon (F2.4)»,
   «Proveedor Ollama (F3.1)» y «Proveedor ACP (F3.3)»).
+- **PTY perezoso (issue #103).** Ni el daemon ni `PtyHostPort` lanzan nada al arrancar: el proceso `pty-host` (~42 MB de RSS) nace con la primera
+  terminal (`HostSupervisor.ensure`, con una sola promesa de arranque compartida). Dos terminales pedidas a la vez, o una pedida mientras el host
+  arranca, comparten un único host; cerrar durante el arranque rechaza las terminales pendientes con `SPAWN_FAILED`, mata el proceso y no deja
+  ninguno huérfano; un `spawn` con datos inválidos se rechaza antes de lanzar el host. Con `ptyMode: direct` `node-pty` también es perezoso: `NodePtyPort`
+  lo importa (`import()`) en el primer `spawn`, así que un daemon sin terminales no carga el binario nativo (en el bundle sigue siendo un externo).
+  `pty-host/test/pty-host-lazy.adversarial.test.ts` fija estas carreras (hay un host de prueba que cuenta lanzamientos) y `daemon.integration.test.ts`
+  comprueba que `ptyHostPid()` es `undefined` hasta la primera terminal.
 - **PTY aislados (issue #15, ADR 0004).** En modo `host`, node-pty corre en un proceso hijo (`@nexo/adapter-pty-host`, `child_process.fork` + IPC con
   mensajes zod validados en ambos extremos). Si el código nativo de ConPTY se cae, muere solo el host: cada terminal afectada recibe
   `terminal.exit` con `signal: "HOST_CRASH"` (y `exitCode` null), el daemon sigue vivo y el host se relanza para las terminales nuevas con
@@ -371,6 +378,12 @@ la primera vez que ve un panel `agent` sin sesión y con carpeta, llama `provide
 omisión (el primero), en segundo plano; un fallo solo se registra. Así `agent.create` y el primer mensaje reclaman un
 proceso ya listo. Otros proveedores no se precalientan.
 
+Desde el issue #103 el daemon también precalienta **al abrirse una interfaz**: `WarmingSnapshotService` (un `SnapshotService` que avisa en cada `snapshot`)
+llama a `createWorkspaceWarmer`, que recorre los espacios con carpeta y precalienta una vez por carpeta distinta (la pestaña activa primero, como mucho
+`MAX_LOAD_WARM` = 4 carpetas por apertura) las que tienen un panel `agent` sin sesión. Cubre la recarga de la interfaz y el precalentado caducado
+(TTL). Es de mejor esfuerzo: un fallo solo se registra y nunca rompe la lectura del estado. Un espacio solo con terminales no precalienta nada.
+El daemon no persiste el espacio de trabajo, así que «el último uso fue un agente» no se guarda: al volver a abrir la interfaz el `snapshot` ya lo ve.
+
 **Cliente** (`@nexo/client`). `agentApi(client)` da los `agent.*` con nombre y tipos (`call` ya los tipa). `AgentDocument`
 (`AgentDocument.open(client, sessionId)`) mantiene el documento de una sesión siguiendo `AgentMirror`: `agent.block` es un
 upsert por `block.id`; `agent.delta` pasa por `applyBlockDelta` (repetidos ignorados); un hueco de `seq`, un delta
@@ -459,7 +472,11 @@ cual (cualquier alias o id válido como `Token`); si Claude Code no lo conoce, l
 
 **`warmUp`.** El SDK lo permite (`startup()` arranca el proceso y completa el handshake). `warmUp({ cwd })` deja un
 proceso listo por carpeta (máximo 4, caducan a los 5 minutos); `open` lo reclama y le aplica `setModel` y
-`setPermissionMode`. No se reclama si la sesión pide esfuerzo (solo se fija al arrancar), `bypass` (necesita
+`setPermissionMode`. El tope cuenta también los procesos **en arranque** (una ráfaga de 12 carpetas arranca 4, no 12; un cupo lleno de
+precalentados desplaza al más viejo, uno lleno de arranques ignora la petición), un fallo de `startup` libera su hueco y no se arranca nada si Claude
+no está disponible (`isAvailable`). Tras **reclamar** un proceso se repone otro en esa carpeta para la siguiente sesión, sin desplazar a los
+precalentados de otras carpetas y solo si el reclamo valió (con memoria, `resume`, esfuerzo o `bypass` no se consume, así que no se repone). El
+proceso precalentado conserva el `systemPrompt` preset `claude_code`. No se reclama si la sesión pide esfuerzo (solo se fija al arrancar), `bypass` (necesita
 `allowDangerouslySkipPermissions` al arrancar) o `resume`: en esos casos se arranca uno nuevo.
 
 **Limitaciones.** El esfuerzo y el modo `bypass` no se pueden cambiar con la sesión abierta. Los modos `auto` y
@@ -1810,8 +1827,20 @@ Presupuestos (los mide una prueba de rendimiento en CI, con margen):
 - **Varios proveedores a la vez (F3.4), medido en `pnpm perf`:** cambio de pestaña con 5 agentes de proveedores distintos (el de prueba,
   Ollama, Codex, Gemini por ACP y Antigravity, todos falsos) emitiendo durante toda la medida, con el mismo presupuesto de p95 que las
   terminales (`tab-switch-agents.json`; cifras del CI en «Varios proveedores a la vez (cierre de F3)»).
+- **Arranque (issue #103), medido en `pnpm perf` (`startup.json`) y con `tools/perf/`:** la interfaz pinta un **esqueleto** (barra lateral, pestañas,
+  zona principal y barra de estado, con la misma geometría que la real; `ui/Skeleton.tsx`) antes de tener el estado del daemon, y `index.html` lleva una
+  copia estática que se pinta antes de que cargue el JS (`skeleton.test.tsx` vigila que coincidan). **CLS ≈ 0** (< 0,05 en CI). Se difiere lo que no
+  hace falta para pintar: **xterm y WebGL** (`terminal/xterm-loader.ts`: el módulo se importa al mostrar la primera terminal o en reposo; `TerminalView`
+  espera a `ready()`), los **diálogos** de historial, memoria, mascotas y ayuda (`ui/lazy-dialogs.tsx`; los botones de la barra de estado están en
+  `ui/StatusToggles.tsx` y apuntarlos o enfocarlos ya los descarga) y el visor PDF (ya lo era). Todo lo diferido se precarga en reposo (`requestIdleCallback`,
+  `idle.ts`; los diálogos de uno en uno), así que el primer uso no se nota. **Presupuesto de JS inicial: ≤ 450 kB** sin descomprimir (los `<script>` y
+  `modulepreload` de `index.html`; `NEXO_PERF_INITIAL_JS_KB`), de ~940 kB antes; lo vigila la prueba «arranque» de `e2e/perf.spec.ts` (junto a primer pintado
+  < 2,5 s, interfaz lista < 6 s y CLS; umbrales holgados para el CI) y `node tools/perf/bundle-size.mjs --build --budget-kb 450` lo mide a mano.
+  Del lado del daemon, el bundle del paquete se parte en trozos (ver «Empaquetado»). `node tools/perf/measure-startup.mjs [--daemon <daemon.mjs>] [--cpu-prof dir]`
+  mide el arranque hasta aceptar conexiones y el RSS. El perfil (`--cpu-prof`) del daemon en el repositorio lo domina compilar TypeScript (amaro, ~270 ms) y
+  los módulos ESM (~110 ms) más zod (~100 ms); en el bundle, compilar 3,5 MB de JS (el SDK de Claude era la mitad: ahora un trozo diferido).
 - **Agentes rápidos:** el texto se transmite en parcial (deltas); el proceso del proveedor se precalienta
-  al abrir una pestaña de agente o enfocar el redactor; Codex usa un solo `app-server` para todos los hilos.
+  al abrir una pestaña de agente, al abrir la interfaz con paneles de agente y tras cada reclamo (ver «Precalentamiento»); Codex usa un solo `app-server` para todos los hilos.
 - **Reactividad fina:** SolidJS actualiza solo los nodos que cambian; el estado en vivo vive en stores de
   Solid alimentados por eventos, no en re-render de árboles completos.
 
@@ -2015,6 +2044,10 @@ nexo/
 - **Rutas relativas al módulo.** `isBundled(import.meta.url)` (`apps/daemon/src/bundle.ts`) distingue el repositorio (`.ts`) del paquete (`.mjs`): la web es
   `../web` en vez de `../../web/dist`, el host de PTY es `pty-host.mjs` junto al daemon (`hostEntryFor`, en `pty-host`) y la CLI arranca `../daemon/daemon.mjs`.
   `NEXO_DAEMON_ENTRY` sigue mandando. El daemon que arranca la CLI (o el escritorio) usa `process.execPath` = el Node empaquetado.
+- **Trozos del daemon (issue #103).** `daemon.mjs` se construye con `splitting`: lo que se importa con `import()` (el SDK de Claude, ~1,8 MB de 3,5 MB) queda en
+  `daemon/chunk-*.mjs`, junto a `daemon.mjs` (no en una subcarpeta, para que `import.meta.url` apunte a la misma carpeta que antes) y no se compila hasta que se usa
+  (arranque ~400 → ~300 ms, RSS ~102 → ~92 MB en el VPS). El manifiesto los lista como cualquier archivo. `pty-host.mjs`, la CLI y el MCP siguen siendo un archivo.
+  `tools/test/package.bundle.test.ts` compila el bundle de verdad, comprueba los trozos y arranca el daemon resultante.
 - **Claude Code.** El SDK entra en el bundle, pero su ejecutable nativo (~380 MB) no: `NEXO_CLAUDE_EXECUTABLE`, o `vendor/claude` si el paquete se construyó con
   `--with-claude`. Antes se buscaba junto al SDK en `node_modules` (`createRequire`), ruta que en un bundle no existe. Codex, ACP/Gemini, `agy` y Ollama no cambian
   (siguen buscándose en el PATH o por sus variables).

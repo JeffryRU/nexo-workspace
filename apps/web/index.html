@@ -6,7 +6,8 @@
     <title>Nexo Workspace</title>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Esqueleto estático: se pinta antes de que cargue el JS y lo sustituye la interfaz (ui/Skeleton.tsx; el test skeleton.test.tsx vigila que coincidan). -->
+    <div id="root"><div class="workbench skeleton" data-sidebar="full" aria-busy="true"><div class="side-column"><div class="sidebar"><div class="sidebar-header"></div></div></div><div class="main"><div class="tabbar"></div><div class="stage"></div><footer class="statusbar"><div class="statusbar-start"><span class="statusbar-name ellipsis">Nexo Workspace</span></div><div class="statusbar-end"></div></footer></div></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

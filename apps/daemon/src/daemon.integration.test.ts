@@ -99,6 +99,8 @@ describe('daemon real', () => {
     }
     void tab
     const live = 'console.log("vivo"); setInterval(()=>{},1000)'
+    // El host es perezoso: ni al arrancar ni al crear espacios y pestañas hay proceso; nace con la primera terminal.
+    expect(d.ptyHostPid()).toBeUndefined()
     const victim = await spawn(live)
     await c.waitEvent('terminal.output', (data) => String(data.data).includes('vivo'))
     const hostPid = d.ptyHostPid()

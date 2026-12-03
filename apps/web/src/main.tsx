@@ -6,14 +6,17 @@ import { createAppModel } from './app/model.tsx'
 import { detectNotifier } from './attention/notifier.ts'
 import { detectSource } from './daemon/info.ts'
 import { createDaemonSession, DEFAULT_BOOT_RETRY } from './daemon/session.ts'
+import { whenIdle } from './idle.ts'
 import { browserStorage } from './state/settings.ts'
-import { createXtermHandle } from './terminal/xterm-adapter.ts'
+import { createXtermLoader } from './terminal/xterm-loader.ts'
+import { preloadDialogs } from './ui/lazy-dialogs.tsx'
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 const root = document.getElementById('root')
 if (root === null) throw new Error('falta el elemento #root')
 
 const source = detectSource(window)
+const xtermLoader = createXtermLoader()
 const [app, setApp] = createSignal<AppProps | undefined>()
 
 async function load(): Promise<void> {
@@ -35,7 +38,7 @@ async function load(): Promise<void> {
   })
   setApp({
     kind: 'ready',
-    model: createAppModel(session, createXtermHandle, undefined, {
+    model: createAppModel(session, xtermLoader, undefined, {
       notifier: detectNotifier(window as unknown as Parameters<typeof detectNotifier>[0]),
       storage: browserStorage(window),
     }),
@@ -45,6 +48,15 @@ async function load(): Promise<void> {
 
 void load()
 
+// Lo diferido se precarga cuando el navegador queda en reposo, después del primer pintado: xterm primero (casi
+// siempre hay una terminal) y luego, de uno en uno, los diálogos. Así el primer uso no se nota.
+whenIdle(() => {
+  xtermLoader.load().catch(() => {})
+  preloadDialogs((cb) => whenIdle(cb))
+})
+
+// Sustituye el esqueleto estático de index.html; el componente `Skeleton` pinta lo mismo hasta tener estado.
+root.replaceChildren()
 render(
   () => (
     <QueryClientProvider client={queryClient}>

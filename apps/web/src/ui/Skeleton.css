@@ -1,0 +1,14 @@
+/* La barra de estado real mide lo que sus botones (`--hit`): el hueco vacío reserva la misma altura. */
+.skeleton .statusbar-end {
+  height: var(--hit);
+}
+
+/* Por debajo del ancho del cajón (ver use-narrow.ts) la barra lateral no ocupa sitio: igual que la interfaz real. */
+@media (max-width: 759.98px) {
+  .workbench.skeleton {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workbench.skeleton > .side-column {
+    display: none;
+  }
+}
