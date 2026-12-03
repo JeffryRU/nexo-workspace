@@ -81,6 +81,13 @@ function mount(initial: string[], extra: Partial<ComponentProps<typeof VirtualLi
   return { ...view, frames, setList, scroller, resize, api: () => api as VirtualListApi }
 }
 
+/** Un desplazamiento del usuario: la rueda marca la intención y luego llega el `scroll`. */
+function userScroll(scroller: HTMLElement, top: number): void {
+  fireEvent.wheel(scroller, { deltaY: -100 })
+  scroller.scrollTop = top
+  fireEvent.scroll(scroller)
+}
+
 describe('VirtualList', () => {
   it('dibuja solo la ventana visible y la rellena con espaciadores', () => {
     const m = mount(ids(1000))
@@ -101,8 +108,7 @@ describe('VirtualList', () => {
     m.frames.flush()
     expect(m.scroller.scrollTop).toBe(m.scroller.scrollHeight)
     // El usuario sube: scrollHeight - scrollTop - clientHeight > umbral.
-    m.scroller.scrollTop = 100
-    fireEvent.scroll(m.scroller)
+    userScroll(m.scroller, 100)
     expect(m.container.querySelector('.vlist-end')).not.toBeNull()
     m.setList(ids(140))
     m.frames.flush()
@@ -150,8 +156,7 @@ describe('VirtualList', () => {
   it('al medir un elemento por encima de la vista, compensa el scroll para que no salte', () => {
     const m = mount(ids(200))
     m.frames.flush()
-    m.scroller.scrollTop = 4000
-    fireEvent.scroll(m.scroller)
+    userScroll(m.scroller, 4000)
     const before = m.scroller.scrollTop
     const items = [...m.container.querySelectorAll('.vitem')]
     // Los elementos medidos (100 px) eran estimados en 50: crecen 50 px cada uno.
@@ -174,6 +179,15 @@ describe('VirtualList', () => {
     expect(m.scroller.scrollTop).toBe(20_000)
   })
 
+  it('un scroll hacia arriba que no es del usuario (el navegador recorta o recoloca) no suelta el final', () => {
+    const m = mount(ids(100))
+    m.frames.flush()
+    // Sin rueda, gesto, tecla ni barra: el contenido cambió y el navegador movió el scroll por su cuenta.
+    m.scroller.scrollTop = 100
+    fireEvent.scroll(m.scroller)
+    expect(m.container.querySelector('.vlist-end')).toBeNull()
+  })
+
   it('scrollToIndex lleva el elemento a la vista y deja de seguir el final', () => {
     const m = mount(ids(300))
     m.frames.flush()
@@ -189,10 +203,8 @@ describe('VirtualList', () => {
     const m = mount(ids(300), { follow: false })
     m.frames.flush()
     expect(m.scroller.scrollTop).toBe(0)
-    m.scroller.scrollTop = 3000
-    fireEvent.scroll(m.scroller)
-    m.scroller.scrollTop = 1000
-    fireEvent.scroll(m.scroller)
+    userScroll(m.scroller, 3000)
+    userScroll(m.scroller, 1000)
     expect(m.container.querySelector('.vlist-end')).toBeNull()
     m.setList(ids(310))
     m.frames.flush()
@@ -210,12 +222,10 @@ describe('VirtualList', () => {
     expect(near.start).toBeGreaterThan(0)
     expect(near.end).toBe(0)
     near = { start: 0, end: 0 }
-    m.scroller.scrollTop = 10_000
-    fireEvent.scroll(m.scroller)
+    userScroll(m.scroller, 10_000)
     expect(near.start).toBe(0)
     expect(near.end).toBe(0)
-    m.scroller.scrollTop = 25_000
-    fireEvent.scroll(m.scroller)
+    userScroll(m.scroller, 25_000)
     expect(near.start).toBe(0)
     expect(near.end).toBeGreaterThan(0)
   })
@@ -229,8 +239,7 @@ describe('VirtualList', () => {
   it('al añadir elementos por arriba conserva lo que se está mirando (sin saltos)', () => {
     const m = mount(ids(300).slice(100), { follow: false })
     m.frames.flush()
-    m.scroller.scrollTop = 2000
-    fireEvent.scroll(m.scroller)
+    userScroll(m.scroller, 2000)
     const watching = () =>
       [...m.container.querySelectorAll('.vitem')].map((el) => el.getAttribute('data-id'))
     expect(watching()).toContain('i140')
@@ -245,8 +254,7 @@ describe('VirtualList', () => {
   it('añadir elementos por abajo no mueve el scroll', () => {
     const m = mount(ids(200), { follow: false })
     m.frames.flush()
-    m.scroller.scrollTop = 1500
-    fireEvent.scroll(m.scroller)
+    userScroll(m.scroller, 1500)
     m.setList(ids(260))
     m.frames.flush()
     expect(m.scroller.scrollTop).toBe(1500)

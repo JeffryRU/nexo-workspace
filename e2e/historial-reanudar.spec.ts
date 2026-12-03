@@ -21,6 +21,8 @@ async function scrollUntil(scroller: Locator, target: Locator, edge: 'top' | 'bo
   await expect(async () => {
     if (await target.first().isVisible()) return
     await scroller.evaluate((el, to) => {
+      // Como el usuario: la rueda marca la intención de subir (si no, la lista sigue pegada al final).
+      if (to === 'top') el.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true }))
       el.scrollTop = to === 'top' ? 0 : el.scrollHeight
     }, edge)
     await expect(target.first()).toBeVisible({ timeout: 800 })
@@ -95,6 +97,25 @@ test.describe('historial: reanudar, sin tope y por páginas', () => {
     await scrollUntil(panel.locator('.vlist'), panel.getByText('Hola mundo'), 'bottom')
     if (SHOTS !== undefined) await app.screenshot({ path: join(SHOTS, 'reanudar-480x360.png') })
     await noProblems(app, 'reanudada 480x360')
+  })
+
+  test('reanudar en una ventana alta (2560×1440) deja la conversación al final, sin «Ir al final»', async ({
+    app,
+  }) => {
+    s = await startWithThreads((dir) => [
+      syntheticThread({ cwd: dir, title: 'Conversación larga', minutesAgo: 3, turns: 90 }),
+    ])
+    await app.setViewportSize({ width: 2560, height: 1440 })
+    await app.goto(s.stack.url())
+    await app.getByRole('button', { name: 'Historial' }).click()
+    await dialog(app).getByRole('button', { name: 'Reanudar en una pestaña' }).click()
+    const panel = app.locator('.agent-panel:visible')
+    // Con una ventana alta se montan muchos bloques de golpe: el final tiene que seguir siendo lo que se ve.
+    await expect(panel.getByText('respuesta 90', { exact: true })).toBeVisible()
+    await app.waitForTimeout(500)
+    await expect(panel.getByText('respuesta 90', { exact: true })).toBeVisible()
+    await expect(panel.getByRole('button', { name: 'Ir al final' })).toHaveCount(0)
+    if (SHOTS !== undefined) await app.screenshot({ path: join(SHOTS, 'reanudar-2560x1440.png') })
   })
 
   test('más de 500 sesiones: se cargan al desplazar, sin «Cargar más», y la búsqueda las recorre todas', async ({

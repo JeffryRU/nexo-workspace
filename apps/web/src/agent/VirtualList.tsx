@@ -25,6 +25,8 @@ const OVERSCAN = 600
 const NEAR_EDGE = 2
 /** Alto que se supone cuando el contenedor no tiene layout (oculto, o jsdom). */
 const FALLBACK_VIEWPORT = 600
+/** Tiempo (ms) tras una rueda, un gesto o una tecla de desplazamiento durante el que un scroll hacia arriba es del usuario. */
+const INTENT_MS = 800
 
 type Props = {
   ids: readonly string[]
@@ -69,6 +71,9 @@ export function VirtualList(props: Props) {
   let pendingAdjust = 0
   /** Último `scrollTop` conocido: sirve para distinguir que el usuario subió de que el contenido creció. */
   let lastTop = 0
+  /** Hasta cuándo (`performance.now()`) cuenta como del usuario un scroll hacia arriba; y si arrastra la barra. */
+  let intentUntil = 0
+  let dragging = false
   /** Lo que hay que mover el scroll porque se añadieron elementos por encima de lo que se ve. */
   let prependShift = 0
 
@@ -229,9 +234,29 @@ export function VirtualList(props: Props) {
     if (!Number.isFinite(distance) || scroller.clientHeight <= 0) return
     if (props.follow === false) return
     if (distance <= STICK_THRESHOLD) setStuck(true)
-    // Solo subir desengancha: que el contenido crezca por debajo (el `scroll` programático llega después de
-    // que el contenido ya creció) no es una acción del usuario.
-    else if (top < previous - 1) setStuck(false)
+    // Solo subir desengancha, y solo si lo hizo el usuario (rueda, gesto, teclas o la barra): que el contenido crezca
+    // o encoja (el `scroll` programático o el recorte del navegador llegan después de que el contenido cambió) no es una
+    // acción suya. Con ventanas altas, al reanudar, esa confusión dejaba la lista a medias con «Ir al final».
+    else if (top < previous - 1 && (dragging || performance.now() < intentUntil)) setStuck(false)
+  }
+  const intent = () => {
+    intentUntil = performance.now() + INTENT_MS
+  }
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (['ArrowUp', 'PageUp', 'Home'].includes(e.key) || (e.key === ' ' && e.shiftKey)) intent()
+  }
+  const onPointerDown = (e: PointerEvent) => {
+    // Solo la barra de desplazamiento (el contenido de los elementos gestiona sus propios clics).
+    if (e.target !== scroller) return
+    dragging = true
+    const stop = () => {
+      dragging = false
+      intent()
+      window.removeEventListener('pointerup', stop)
+      window.removeEventListener('pointercancel', stop)
+    }
+    window.addEventListener('pointerup', stop)
+    window.addEventListener('pointercancel', stop)
   }
 
   return (
@@ -243,6 +268,12 @@ export function VirtualList(props: Props) {
         aria-label={props.label}
         aria-busy={props.busy === true}
         onScroll={onScroll}
+        onWheel={(e) => {
+          if (e.deltaY < 0) intent()
+        }}
+        onTouchMove={intent}
+        onKeyDown={onKeyDown}
+        onPointerDown={onPointerDown}
       >
         <div
           style={{ 'padding-top': `${win().padTop}px`, 'padding-bottom': `${win().padBottom}px` }}

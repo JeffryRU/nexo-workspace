@@ -113,6 +113,10 @@
   .history-session {
     flex-wrap: wrap;
   }
+  /* Siempre en su propia fila: antes unas sesiones llevaban los botones al lado y otras debajo, según el título. */
+  .history-session-actions {
+    flex-basis: 100%;
+  }
 }
 .history-tag {
   border: 1px solid var(--border);
@@ -149,6 +153,8 @@
 }
 .history-meta-cwd {
   flex: 0 1 auto;
+  /* Conserva el espacio inicial del « · »: en un elemento flex se perdería («04:43·/ruta»). */
+  white-space: pre;
 }
 .history-transcript {
   flex: 1;

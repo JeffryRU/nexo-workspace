@@ -346,6 +346,17 @@ export const VIEWS: View[] = [
     leave: (app) => closeDialog(app, 'Historial'),
   },
   {
+    name: 'historial-busqueda-vacia',
+    enter: async (app) => {
+      await app.getByRole('button', { name: 'Historial' }).click()
+      await dialog(app, 'Historial')
+        .getByRole('searchbox', { name: 'Buscar' })
+        .fill('zzzz sin resultados')
+      await expect(dialog(app, 'Historial').getByText('Ninguna sesión coincide')).toBeVisible()
+    },
+    leave: (app) => closeDialog(app, 'Historial'),
+  },
+  {
     name: 'memoria',
     enter: async (app) => {
       await app.getByRole('button', { name: /^Memoria/ }).click()
@@ -427,6 +438,8 @@ export const VIEWS: View[] = [
     only: 'wide',
     enter: async (app) => {
       await app.getByRole('button', { name: 'Ocultar espacios' }).click()
+      // Con menos de 520 px de alto la mascota se esconde sola (companion.css) y el carril desaparece con ella.
+      if ((app.viewportSize()?.height ?? 0) < 520) return
       await expect(app.locator('.side-column.rail .companion-dock')).toBeVisible()
     },
     leave: async (app) => {

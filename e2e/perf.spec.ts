@@ -399,11 +399,15 @@ test('desplazamiento fluido en un documento de 5 000 bloques', async ({ stack, a
       }).observe({ type: 'longtask' })
       const total = feed.scrollHeight - feed.clientHeight
       let maxNodes = 0
+      // El usuario que desplaza: la rueda marca la intención (la lista solo suelta el final si la subida es suya).
+      const wheel = () =>
+        feed.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true }))
       const sample = () => {
         maxNodes = Math.max(maxNodes, feed.querySelectorAll('.vitem').length)
       }
       // 1) Recorrido continuo a velocidad constante (un gesto de arrastre rápido) desde la mitad del documento.
       const start = Math.round(total / 2)
+      wheel()
       feed.scrollTop = start
       await new Promise((r) => setTimeout(r, 500))
       const frames: number[] = []
@@ -414,6 +418,7 @@ test('desplazamiento fluido en un documento de 5 000 bloques', async ({ stack, a
           frames.push(now - last)
           last = now
           const elapsed = (now - t0) / 1000
+          wheel()
           feed.scrollTop = start + speed * elapsed
           sample()
           if (elapsed < seconds) requestAnimationFrame(step)
@@ -423,6 +428,7 @@ test('desplazamiento fluido en un documento de 5 000 bloques', async ({ stack, a
       })
       // 2) Saltos largos a posiciones repartidas por todo el documento (arrastrar la barra de desplazamiento).
       for (let i = 1; i <= 20; i++) {
+        wheel()
         feed.scrollTop = (((i * 7919) % 1000) / 1000) * total
         await new Promise((r) => setTimeout(r, 120))
         sample()
