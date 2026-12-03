@@ -295,6 +295,34 @@ export const VIEWS: View[] = [
     },
   },
   {
+    // El aviso de error (Toast) solo sale cuando una acción falla. Se pinta su marcado (el de Overlays.tsx, en el
+    // mismo contenedor) sobre un agente para comprobar que no tapa el compositor; desaparece al salir.
+    name: 'aviso-error',
+    enter: async (app) => {
+      await openTab(app, 'permiso')
+      await app.evaluate(
+        (message) => {
+          const toast = document.createElement('div')
+          toast.className = 'toast'
+          toast.setAttribute('role', 'alert')
+          const text = document.createElement('span')
+          text.textContent = message
+          const dismiss = document.createElement('button')
+          dismiss.type = 'button'
+          dismiss.className = 'text-button'
+          dismiss.textContent = 'Descartar'
+          toast.append(text, dismiss)
+          document.querySelector('.workbench')?.append(toast)
+        },
+        `No se pudo dividir el panel: la terminal todavía está arrancando en /home/alguien/proyectos/${'carpeta-'.repeat(6)}fin`,
+      )
+      await expect(app.locator('.toast')).toBeVisible()
+    },
+    leave: async (app) => {
+      await app.evaluate(() => document.querySelector('.toast')?.remove())
+    },
+  },
+  {
     name: 'agente-pregunta',
     enter: async (app) => {
       await openTab(app, 'pregunta')

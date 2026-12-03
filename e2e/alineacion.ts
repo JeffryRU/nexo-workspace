@@ -247,6 +247,20 @@ export async function auditAlignment(
         }
       }
 
+      // 4f. El aviso de error no tapa el compositor del agente (su botón de enviar) ni el buscador de la terminal.
+      for (const toast of document.querySelectorAll<HTMLElement>('.toast')) {
+        if (!shown(toast)) continue
+        const a = toast.getBoundingClientRect()
+        for (const other of document.querySelectorAll<HTMLElement>('.composer, .searchbar')) {
+          if (!shown(other)) continue
+          const b = other.getBoundingClientRect()
+          if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)
+            problems.push(
+              `aviso de error: tapa ${other.classList.contains('composer') ? 'el compositor' : 'el buscador'}`,
+            )
+        }
+      }
+
       // 4e. Un texto `.ellipsis` recortado muestra «…»: en un contenedor flex o grid el texto anónimo no recibe
       // `text-overflow` y se corta en seco.
       for (const el of document.querySelectorAll<HTMLElement>('.ellipsis')) {
