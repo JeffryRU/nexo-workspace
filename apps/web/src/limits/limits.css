@@ -32,7 +32,8 @@
   z-index: var(--z-popover);
   /* Se ancla a la barra de estado (no al botón) para no salirse de la zona principal. */
   width: min(460px, calc(100% - 2 * var(--space-3)));
-  max-height: 60vh;
+  /* Todo el alto libre sobre la barra de estado (con margen): con 60vh, a 480×360 «Refrescar» quedaba cortado. */
+  max-height: calc(100dvh - var(--statusbar-h) - var(--space-3) - var(--space-6));
   overflow: auto;
   padding: var(--space-4) 14px;
   font-size: var(--text-sm);
