@@ -204,9 +204,8 @@ test.describe('contraste alto: forced-colors (WebView2 con tema de contraste de 
                 .withTags([...WCAG_TAGS])
                 // `color-contrast` lee los colores del autor (#d7dae0 sobre el lienzo claro), no los del sistema que se
                 // pintan: con forced-colors da falsos positivos y los colores los garantiza el tema de Windows. El
-                // contraste de los tokens ya lo vigila accesibilidad.spec.ts. `scrollable-region-focusable` (la tabla
-                // Markdown a 480 px) no depende de forced-colors y no es de esta rama.
-                .disableRules(['color-contrast', 'scrollable-region-focusable'])
+                // contraste de los tokens ya lo vigila accesibilidad.spec.ts.
+                .disableRules(['color-contrast'])
                 .analyze()
               findings.push(...toFindings(view.name, axe.violations))
             }
