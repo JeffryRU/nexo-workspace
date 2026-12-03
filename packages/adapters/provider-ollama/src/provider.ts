@@ -174,7 +174,7 @@ class OllamaProvider implements AgentProviderPort {
         return `Ollama respondió con el estado ${error.status ?? '?'} en ${where}.`
       if (error.kind === 'protocol') return `La respuesta de ${where} no parece de Ollama.`
     }
-    return `Ollama no responde en ${where}: ¿está en marcha? Inicia el servicio con «ollama serve» o ajusta NEXO_OLLAMA_URL.`
+    return `Ollama no responde en ${where}: ¿está instalado y en marcha? Instálalo desde ollama.com e inicia el servicio con «ollama serve», o ajusta NEXO_OLLAMA_URL.`
   }
 }
 
