@@ -5,6 +5,8 @@ import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'so
 import { useModel } from '../app/model.tsx'
 import { useProviderNames } from '../history/queries.ts'
 import { es, format } from '../i18n/es.ts'
+import { EmptyState } from '../ui/EmptyState.tsx'
+import { Icon } from '../ui/Icon.tsx'
 import './limits.css'
 import {
   formatPercent,
@@ -52,7 +54,7 @@ export function useLimits() {
 
 /** Indicador de la barra de estado: el peor porcentaje por proveedor, con color por umbral, y su detalle. */
 export function LimitsIndicator() {
-  const { summaries } = useLimits()
+  const { query, summaries } = useLimits()
   const names = useProviderNames()
   const [open, setOpen] = createSignal(false)
   const [now, setNow] = createSignal(Date.now())
@@ -66,7 +68,16 @@ export function LimitsIndicator() {
   })
 
   return (
-    <Show when={summaries().length > 0}>
+    <Show
+      when={summaries().length > 0}
+      fallback={
+        // El daemon respondió y ningún proveedor informa límites: se explica en vez de no mostrar nada. Si la
+        // consulta falla no se enseña nada (no hay nada que explicar y no se muestra un error de fondo).
+        <Show when={query.isSuccess}>
+          <EmptyLimits />
+        </Show>
+      }
+    >
       {/* biome-ignore lint/a11y/noStaticElementInteractions: recoge Escape para cerrar el detalle */}
       <div
         ref={root}
@@ -84,11 +95,10 @@ export function LimitsIndicator() {
           class="status-toggle limits-toggle"
           aria-expanded={open()}
           aria-controls="limits-detail"
-          aria-label={`${es.limits.label}: ${summaries()
-            .map((s) => `${names.name(s.provider)} ${summaryText(s)}`)
-            .join(', ')}`}
           onClick={() => setOpen(!open())}
         >
+          {/* El nombre sale del contenido (WCAG 2.5.3: el texto visible forma parte del nombre accesible). */}
+          <span class="sr-only">{es.limits.label}: </span>
           <For each={summaries()}>
             {(s) => (
               <span
@@ -113,6 +123,43 @@ export function LimitsIndicator() {
         </Show>
       </div>
     </Show>
+  )
+}
+
+/** Sin datos de límites: un botón con el icono (como los demás de la barra) cuyo detalle explica cuándo aparecen. */
+function EmptyLimits() {
+  const [open, setOpen] = createSignal(false)
+  let root!: HTMLDivElement
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: recoge Escape para cerrar el detalle
+    <div
+      ref={root}
+      class="limits limits-empty"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && open()) {
+          e.stopPropagation()
+          setOpen(false)
+          root.querySelector<HTMLButtonElement>('.limits-toggle')?.focus()
+        }
+      }}
+    >
+      <button
+        type="button"
+        class="status-toggle limits-toggle"
+        title={es.limits.emptyTitle}
+        aria-expanded={open()}
+        aria-controls="limits-detail"
+        aria-label={es.limits.label}
+        onClick={() => setOpen(!open())}
+      >
+        <Icon name="gauge" />
+      </button>
+      <Show when={open()}>
+        <section id="limits-detail" class="limits-detail" aria-label={es.limits.detailTitle}>
+          <EmptyState icon="gauge" title={es.limits.emptyTitle} hint={es.limits.emptyHint} />
+        </section>
+      </Show>
+    </div>
   )
 }
 

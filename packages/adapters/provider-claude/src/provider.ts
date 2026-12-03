@@ -50,8 +50,13 @@ const MODES: Readonly<Record<PermissionMode, ClaudePermissionMode>> = {
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const MODELS_RETRY_MS = 60_000
 
+/** Lo que se enseña en el selector: corto, con qué falta y cómo resolverlo. */
+const UNAVAILABLE_REASON =
+  'Claude Code no está disponible. Instálalo para que «claude» esté en el PATH (o fija NEXO_CLAUDE_EXECUTABLE) ' +
+  'y ejecuta «claude» una vez para iniciar sesión; Nexo no inicia sesión por ti.'
+
 const UNAVAILABLE_MESSAGE =
-  'Claude Code no está disponible: no se encontró su ejecutable. Instala Claude Code para que `claude` ' +
+  'Claude Code no está disponible: no se encontró su ejecutable. Instala Claude Code para que «claude» ' +
   'esté en el PATH (o en ~/.local/bin) y reinicia Nexo, o apunta NEXO_CLAUDE_EXECUTABLE a su ruta.'
 
 export type ClaudeProviderOptions = {
@@ -114,8 +119,16 @@ class ClaudeProvider implements AgentProviderPort {
     }
   }
 
-  isAvailable(): Promise<boolean> {
-    return this.#transport.isAvailable().catch(() => false)
+  #lastAvailable: boolean | undefined
+
+  async isAvailable(): Promise<boolean> {
+    this.#lastAvailable = await this.#transport.isAvailable().catch(() => false)
+    return this.#lastAvailable
+  }
+
+  /** Qué falta y cómo resolverlo, tras una comprobación fallida. Nexo no inicia sesión: eso lo hace `claude`. */
+  unavailableReason(): string | undefined {
+    return this.#lastAvailable === false ? UNAVAILABLE_REASON : undefined
   }
 
   async capabilities(): Promise<ProviderCapabilities> {

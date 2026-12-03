@@ -5,6 +5,7 @@ import { LayoutView } from './PaneTree.tsx'
 import { useCurrentWorkspaceId } from './parts.tsx'
 import { panelDomId, tabDomId } from './TabBar.tsx'
 import { VisibilityContext } from './visibility.ts'
+import { EmptyWorkspace, Welcome } from './Welcome.tsx'
 import './Stage.css'
 
 /**
@@ -40,9 +41,12 @@ export function Stage() {
           </For>
         )}
       </For>
+      <Show when={store.state.workspaces.length === 0}>
+        <Welcome />
+      </Show>
       <Show when={store.state.workspaces.length > 0 && current() !== undefined}>
         <Show when={store.state.workspaces.find((w) => w.id === current())?.tabs.length === 0}>
-          <p class="stage-empty">{es.tabs.emptyWorkspace}</p>
+          <EmptyWorkspace />
         </Show>
       </Show>
     </main>

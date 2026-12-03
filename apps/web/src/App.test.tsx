@@ -104,10 +104,10 @@ describe('barra lateral', () => {
     expect(container.querySelector('#tabpanel-t3')?.hasAttribute('hidden')).toBe(false)
   })
 
-  it('sin espacios ofrece crear el primero', async () => {
+  it('sin espacios muestra la bienvenida y ofrece crear el primero', async () => {
     const { getByText, client } = await mountApp(snapshotOf([]))
     client.handlers.set('workspace.create', () => ({ workspace: mkWorkspace('a') }))
-    fireEvent.click(getByText('Crear el primero'))
+    fireEvent.click(getByText('Crear un espacio'))
     await tick()
     expect(client.callsOf('workspace.create')).toHaveLength(1)
   })

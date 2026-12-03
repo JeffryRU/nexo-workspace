@@ -76,6 +76,10 @@
   .companion-dock {
     display: none;
   }
+  /* El carril (barra colapsada) solo tiene la mascota: sin ella no deja una columna vacía (ver app.css). */
+  .side-column.rail {
+    display: none;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .companion-img,

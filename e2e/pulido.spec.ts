@@ -363,7 +363,10 @@ async function smallTargets(app: Page): Promise<string[]> {
       const r = el.getBoundingClientRect()
       const style = getComputedStyle(el)
       if (r.width === 0 || style.visibility === 'hidden' || style.display === 'none') continue
-      if (r.width < 28 - 0.5 || r.height < 28 - 0.5) {
+      // Los botones de la cabecera de un panel bajo (< 450 px) miden 24×24, el mínimo de WCAG 2.5.8 (#99).
+      const compactHeader = (el.closest('.pane')?.getBoundingClientRect().height ?? 999) <= 450
+      const min = el.closest('.pane-header') !== null && compactHeader ? 24 : 28
+      if (r.width < min - 0.5 || r.height < min - 0.5) {
         out.push(`${el.getAttribute('aria-label')} ${r.width.toFixed(0)}x${r.height.toFixed(0)}`)
       }
     }

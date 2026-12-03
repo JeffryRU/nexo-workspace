@@ -14,7 +14,3 @@
   min-width: 0;
   min-height: 0;
 }
-.stage-empty {
-  margin: var(--space-6);
-  color: var(--fg-muted);
-}

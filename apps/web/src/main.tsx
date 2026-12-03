@@ -5,7 +5,7 @@ import { App, type AppProps } from './App.tsx'
 import { createAppModel } from './app/model.tsx'
 import { detectNotifier } from './attention/notifier.ts'
 import { detectSource } from './daemon/info.ts'
-import { createDaemonSession } from './daemon/session.ts'
+import { createDaemonSession, DEFAULT_BOOT_RETRY } from './daemon/session.ts'
 import { browserStorage } from './state/settings.ts'
 import { createXtermHandle } from './terminal/xterm-adapter.ts'
 
@@ -30,6 +30,8 @@ async function load(): Promise<void> {
     // (y midiendo sin layout), lo que satura el hilo principal: una terminal oculta no recibe salida hasta
     // que se muestra (el hub acota lo pendiente).
     hiddenBudget: 0,
+    // Un daemon que tarda en arrancar no debe dejar al usuario ante «sin conexión»: se reintenta solo.
+    bootRetry: DEFAULT_BOOT_RETRY,
   })
   setApp({
     kind: 'ready',

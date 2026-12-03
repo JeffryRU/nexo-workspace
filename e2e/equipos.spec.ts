@@ -86,7 +86,8 @@ test.describe('equipos reales: matriz de tamaños, escalado y zoom (#85)', () =>
   }
 
   // Issue #87: líneas de conversación que quedan a la vista en el agente. Mide la altura de `.vlist` entre la altura
-  // de línea del texto. Los mínimos de 683×728 y 1280×720 son los valores de antes del modo compacto (sin regresión).
+  // de línea del texto. Los mínimos de 683×728 y 1280×720 son los valores de antes del modo compacto (sin regresión);
+  // los de 480×360 y del panel dividido suben con la cabecera de panel compacta de #99 (de 10,1 a 10,4 y de 11,6 a 11,9).
   const LINES: {
     name: string
     width: number
@@ -102,8 +103,8 @@ test.describe('equipos reales: matriz de tamaños, escalado y zoom (#85)', () =>
       height: 360,
       dsf: 1,
       split: false,
-      pending: 10,
-      quiet: 10,
+      pending: 10.3,
+      quiet: 10.3,
     },
     {
       name: 'media-683x728',
@@ -130,8 +131,8 @@ test.describe('equipos reales: matriz de tamaños, escalado y zoom (#85)', () =>
       height: 720,
       dsf: 1,
       split: true,
-      pending: 10,
-      quiet: 10,
+      pending: 11.8,
+      quiet: 11.8,
     },
   ]
   const visibleLines = (app: Page): Promise<number> =>

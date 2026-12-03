@@ -95,3 +95,29 @@ kbd {
   min-width: 0;
   flex: 1 1 120px;
 }
+.status-screen .empty-icon {
+  margin-bottom: var(--space-2);
+}
+.status-screen .status-help {
+  font-size: var(--text-sm);
+}
+.status-screen .text-button {
+  margin-top: var(--space-2);
+}
+.banner-icon {
+  flex: none;
+  color: var(--warn);
+}
+.spin {
+  animation: nexo-spin 1.2s linear infinite;
+}
+@keyframes nexo-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}

@@ -5,6 +5,7 @@ import { MarkdownEnvContext } from '../agent/markdown.tsx'
 import { useModel } from '../app/model.tsx'
 import { es, format } from '../i18n/es.ts'
 import { Dialog } from '../ui/Dialog.tsx'
+import { EmptyState } from '../ui/EmptyState.tsx'
 import { Icon } from '../ui/Icon.tsx'
 import { useHistoryBlocks, useHistoryList, useProviderNames } from './queries.ts'
 import { createReadOnlyModel } from './readonly-model.ts'
@@ -175,9 +176,13 @@ function HistoryList(props: { onPick: (p: Picked) => void; onResumed: () => void
       </For>
 
       <Show when={loaded() && total() === 0 && !list.query.isPending}>
-        <p class="muted" role="status">
-          {query().trim() === '' ? es.history.empty : es.history.emptyFiltered}
-        </p>
+        <EmptyState
+          class="history-empty"
+          icon="clock"
+          title={query().trim() === '' ? es.history.empty : es.history.emptyFiltered}
+          hint={query().trim() === '' ? es.history.emptyHint : undefined}
+          live
+        />
       </Show>
       <Show when={total() > MAX_RENDERED_SESSIONS}>
         <p class="muted" role="status">

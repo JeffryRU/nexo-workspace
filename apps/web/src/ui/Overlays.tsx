@@ -1,11 +1,12 @@
 import { createEffect, For, Show } from 'solid-js'
 import { useModel } from '../app/model.tsx'
 import type { InfoFailure } from '../daemon/info.ts'
-import { es } from '../i18n/es.ts'
+import { es, format } from '../i18n/es.ts'
 import type { ShortcutAction } from '../shortcuts/keymap.ts'
 import { Dialog } from './Dialog.tsx'
 import { Icon } from './Icon.tsx'
 import { useCurrentTab } from './parts.tsx'
+import './EmptyState.css'
 import './Overlays.css'
 
 const NO_INFO_TEXT: Record<InfoFailure, string> = {
@@ -19,9 +20,13 @@ const NO_INFO_TEXT: Record<InfoFailure, string> = {
 export function NoDaemonScreen(props: { reason: InfoFailure; onRetry: () => void }) {
   return (
     <main class="status-screen" role="alert">
+      <span class="empty-icon" data-tone="warn" aria-hidden="true">
+        <Icon name="alert" size="lg" />
+      </span>
       <h1>{es.status.noInfo.title}</h1>
       <p>{NO_INFO_TEXT[props.reason]}</p>
-      <button type="button" class="text-button" onClick={props.onRetry}>
+      <button type="button" class="text-button primary" onClick={props.onRetry}>
+        <Icon name="refresh-cw" />
         {es.status.retry}
       </button>
     </main>
@@ -36,9 +41,13 @@ function offlineMessage(failure: string | undefined): string {
 
 /** Pantalla de estado mientras se conecta o si no hay conexión; con reconexión automática. */
 export function ConnectionScreen() {
-  const { status, failure, retry } = useModel()
+  const { status, failure, retry, slow } = useModel()
+  const offline = () => status() === 'offline'
   return (
     <main class="status-screen" role="status" aria-live="polite" data-status={status()}>
+      <span class="empty-icon" data-tone={offline() ? 'warn' : undefined} aria-hidden="true">
+        <Icon name={offline() ? 'alert' : 'refresh-cw'} size="lg" class={offline() ? '' : 'spin'} />
+      </span>
       <h1>{es.appName}</h1>
       <p>
         {status() === 'connecting'
@@ -47,9 +56,14 @@ export function ConnectionScreen() {
             ? es.status.reconnecting
             : es.status.offline}
       </p>
-      <Show when={status() === 'offline'}>
+      <Show when={status() === 'connecting' && slow()}>
+        <p class="muted">{es.status.slowStart}</p>
+      </Show>
+      <Show when={offline()}>
         <p class="muted">{offlineMessage(failure())}</p>
-        <button type="button" class="text-button" onClick={() => void retry()}>
+        <p class="muted status-help">{es.status.offlineHelp}</p>
+        <button type="button" class="text-button primary" onClick={() => void retry()}>
+          <Icon name="refresh-cw" />
           {es.status.retry}
         </button>
       </Show>
@@ -63,6 +77,7 @@ export function ReconnectBanner() {
   return (
     <Show when={status() === 'reconnecting' || status() === 'offline'}>
       <div class="banner" role="status" aria-live="polite">
+        <Icon name={status() === 'reconnecting' ? 'refresh-cw' : 'alert'} class="banner-icon" />
         <span>
           {status() === 'reconnecting'
             ? es.status.reconnecting
@@ -72,6 +87,7 @@ export function ReconnectBanner() {
         </span>
         <Show when={status() === 'offline'}>
           <button type="button" class="text-button" onClick={() => void retry()}>
+            <Icon name="refresh-cw" />
             {es.status.retry}
           </button>
         </Show>
@@ -113,6 +129,24 @@ const HELP_ORDER = [
   'attention.next',
   'help.toggle',
 ] as const satisfies readonly ShortcutAction[]
+
+/** Botón de la barra de estado que abre la ayuda: los atajos se descubren sin tener que adivinar «?». */
+export function HelpToggle() {
+  const { ui } = useModel()
+  const title = () => format(es.help.openHint, { key: ui.keymap['help.toggle'][0] ?? '?' })
+  return (
+    <button
+      type="button"
+      class="status-toggle help-toggle"
+      title={title()}
+      aria-label={es.help.open}
+      aria-haspopup="dialog"
+      onClick={() => ui.setHelpOpen(true)}
+    >
+      <Icon name="help" />
+    </button>
+  )
+}
 
 export function HelpDialog() {
   const { ui } = useModel()

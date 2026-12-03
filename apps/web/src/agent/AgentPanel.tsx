@@ -4,6 +4,7 @@ import { createEffect, createMemo, Show, untrack } from 'solid-js'
 import { useModel } from '../app/model.tsx'
 import { es, format } from '../i18n/es.ts'
 import { MemoryBar } from '../memory/MemoryBar.tsx'
+import { AgentEmpty } from './AgentEmpty.tsx'
 import { AgentModelContext, BlockView, estimateHeight } from './blocks.tsx'
 import { Composer } from './Composer.tsx'
 import { CompactContext, createCompact, type PendingNav, PendingNavContext } from './compact.ts'
@@ -67,6 +68,12 @@ export function AgentPanel(props: {
     queueMicrotask(() => list?.scrollToIndex(at))
   })
 
+  const noneReady = () => {
+    const p = providersState()
+    return (
+      !hasSession() && !p.loading && p.error === undefined && p.providers.every((x) => !x.available)
+    )
+  }
   const pending = () => agent.pendingIds()
   const hasSession = () => props.sessionId !== undefined || agent.sessionId !== undefined
 
@@ -127,15 +134,7 @@ export function AgentPanel(props: {
               </div>
             </Show>
             <div class="agent-doc">
-              <Show
-                when={hasSession()}
-                fallback={
-                  <div class="agent-empty">
-                    <p class="agent-empty-title">{es.agent.emptyTitle}</p>
-                    <p class="muted">{es.agent.emptyHint}</p>
-                  </div>
-                }
-              >
+              <Show when={hasSession()} fallback={<AgentEmpty providers={providersState()} />}>
                 <VirtualList
                   ids={agent.ids()}
                   label={es.agent.document}
@@ -172,12 +171,15 @@ export function AgentPanel(props: {
             <Show when={!compact()}>
               <MemoryBar model={agent} />
             </Show>
-            <Composer
-              model={agent}
-              providers={providersState()}
-              defaultCwd={props.defaultCwd}
-              trailing={compact() ? <MemoryBar model={agent} inline /> : undefined}
-            />
+            {/* Sin ningún proveedor listo no hay a dónde enviar: el panel (AgentEmpty) lo explica y el redactor se oculta. */}
+            <Show when={!noneReady()}>
+              <Composer
+                model={agent}
+                providers={providersState()}
+                defaultCwd={props.defaultCwd}
+                trailing={compact() ? <MemoryBar model={agent} inline /> : undefined}
+              />
+            </Show>
           </div>
         </PendingNavContext.Provider>
       </CompactContext.Provider>

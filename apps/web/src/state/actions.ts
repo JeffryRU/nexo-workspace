@@ -100,6 +100,17 @@ export function createActions(deps: {
       await run((c) => c.call('tab.create', { workspaceId: created.workspace.id }))
     },
 
+    /** Primer arranque: un espacio nuevo cuya primera pestaña es un agente (sin dejar una terminal de más). */
+    async newAgentWorkspace(): Promise<void> {
+      const n = store.snapshot().workspaces.length + 1
+      const created = await run((c) =>
+        c.call('workspace.create', { name: `${es.sidebar.workspaceDefaultName} ${n}` }),
+      )
+      if (created === undefined) return
+      ui.setActiveWorkspaceId(created.workspace.id)
+      await actions.newAgentTab(created.workspace.id)
+    },
+
     async renameWorkspace(workspaceId: WorkspaceId, name: string): Promise<void> {
       const clean = cleanName(name)
       if (clean === undefined) return
@@ -111,13 +122,15 @@ export function createActions(deps: {
     },
 
     async newTab(workspaceId: WorkspaceId | undefined = currentWorkspaceId()): Promise<void> {
-      if (workspaceId === undefined) return
+      // Sin ningún espacio (primer arranque) la pestaña nueva crea también el espacio: los botones «+» y los atajos
+      // que enseña la bienvenida no pueden quedarse sin hacer nada.
+      if (workspaceId === undefined) return actions.newWorkspace()
       await run((c) => c.call('tab.create', { workspaceId }))
     },
 
     /** Pestaña nueva con un panel de agente (`tab.create` no admite `kind`: se divide y se cierra el panel inicial). */
     async newAgentTab(workspaceId: WorkspaceId | undefined = currentWorkspaceId()): Promise<void> {
-      if (workspaceId === undefined) return
+      if (workspaceId === undefined) return actions.newAgentWorkspace()
       const created = await run((c) => c.call('tab.create', { workspaceId }))
       const initial = created?.tab.panes[0]
       if (initial === undefined) return

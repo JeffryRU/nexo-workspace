@@ -61,6 +61,35 @@ describe('modo compacto: lógica', () => {
     expect(css).toMatch(/container:\s*agent \/ size/)
   })
 
+  describe('cabecera de panel compacta (#99)', () => {
+    const read = (rel: string): string => {
+      const file = [`src/${rel}`, `apps/web/src/${rel}`].find((f) => existsSync(f))
+      return readFileSync(file ?? `src/${rel}`, 'utf8')
+    }
+    const token = (css: string, name: string): number =>
+      Number(new RegExp(`--${name}:\\s*(\\d+)px`).exec(css)?.[1])
+
+    it('se compacta con el mismo umbral que el agente: su contenido (420) más la cabecera normal', () => {
+      const tokens = read('styles/app.css')
+      const pane = read('ui/PaneView.css')
+      expect(pane).toMatch(/container:\s*pane \/ size/)
+      expect(pane).toContain(
+        `@container pane (max-height: ${COMPACT_MAX_HEIGHT + token(tokens, 'pane-header-h')}px)`,
+      )
+    })
+
+    it('la cabecera compacta es más baja y sus botones no bajan del objetivo de 24 px', () => {
+      const tokens = read('styles/app.css')
+      expect(token(tokens, 'pane-header-compact-h')).toBeLessThan(token(tokens, 'pane-header-h'))
+      expect(token(tokens, 'hit-compact')).toBeGreaterThanOrEqual(24)
+      expect(token(tokens, 'pane-header-compact-h')).toBeGreaterThanOrEqual(
+        token(tokens, 'hit-compact'),
+      )
+      // Un icono par en un botón par queda a píxeles enteros (docs/diseno.md).
+      expect(token(tokens, 'hit-compact') % 2).toBe(0)
+    })
+  })
+
   it('el campo de texto crece hasta 4 líneas en compacto y hasta 8 en normal', () => {
     const text = 'a\n'.repeat(20)
     expect(composerRows('', COMPOSER_MAX_ROWS_COMPACT)).toBe(1)

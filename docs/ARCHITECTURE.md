@@ -513,7 +513,7 @@ gpt-oss, no se exponen porque varían por modelo). Un modelo que no razona da un
 
 **Disponibilidad y capacidades.** `isAvailable()` y `capabilities()` hacen `GET /api/tags` con un plazo corto (1,5 s) y
 reutilizan el resultado 2 s. **Nunca lanzan:** si Ollama no responde, `available: false` y las capacidades traen
-`models: []`; el motivo (`unavailableReason()`: «Ollama no responde en <origen>: ¿está en marcha?…», «no respondió en
+`models: []`; el motivo (`unavailableReason()`: «Ollama no responde en <origen>: ¿está instalado y en marcha?…», «no respondió en
 1,5 s», «respondió con el estado N», «no parece de Ollama») llega a la interfaz en `agent.providers[].reason`. Los
 modelos se filtran por `Token`, sin repetidos y como mucho 128. `open` con Ollama caído → `UNAVAILABLE`.
 
@@ -2500,7 +2500,10 @@ se ejecuta como proceso hijo contra el mismo estado. El texto de las terminales 
 conserva el token en el `sessionStorage` de la pestaña. Si el daemon cae, la interfaz muestra «Conexión perdida.
 Reconectando…» y reintenta con espera creciente. Como cada arranque genera un token nuevo, en el escritorio la página
 se recupera sola (`daemon_info`; el E2E lo simula con `window.__TAURI__`) y en el navegador pide abrir la nueva
-dirección (ver "Interfaz"). El daemon de la F1 no persiste el estado: tras reiniciarlo aparece vacío.
+dirección (ver "Interfaz"). Primer arranque (#99): si el daemon aún no escucha al abrir la interfaz, la primera
+conexión se reintenta sola (`bootRetry` de `createDaemonSession`, 8 intentos con espera de 0,5 a 4 s, unos 20 s) y
+la pantalla de conexión sigue en «Conectando…» con el aviso «El daemon tarda en responder»; agotados, pasa a «Sin
+conexión» con «Reintentar». El daemon de la F1 no persiste el estado: tras reiniciarlo aparece vacío.
 Salida masiva: la salida de 20 MB no congela la interfaz (mayor tarea larga 70–105 ms, criterio < 150 ms; memoria de
 la página estable en ~6 MB tras recolectar) pero, al superar la capacidad de la conexión, el daemon descarta
 salida (`client.resync`) y la interfaz se pone al día: el xterm muestra la última línea en < 10 s tras la ráfaga

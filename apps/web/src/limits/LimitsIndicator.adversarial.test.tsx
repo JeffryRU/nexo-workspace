@@ -90,7 +90,7 @@ describe('indicador de límites: datos absurdos y avalanchas', () => {
       setup: (c) => c.handlers.set('limits.status', () => ({})),
     })
     await settle(10)
-    expect(el(h.container, '.limits')).toBeNull()
+    expect(h.container.querySelectorAll('.limits-chip')).toHaveLength(0)
     expect(el(h.container, '.statusbar')).not.toBeNull()
   })
 

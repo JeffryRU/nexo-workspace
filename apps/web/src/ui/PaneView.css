@@ -6,8 +6,9 @@
   background: var(--bg);
   border-radius: var(--radius);
   box-shadow: inset 0 0 0 1px transparent;
-  /* El ancho del panel decide qué botones de la cabecera caben (ver las consultas de contenedor de abajo). */
-  container: pane / inline-size;
+  /* El ancho del panel decide qué botones de la cabecera caben y su alto si la cabecera se compacta (consultas de
+     contenedor de abajo). `size` exige que el panel reciba su tamaño del árbol de paneles, no de su contenido. */
+  container: pane / size;
 }
 .pane.focused {
   box-shadow: inset 0 0 0 1px rgb(97 175 239 / 0.45);
@@ -55,6 +56,20 @@
 @container pane (max-width: 190px) {
   .pane-actions [data-tertiary] {
     display: none;
+  }
+}
+/* Cabecera compacta (issue #99): en paneles bajos (el mismo umbral que el modo compacto del agente, 420 px de
+   contenido más la cabecera de 30 px; una prueba vigila que coincidan) la cabecera baja a 24 px y sus botones quedan
+   en 24×24, el mínimo de WCAG 2.5.8. El icono de 16 px sigue centrado (4 px a cada lado). */
+@container pane (max-height: 450px) {
+  .pane-header {
+    min-height: var(--pane-header-compact-h);
+    padding-left: var(--space-3);
+  }
+  .pane-actions .icon-button {
+    width: var(--hit-compact);
+    min-width: var(--hit-compact);
+    height: var(--hit-compact);
   }
 }
 .terminal-view {

@@ -4,6 +4,7 @@ import { createEffect, createSignal, For, Show } from 'solid-js'
 import { useModel } from '../app/model.tsx'
 import { es, format } from '../i18n/es.ts'
 import { Dialog } from '../ui/Dialog.tsx'
+import { EmptyState } from '../ui/EmptyState.tsx'
 import { Icon } from '../ui/Icon.tsx'
 import { useCompanion } from './model.tsx'
 import './companion.css'
@@ -134,9 +135,13 @@ export function CompanionDialog() {
         </fieldset>
 
         <Show when={list.data && list.data.companions.length === 0}>
-          <p class="muted" role="status">
-            {es.companion.empty}
-          </p>
+          <EmptyState
+            class="companion-empty"
+            icon="smile"
+            title={es.companion.emptyTitle}
+            hint={es.companion.emptyHint}
+            live
+          />
         </Show>
         <Show when={(list.data?.invalid.length ?? 0) > 0}>
           <section class="companion-invalid" aria-label={es.companion.invalidTitle}>
