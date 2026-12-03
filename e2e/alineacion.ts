@@ -129,6 +129,14 @@ export async function auditAlignment(
           problems.push(`límites: el porcentaje está a ${d.toFixed(2)} px de la fila de su nombre`)
       }
 
+      // 4b. Límites: el detalle cabe entero (sin desplazarse) en la altura libre sobre la barra de estado.
+      for (const detail of document.querySelectorAll<HTMLElement>('.limits-detail')) {
+        if (!shown(detail)) continue
+        const hidden = detail.scrollHeight - detail.clientHeight
+        if (hidden > 1)
+          problems.push(`límites: al detalle le faltan ${hidden} px de alto y obliga a desplazarse`)
+      }
+
       // 5. Historial: el separador « · » entre la fecha y la ruta de una sesión abierta no se pierde.
       for (const meta of document.querySelectorAll<HTMLElement>('.history-session-info-meta')) {
         const fixed = meta.querySelector('.history-meta-fixed')
