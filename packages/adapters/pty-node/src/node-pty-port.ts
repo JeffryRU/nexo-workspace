@@ -8,12 +8,23 @@ import {
   type PtySpawnOptions,
   type Unsubscribe,
 } from '@nexo/core'
-import * as nodePty from 'node-pty'
+import type * as nodePty from 'node-pty'
 import { isDirectory, readEnv, resolveExecutable } from './resolve.ts'
 import { acquireWriteErrorFilter } from './write-error-filter.ts'
 
 const MIN_SIZE = 1
 const MAX_SIZE = 1000
+
+// node-pty carga un binario nativo: se importa en el primer `spawn`, no al cargar el módulo (con el pty host en
+// Windows el daemon nunca lo necesita). Si falla, el siguiente `spawn` lo reintenta.
+let nodePtyModule: Promise<typeof nodePty> | undefined
+function loadNodePty(): Promise<typeof nodePty> {
+  nodePtyModule ??= import('node-pty').catch((error: unknown) => {
+    nodePtyModule = undefined
+    throw error
+  })
+  return nodePtyModule
+}
 
 type KillSignal = 'SIGINT' | 'SIGTERM' | 'SIGKILL' | 'SIGHUP'
 
@@ -282,7 +293,7 @@ export class NodePtyPort implements PtyPort {
     }
 
     try {
-      const pty = nodePty.spawn(file, [...args], {
+      const pty = (await loadNodePty()).spawn(file, [...args], {
         name: readEnv(env, 'TERM', this.#platform) ?? 'xterm-256color',
         cols,
         rows,
