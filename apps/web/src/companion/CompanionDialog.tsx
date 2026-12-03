@@ -5,28 +5,10 @@ import { useModel } from '../app/model.tsx'
 import { es, format } from '../i18n/es.ts'
 import { Dialog } from '../ui/Dialog.tsx'
 import { EmptyState } from '../ui/EmptyState.tsx'
-import { Icon } from '../ui/Icon.tsx'
 import { useCompanion } from './model.tsx'
 import './companion.css'
 
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
-
-/** Botón de la barra de estado que abre el selector de mascota. */
-export function CompanionToggle() {
-  const app = useModel()
-  return (
-    <button
-      type="button"
-      class="status-toggle companion-toggle"
-      title={es.companion.openHint}
-      aria-haspopup="dialog"
-      onClick={() => app.ui.setCompanionOpen(true)}
-    >
-      <Icon name="smile" />
-      <span class="status-label">{es.companion.open}</span>
-    </button>
-  )
-}
 
 /**
  * Selector de mascota: «Sin mascota» es la primera opción (y la de por omisión), luego los paquetes válidos del

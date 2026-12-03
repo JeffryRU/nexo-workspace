@@ -9,9 +9,12 @@ import type { DaemonSession } from '../daemon/session.ts'
 import { createSettings, type Settings, type SettingsStorage } from '../state/settings.ts'
 import { PaneSession, SessionRegistry } from '../terminal/pane-session.ts'
 import type { XtermFactory } from '../terminal/xterm-adapter.ts'
+import { readyXtermLoader, type XtermLoader } from '../terminal/xterm-loader.ts'
 
 export type AppModel = DaemonSession & {
   sessions: SessionRegistry
+  /** Carga diferida de xterm: `TerminalView` espera a `ready()` antes de crear la primera terminal. */
+  xtermLoader: XtermLoader
   agents: AgentRegistry
   attention: AttentionModel
   settings: Settings
@@ -37,7 +40,7 @@ const WEBGL_DELAY_MS = 150
 /** Añade al estado de la sesión el registro de terminales de xterm (una por panel). */
 export function createAppModel(
   session: DaemonSession,
-  xtermFactory: XtermFactory,
+  xterm: XtermFactory | XtermLoader,
   frame: (cb: () => void) => void = defaultFrame,
   options: {
     webglDelayMs?: number
@@ -47,6 +50,7 @@ export function createAppModel(
     storage?: SettingsStorage | undefined
   } = {},
 ): AppModel {
+  const xtermLoader = typeof xterm === 'function' ? readyXtermLoader(xterm) : xterm
   const io = {
     spawn: (paneId: string, cols: number, rows: number) =>
       void session.actions.spawn(PaneId.parse(paneId), cols, rows),
@@ -59,7 +63,7 @@ export function createAppModel(
     (paneId) =>
       new PaneSession({
         paneId,
-        xterm: xtermFactory(),
+        xterm: xtermLoader.factory(),
         hub: session.hub,
         io,
         frame,
@@ -83,7 +87,7 @@ export function createAppModel(
     settings,
     showError: (message) => session.ui.showError(message),
   })
-  return { ...session, sessions, agents, attention, settings, notifications, frame }
+  return { ...session, sessions, xtermLoader, agents, attention, settings, notifications, frame }
 }
 
 const Context = createContext<AppModel>()

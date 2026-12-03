@@ -1,4 +1,4 @@
-import { createEffect, onCleanup, Show } from 'solid-js'
+import { createEffect, createSignal, onCleanup, Show } from 'solid-js'
 import { useModel } from '../app/model.tsx'
 import { es } from '../i18n/es.ts'
 import type { ExitInfo } from '../state/model.ts'
@@ -15,15 +15,25 @@ export function TerminalView(props: {
   exit: ExitInfo | undefined
   focused: boolean
 }) {
-  const { sessions } = useModel()
+  const { sessions, xtermLoader } = useModel()
   const visible = useVisible()
   let host!: HTMLDivElement
   let session: PaneSession | undefined
+  // xterm se carga de forma diferida: la primera terminal visible espera a que llegue el módulo.
+  const [loaded, setLoaded] = createSignal(xtermLoader.ready())
+  const [loadFailed, setLoadFailed] = createSignal(false)
 
   createEffect(() => {
     const show = visible()
     if (session === undefined) {
       if (!show) return // la terminal de una pestaña nunca vista no se crea todavía
+      if (!loaded()) {
+        xtermLoader.load().then(
+          () => setLoaded(true),
+          () => setLoadFailed(true),
+        )
+        return
+      }
       session = sessions.ensure(props.paneId)
       session.mount(host)
     }
@@ -45,7 +55,12 @@ export function TerminalView(props: {
   return (
     <div class="terminal-view">
       <div class="terminal-host" ref={host} />
-      <Show when={props.terminalId === undefined}>
+      <Show when={loadFailed()}>
+        <div class="terminal-loading" role="alert">
+          {es.pane.loadFailed}
+        </div>
+      </Show>
+      <Show when={props.terminalId === undefined && !loadFailed()}>
         <div class="terminal-loading">{es.pane.loading}</div>
       </Show>
     </div>

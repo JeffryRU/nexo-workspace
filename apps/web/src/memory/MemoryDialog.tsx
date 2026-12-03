@@ -7,7 +7,6 @@ import { es, format } from '../i18n/es.ts'
 import { activeTabOf } from '../state/store.ts'
 import { Dialog } from '../ui/Dialog.tsx'
 import { EmptyState } from '../ui/EmptyState.tsx'
-import { Icon } from '../ui/Icon.tsx'
 import { useCurrentWorkspaceId } from '../ui/parts.tsx'
 import { useMemoryList, useMemoryRecall, useMemoryStatus } from './queries.ts'
 import {
@@ -369,28 +368,5 @@ export function MemoryDialog() {
         </section>
       </Dialog>
     </Show>
-  )
-}
-
-/** Botón de la barra de estado que abre la ventana de memoria; indica si está activada. */
-export function MemoryToggle() {
-  const app = useModel()
-  const status = useMemoryStatus(() => undefined)
-  return (
-    <button
-      type="button"
-      class="status-toggle memory-toggle"
-      data-state={status.data?.enabled === true ? 'on' : 'off'}
-      title={es.memory.openHint}
-      aria-haspopup="dialog"
-      onClick={() => app.ui.setMemoryOpen(true)}
-    >
-      <Icon name="layers" />
-      <span class="status-label">
-        {status.data === undefined
-          ? es.memory.open
-          : `${es.memory.open}: ${status.data.enabled ? es.memory.stateOn : es.memory.stateOff}`}
-      </span>
-    </button>
   )
 }
