@@ -34,6 +34,8 @@ type Props = {
   frame?: (cb: () => void) => void
   label: string
   busy?: boolean
+  /** `false`: no se hace enfocable (p. ej. mientras llega contenido, para no interferir con el seguimiento del final). */
+  focusable?: boolean
   /** `false`: no sigue el final (listas que se leen de arriba abajo). Por omisión, sí. */
   follow?: boolean
   /** Se avisa (cada vez que cambia la ventana) cuando lo dibujado llega a las primeras posiciones. */
@@ -91,8 +93,12 @@ export function VirtualList(props: Props) {
    * Una región que se desplaza debe poder recorrerse con el teclado: con texto solo (sin botones ni enlaces dentro) no
    * habría nada enfocable en ella. Se hace enfocable solo mientras tenga qué desplazar.
    */
+  let focusable = false
   const syncScrollable = () => {
-    if (scroller.scrollHeight > scroller.clientHeight + 1) scroller.setAttribute('tabindex', '0')
+    const next = props.focusable !== false && scroller.scrollHeight > scroller.clientHeight + 1
+    if (next === focusable) return
+    focusable = next
+    if (next) scroller.setAttribute('tabindex', '0')
     else scroller.removeAttribute('tabindex')
   }
 
@@ -108,7 +114,7 @@ export function VirtualList(props: Props) {
   })
 
   createEffect(() => {
-    win()
+    props.focusable
     syncScrollable()
   })
 
@@ -150,6 +156,7 @@ export function VirtualList(props: Props) {
       setScrollTop(scroller.scrollTop)
     }
     pendingAdjust = 0
+    syncScrollable()
   }
   const schedule = () => {
     if (scheduled) return
@@ -176,6 +183,7 @@ export function VirtualList(props: Props) {
   const readViewport = () => {
     const h = scroller.clientHeight
     if (h > 0) setViewport(h)
+    syncScrollable()
   }
 
   onMount(() => {

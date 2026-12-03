@@ -155,6 +155,7 @@ export function AgentPanel(props: {
                   label={es.agent.document}
                   busy={agent.syncing() || agent.docState() === 'opening' || agent.preludeLoading()}
                   onNearStart={() => agent.loadOlder()}
+                  focusable={agent.preludeCount > 0 && agent.status() !== 'working'}
                   estimate={(id) => untrack(() => estimateHeight(agent.block(id)()))}
                   renderItem={(id) => <BlockView id={id} />}
                   frame={app.frame}
