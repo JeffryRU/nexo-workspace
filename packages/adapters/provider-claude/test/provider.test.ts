@@ -109,7 +109,7 @@ describe('open', () => {
     const p = createClaudeProvider({ transport: t, env: {} })
     expect(p.unavailableReason?.()).toBeUndefined()
     expect(await p.isAvailable()).toBe(false)
-    expect(p.unavailableReason?.()).toMatch(/Instala Claude Code.*Nexo no inicia sesión/)
+    expect(p.unavailableReason?.()).toMatch(/Instálalo.*«claude».*Nexo no inicia sesión/)
     await expect(p.open({ cwd: dir.path })).rejects.toMatchObject({ code: 'UNAVAILABLE' })
     t.available = true
     t.startError = new Error('spawn ENOENT')

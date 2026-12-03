@@ -68,6 +68,12 @@ export function AgentPanel(props: {
     queueMicrotask(() => list?.scrollToIndex(at))
   })
 
+  const noneReady = () => {
+    const p = providersState()
+    return (
+      !hasSession() && !p.loading && p.error === undefined && p.providers.every((x) => !x.available)
+    )
+  }
   const pending = () => agent.pendingIds()
   const hasSession = () => props.sessionId !== undefined || agent.sessionId !== undefined
 
@@ -165,12 +171,15 @@ export function AgentPanel(props: {
             <Show when={!compact()}>
               <MemoryBar model={agent} />
             </Show>
-            <Composer
-              model={agent}
-              providers={providersState()}
-              defaultCwd={props.defaultCwd}
-              trailing={compact() ? <MemoryBar model={agent} inline /> : undefined}
-            />
+            {/* Sin ningún proveedor listo no hay a dónde enviar: el panel (AgentEmpty) lo explica y el redactor se oculta. */}
+            <Show when={!noneReady()}>
+              <Composer
+                model={agent}
+                providers={providersState()}
+                defaultCwd={props.defaultCwd}
+                trailing={compact() ? <MemoryBar model={agent} inline /> : undefined}
+              />
+            </Show>
           </div>
         </PendingNavContext.Provider>
       </CompactContext.Provider>

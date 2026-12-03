@@ -148,7 +148,8 @@ credenciales: Nexo nunca inicia sesión. Sin instalar: cómo instalarlo (Claude 
 Gemini) y que «Nexo no inicia sesión por ti». El panel de agente lo muestra completo en `AgentEmpty` (la ficha del
 redactor se recorta con puntos suspensivos); el `title` de la opción deshabilitada del selector lo repite. Con ninguno
 disponible el aviso es el centro del panel, con «Volver a comprobar» (vuelve a pedir la lista; el daemon vuelve a
-sondear a cada proveedor).
+sondear a cada proveedor) y, bajo el botón, una tarjeta por proveedor (nombre en negrita y el motivo debajo). Mientras
+ninguno esté listo el redactor se oculta: no hay a dónde enviar.
 
 ## Daemon que tarda o se cae
 

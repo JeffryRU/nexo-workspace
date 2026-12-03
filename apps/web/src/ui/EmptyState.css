@@ -98,6 +98,10 @@
   background: var(--bg-elevated);
   overflow-wrap: anywhere;
 }
+.empty-list > * {
+  display: grid;
+  gap: var(--space-1);
+}
 .empty-list strong {
   color: var(--fg-strong);
 }

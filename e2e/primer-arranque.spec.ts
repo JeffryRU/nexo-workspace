@@ -63,7 +63,7 @@ const PROVIDER_STATES: {
   {
     name: 'claude-sin-instalar',
     env: { NEXO_AGENT_PROVIDERS: 'fake,claude', NEXO_CLAUDE_EXECUTABLE: NO },
-    says: [/Instala Claude Code/, /ejecuta «claude»/, /Nexo no inicia sesión/],
+    says: [/Instálalo/, /ejecuta «claude»/, /Nexo no inicia sesión/],
   },
   {
     name: 'codex-sin-instalar',
@@ -301,10 +301,15 @@ test.describe('primer arranque y estados vacíos (#99)', () => {
           await expect(empty.getByText('Aún no puedes abrir un agente')).toBeVisible()
           await expect(empty.getByRole('note')).toHaveCount(5)
           await expect(empty.getByRole('button', { name: 'Volver a comprobar' })).toBeVisible()
-          // No se puede enviar nada mientras no haya un proveedor.
-          await expect(
-            app.locator('.tab-panel:visible').getByRole('button', { name: 'Enviar' }),
-          ).toBeDisabled()
+          // Sin proveedor no hay redactor: no se puede escribir nada que no vaya a ir a ningún sitio.
+          await expect(app.locator('.tab-panel:visible .composer')).toHaveCount(0)
+          // «Volver a comprobar» se ve sin desplazar a 1280×720 (a 480×360 queda arriba de la lista).
+          const recheck = await empty
+            .getByRole('button', { name: 'Volver a comprobar' })
+            .boundingBox()
+          const panelBox = await app.locator('.tab-panel:visible .agent-panel').boundingBox()
+          if (recheck === null || panelBox === null) throw new Error('sin caja')
+          expect(recheck.y + recheck.height).toBeLessThanOrEqual(panelBox.y + panelBox.height)
           await checks(app, 'proveedores-todos-no-disponibles', size.name)
         } finally {
           await context.close()

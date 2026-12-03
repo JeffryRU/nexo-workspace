@@ -3,7 +3,7 @@ import { For, Show } from 'solid-js'
 import { es } from '../i18n/es.ts'
 import { EmptyState } from '../ui/EmptyState.tsx'
 import { Icon } from '../ui/Icon.tsx'
-import { type ProvidersState, unavailableNote } from './Composer.tsx'
+import type { ProvidersState } from './Composer.tsx'
 
 /** Lista de proveedores no disponibles con lo que falta y cómo resolverlo (el motivo lo da cada adaptador). */
 function UnavailableList(props: { providers: readonly ProviderInfo[] }) {
@@ -12,7 +12,10 @@ function UnavailableList(props: { providers: readonly ProviderInfo[] }) {
       <For each={props.providers}>
         {(p) => (
           <p role="note" data-provider={p.id}>
-            {unavailableNote(p)}
+            <strong class="empty-note-name">{p.name}</strong>
+            <span class="empty-note-reason">
+              {p.reason ?? es.agent.providerUnavailableNoReason}
+            </span>
           </p>
         )}
       </For>

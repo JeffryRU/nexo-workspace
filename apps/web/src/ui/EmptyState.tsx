@@ -19,7 +19,7 @@ export function EmptyState(props: {
   children?: JSX.Element
   /** Contenido secundario (atajos, listas): se oculta en ventanas bajas. */
   extra?: JSX.Element
-  /** Contenido que explica el estado (p. ej. qué falta y cómo resolverlo): se ve siempre, antes de las acciones. */
+  /** Contenido que explica el estado (p. ej. qué falta y cómo resolverlo): se ve siempre, después de las acciones (que quedan arriba, sin desplazar). */
   detail?: JSX.Element
   /** `warn`: el estado pide resolver algo (un problema), no solo empezar. */
   tone?: 'warn'
@@ -37,10 +37,10 @@ export function EmptyState(props: {
       <Show when={props.hint}>
         <p class="empty-hint">{props.hint}</p>
       </Show>
-      <Show when={props.detail}>{props.detail}</Show>
       <Show when={props.children}>
         <div class="empty-actions">{props.children}</div>
       </Show>
+      <Show when={props.detail}>{props.detail}</Show>
       <Show when={props.extra}>
         <div class="empty-extra">{props.extra}</div>
       </Show>

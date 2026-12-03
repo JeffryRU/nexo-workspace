@@ -52,7 +52,7 @@ export function Welcome() {
           class="text-button primary"
           onClick={() => void actions.newWorkspace()}
         >
-          <Icon name="terminal" />
+          <Icon name="plus" />
           {es.welcome.newWorkspace}
         </button>
         <button type="button" class="text-button" onClick={() => void actions.newAgentWorkspace()}>

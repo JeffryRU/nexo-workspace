@@ -474,11 +474,12 @@ describe('panel de agente sin sesión', () => {
         },
       ],
     })
-    expect(text(h.container.querySelector('.chips'))).toContain('No hay proveedores')
-    fireEvent.input(h.container.querySelector('textarea') as HTMLElement, {
-      target: { value: 'hola' },
-    })
-    expect(h.container.querySelector<HTMLButtonElement>('.send')?.disabled).toBe(true)
+    // Sin ningún proveedor listo el redactor se oculta: no hay a dónde enviar y el panel ya lo explica.
+    expect(h.container.querySelector('textarea')).toBeNull()
+    expect(h.container.querySelector('.composer')).toBeNull()
+    expect(text(h.container.querySelector('.agent-empty'))).toContain(
+      'Aún no puedes abrir un agente',
+    )
   })
 
   it('un proveedor no disponible se ve deshabilitado con su motivo y no se puede elegir', async () => {
@@ -516,10 +517,8 @@ describe('panel de agente sin sesión', () => {
       withSession: false,
       providers: [{ ...FAKE_PROVIDER, available: false, reason: 'no está instalado' }],
     })
-    const select = h.container.querySelector<HTMLSelectElement>('select[aria-label="Proveedor"]')
-    expect([...(select?.options ?? [])].every((o) => o.disabled)).toBe(true)
+    expect(h.container.querySelector('select')).toBeNull()
     expect(text(h.container.querySelector('.agent-empty'))).toContain('no está instalado')
-    expect(h.container.querySelector('select[aria-label="Modelo"]')).toBeNull()
   })
 
   describe('estado vacío con proveedores no disponibles (#99)', () => {
@@ -544,8 +543,16 @@ describe('panel de agente sin sesión', () => {
       const empty = h.container.querySelector('.agent-empty')
       expect(text(empty)).toContain('Aún no puedes abrir un agente')
       expect(text(empty)).toContain('Nexo nunca inicia sesión por ti')
-      const items = [...(empty?.querySelectorAll('[role="note"]') ?? [])].map((li) => text(li))
-      expect(items).toEqual([NO_LOGIN.reason, NO_INSTALL.reason])
+      const items = [...(empty?.querySelectorAll('[role="note"]') ?? [])].map((li) => [
+        text(li.querySelector('strong')),
+        text(li.querySelector('.empty-note-reason')),
+      ])
+      // Cada tarjeta: el nombre del proveedor como título y el motivo debajo.
+      expect(items).toEqual([
+        ['Codex', NO_LOGIN.reason],
+        ['Gemini', NO_INSTALL.reason],
+      ])
+      expect(h.container.querySelector('textarea')).toBeNull()
       expect(empty?.querySelector('[data-icon="alert"]')).not.toBeNull()
       // Los motivos no se repiten como fichas en el redactor.
       expect(h.container.querySelector('.chips [role="note"]')).toBeNull()
@@ -566,7 +573,10 @@ describe('panel de agente sin sesión', () => {
       const empty = h.container.querySelector('.agent-empty')
       expect(text(empty)).toContain('Nuevo agente')
       expect(text(empty)).not.toContain('Aún no puedes')
-      expect(text(empty?.querySelector('[role="note"]') ?? null)).toBe(NO_LOGIN.reason)
+      expect(text(empty?.querySelector('[role="note"] .empty-note-reason') ?? null)).toBe(
+        NO_LOGIN.reason,
+      )
+      expect(h.container.querySelector('textarea')).not.toBeNull()
       // Y tampoco cuando hay uno disponible: el motivo completo vive en la lista del panel.
       expect(h.container.querySelector('.chips [role="note"]')).toBeNull()
     })

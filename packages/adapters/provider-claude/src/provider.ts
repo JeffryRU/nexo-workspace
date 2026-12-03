@@ -50,8 +50,10 @@ const MODES: Readonly<Record<PermissionMode, ClaudePermissionMode>> = {
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const MODELS_RETRY_MS = 60_000
 
-const LOGIN_NOTE =
-  'Si ya lo tienes, ejecuta «claude» en una terminal e inicia sesión: Nexo no inicia sesión por ti.'
+/** Lo que se enseña en el selector: corto, con qué falta y cómo resolverlo. */
+const UNAVAILABLE_REASON =
+  'Claude Code no está disponible. Instálalo para que «claude» esté en el PATH (o fija NEXO_CLAUDE_EXECUTABLE) ' +
+  'y ejecuta «claude» una vez para iniciar sesión; Nexo no inicia sesión por ti.'
 
 const UNAVAILABLE_MESSAGE =
   'Claude Code no está disponible: no se encontró su ejecutable. Instala Claude Code para que «claude» ' +
@@ -126,7 +128,7 @@ class ClaudeProvider implements AgentProviderPort {
 
   /** Qué falta y cómo resolverlo, tras una comprobación fallida. Nexo no inicia sesión: eso lo hace `claude`. */
   unavailableReason(): string | undefined {
-    return this.#lastAvailable === false ? `${UNAVAILABLE_MESSAGE} ${LOGIN_NOTE}` : undefined
+    return this.#lastAvailable === false ? UNAVAILABLE_REASON : undefined
   }
 
   async capabilities(): Promise<ProviderCapabilities> {
