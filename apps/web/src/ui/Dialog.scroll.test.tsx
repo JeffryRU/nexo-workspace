@@ -99,9 +99,9 @@ describe('cuerpo del diálogo con desplazamiento (#99)', () => {
 
 describe('tabla Markdown más ancha que la columna', () => {
   it('es alcanzable con teclado solo mientras desplaza en horizontal', () => {
-    const { container } = render(() => <Markdown text={'| a | b |
-| - | - |
-| 1 | 2 |'} />)
+    const { container } = render(() => (
+      <Markdown text={['| a | b |', '| - | - |', '| 1 | 2 |'].join('\n')} />
+    ))
     const wrap = container.querySelector('.md-table-wrap') as HTMLElement
     expect(wrap.hasAttribute('tabindex')).toBe(false)
 
