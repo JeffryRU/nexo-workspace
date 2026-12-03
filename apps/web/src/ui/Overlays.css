@@ -34,12 +34,17 @@
   left: 50%;
   transform: translateX(-50%);
 }
+/* Arriba a la derecha, bajo la cabecera del panel de arriba (como el buscador): abajo tapaba el botón de enviar
+   del agente durante los segundos que dura el aviso. Con el buscador abierto baja a la fila siguiente. */
 .toast {
+  top: calc(var(--bar-h) + var(--pane-header-h) + var(--space-2));
   right: var(--space-4);
-  bottom: calc(var(--statusbar-h) + var(--space-3));
   width: max-content;
   max-width: min(420px, calc(100% - 2 * var(--space-4)));
   border-color: var(--danger);
+}
+.workbench:has(.searchbar) .toast {
+  top: calc(var(--bar-h) + var(--pane-header-h) + var(--hit) + 2px + 4 * var(--space-2));
 }
 .toast > span {
   min-width: 0;

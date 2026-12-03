@@ -38,6 +38,12 @@
   background: var(--bg-elevated);
   border-top: 1px solid var(--border);
   font-size: var(--text-sm);
+  /* Un mensaje de error con una ruta larga sin espacios se parte en vez de desbordar el panel. */
+  overflow-wrap: anywhere;
+}
+.agent-banner > button {
+  flex: none;
+  overflow-wrap: normal;
 }
 .agent-banner.pending {
   color: var(--warn);
