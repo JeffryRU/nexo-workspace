@@ -219,6 +219,22 @@ export async function auditAlignment(
           problems.push(`límites: al detalle le faltan ${hidden} px de alto y obliga a desplazarse`)
       }
 
+      // 4c. Visor de Markdown: la prosa no pasa de --reading-width y queda centrada en su cuerpo.
+      const reading = Number.parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue('--reading-width'),
+      )
+      for (const md of document.querySelectorAll<HTMLElement>('.viewer-markdown')) {
+        const body = md.closest('.viewer-body')
+        if (!shown(md) || body === null || !Number.isFinite(reading)) continue
+        const r = md.getBoundingClientRect()
+        if (r.width > reading + 1)
+          problems.push(`visor: la prosa mide ${r.width.toFixed(0)} px (máximo ${reading})`)
+        // Sin contar la barra de desplazamiento del cuerpo (clientWidth la excluye).
+        const start = body.getBoundingClientRect().left + body.clientLeft
+        const skew = Math.abs(r.left - start - (start + body.clientWidth - r.right))
+        if (skew > 1) problems.push(`visor: la prosa está ${skew.toFixed(1)} px descentrada`)
+      }
+
       // 5. Historial: el separador « · » entre la fecha y la ruta de una sesión abierta no se pierde.
       for (const meta of document.querySelectorAll<HTMLElement>('.history-session-info-meta')) {
         const fixed = meta.querySelector('.history-meta-fixed')
