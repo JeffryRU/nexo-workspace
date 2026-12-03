@@ -138,6 +138,8 @@ class SdkTransport implements ClaudeTransport {
   #sdk: Promise<SdkApi> | undefined
   readonly #warm = new Map<string, Warm>()
   readonly #warming = new Map<string, Promise<void>>()
+  /** Procesos en arranque que ya tienen hueco en el cupo (`MAX_WARM` incluye precalentados y en arranque). */
+  #starting = 0
 
   constructor(options: SdkTransportOptions) {
     this.#o = options
@@ -233,7 +235,9 @@ class SdkTransport implements ClaudeTransport {
       try {
         if (o.model !== undefined) await query.setModel(o.model)
         if (o.permissionMode !== 'default') await query.setPermissionMode(o.permissionMode)
-        return wrap(query, queue, warm.sessionId)
+        const session = wrap(query, queue, warm.sessionId)
+        this.#rewarm(o.cwd)
+        return session
       } catch {
         query.close()
         queue.close()
@@ -275,26 +279,57 @@ class SdkTransport implements ClaudeTransport {
     return warm
   }
 
+  /**
+   * Precalienta un proceso en `cwd`. Idempotente y acotado: nunca hay más de `MAX_WARM` procesos precalentados o
+   * en arranque a la vez (un cupo lleno descarta el precalentado más viejo; si todo el cupo está arrancando, esta
+   * petición se ignora), y no arranca nada si Claude no está disponible.
+   */
   warmUp({ cwd }: { cwd: string }): Promise<void> {
+    return this.#warmUp(cwd, true)
+  }
+
+  /** Tras reclamar un proceso, deja otro listo para la próxima sesión en esa carpeta, sin desplazar a los demás. */
+  #rewarm(cwd: string): void {
+    this.#warmUp(cwd, false).catch(() => {})
+  }
+
+  #warmUp(cwd: string, evict: boolean): Promise<void> {
     if (this.#warm.has(cwd)) return Promise.resolve()
     const running = this.#warming.get(cwd)
     if (running !== undefined) return running
-    const task = this.#spawnWarm(cwd).finally(() => this.#warming.delete(cwd))
+    const task = this.#spawnWarm(cwd, evict).finally(() => this.#warming.delete(cwd))
     this.#warming.set(cwd, task)
     return task
   }
 
-  async #spawnWarm(cwd: string): Promise<void> {
+  /** Reserva un hueco del cupo, descartando el precalentado más viejo si hace falta. `false`: cupo lleno. */
+  #reserveSlot(evict: boolean): boolean {
+    while (this.#warm.size + this.#starting >= MAX_WARM) {
+      const oldest = this.#warm.keys().next().value
+      if (!evict || oldest === undefined) return false
+      this.#drop(oldest)
+    }
+    this.#starting++
+    return true
+  }
+
+  async #spawnWarm(cwd: string, evict: boolean): Promise<void> {
+    if (!(await this.isAvailable())) return
+    if (!this.#reserveSlot(evict)) return
+    try {
+      await this.#startWarm(cwd)
+    } finally {
+      this.#starting--
+    }
+  }
+
+  async #startWarm(cwd: string): Promise<void> {
     const sdk = await this.#load()
     const routes: Routes = { canUseTool: denyAll, onStderr: undefined }
     const sessionId = randomUUID()
     const handle = await sdk.startup({
       options: { ...this.#baseOptions(cwd, routes), permissionMode: 'default', sessionId },
     })
-    if (this.#warm.size >= MAX_WARM) {
-      const oldest = this.#warm.keys().next().value
-      if (oldest !== undefined) this.#drop(oldest)
-    }
     const timer = setTimeout(() => this.#drop(cwd), this.#o.warmTtlMs ?? 5 * 60_000)
     timer.unref?.()
     this.#warm.set(cwd, { cwd, sessionId, routes, handle, timer })
