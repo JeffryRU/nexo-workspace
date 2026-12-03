@@ -892,3 +892,21 @@ select.chip {
     margin-bottom: var(--space-1);
   }
 }
+
+/* Contraste alto: pendiente y error se distinguían por el color del borde (que se sustituye): borde más grueso o doble. */
+@media (forced-colors: active) {
+  .perm.pending,
+  .ask.pending {
+    border-width: 2px;
+  }
+  .err {
+    border-width: 3px;
+    border-style: double;
+  }
+  .agent-banner.pending {
+    border-top-width: 2px;
+  }
+  .agent-banner.error {
+    border-top-style: dashed;
+  }
+}

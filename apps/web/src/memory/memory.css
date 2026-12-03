@@ -160,3 +160,16 @@
 .memory-bar [aria-busy="true"] {
   opacity: var(--opacity-dim);
 }
+
+/* Contraste alto: la prioridad se marcaba con el color del borde izquierdo; queda el estilo. */
+@media (forced-colors: active) {
+  .memory-obs[data-priority="high"] {
+    border-left-style: double;
+  }
+  .memory-obs[data-priority="medium"] {
+    border-left-style: dashed;
+  }
+  .memory-obs[data-priority="low"] {
+    border-left-style: dotted;
+  }
+}

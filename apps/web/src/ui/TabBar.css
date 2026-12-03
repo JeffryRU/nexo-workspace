@@ -117,3 +117,24 @@
     transition: none;
   }
 }
+
+/* Contraste alto: el fondo y el color de la pestaña activa se sustituyen; queda el borde (de un color de sistema) y la
+   negrita. Los fundidos de los bordes (degradado con un token) pasan a degradados del lienzo. */
+@media (forced-colors: active) {
+  .tab-wrap {
+    border-bottom-color: Canvas;
+  }
+  .tab-wrap.selected {
+    border-bottom-color: Highlight;
+  }
+  .tablist-frame::before,
+  .tablist-frame::after {
+    forced-color-adjust: none;
+  }
+  .tablist-frame::before {
+    background: linear-gradient(to right, Canvas, transparent);
+  }
+  .tablist-frame::after {
+    background: linear-gradient(to left, Canvas, transparent);
+  }
+}

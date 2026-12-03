@@ -97,3 +97,15 @@
 .xterm-host .xterm .xterm-viewport {
   background-color: transparent;
 }
+
+/* Contraste alto (docs/diseno.md): `box-shadow` desaparece, así que el foco y el intercambio se marcan con contorno. */
+@media (forced-colors: active) {
+  .pane.focused {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .pane.swap-source {
+    outline: 2px dashed Highlight;
+    outline-offset: -2px;
+  }
+}

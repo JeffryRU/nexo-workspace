@@ -105,3 +105,22 @@
     opacity: var(--opacity-subtle);
   }
 }
+
+/* Contraste alto: sin fondos de hover ni de selección; contornos de color de sistema. El espacio activo se subraya. */
+@media (forced-colors: active) {
+  .ws-name:hover:not(:focus-visible),
+  .tab-row:hover:not(:focus-visible) {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+  .tab-row.active:not(:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+    font-weight: 600;
+  }
+  .ws-item.active > .ws-row .ws-name {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+  }
+}

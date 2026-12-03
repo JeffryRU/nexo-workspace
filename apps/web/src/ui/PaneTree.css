@@ -67,3 +67,16 @@
 .divider:focus-visible {
   background: var(--accent);
 }
+
+/* Contraste alto: el divisor es una línea de fondo (`--border`), que se sustituye por el lienzo y desaparece. */
+@media (forced-colors: active) {
+  .divider {
+    forced-color-adjust: none;
+    background: ButtonBorder;
+  }
+  .divider:hover,
+  .divider.dragging,
+  .divider:focus-visible {
+    background: Highlight;
+  }
+}

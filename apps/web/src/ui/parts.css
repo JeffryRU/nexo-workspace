@@ -185,3 +185,75 @@
 .status-toggle[data-state="on"] {
   color: var(--attention-done);
 }
+
+/* Contraste alto: el punto de atención se pintaba solo con color y `box-shadow`. Con colores de sistema y la forma:
+   reposo = anillo gris, trabajando = lleno Highlight, pide respuesta = lleno con anillo, hecho = anillo grueso,
+   error = cuadrado lleno. */
+@media (forced-colors: active) {
+  .attention-dot {
+    forced-color-adjust: none;
+    border: 1px solid GrayText;
+    background: Canvas;
+    box-shadow: none;
+    animation: none;
+  }
+  .attention-dot[data-attention="working"] {
+    background: Highlight;
+    border-color: Highlight;
+  }
+  .attention-dot[data-attention="needs-input"] {
+    background: CanvasText;
+    border-color: CanvasText;
+    outline: 2px solid CanvasText;
+    outline-offset: 1px;
+  }
+  .attention-dot[data-attention="done"] {
+    background: Canvas;
+    border: 2px solid CanvasText;
+  }
+  .attention-dot[data-attention="error"] {
+    background: CanvasText;
+    border-color: CanvasText;
+    border-radius: 1px;
+  }
+  .attention-count {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+  /* Pestañas y cabeceras con atención: el color se pierde, queda el estilo del borde. */
+  .tab-wrap[data-attention="needs-input"]:not(.selected) {
+    border-bottom-color: CanvasText;
+    border-bottom-style: dashed;
+  }
+  .tab-wrap[data-attention="error"]:not(.selected) {
+    border-bottom-color: CanvasText;
+    border-bottom-style: dotted;
+  }
+  .tab-wrap[data-attention="done"]:not(.selected) {
+    border-bottom-color: CanvasText;
+  }
+  .pane[data-attention="needs-input"] .pane-header {
+    border-bottom: 2px dashed CanvasText;
+  }
+  .pane[data-attention="error"] .pane-header {
+    border-bottom: 2px dotted CanvasText;
+  }
+  .icon-button:hover:not(:focus-visible),
+  .status-toggle:hover:not(:focus-visible) {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+  .icon-button.active:not(:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  /* Interruptores de la barra de estado: activado = contorno continuo, bloqueado = discontinuo. */
+  .status-toggle[data-state="on"]:not(:focus-visible):not(:hover) {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+  .status-toggle[data-state="blocked"]:not(:focus-visible):not(:hover) {
+    outline: 1px dashed CanvasText;
+    outline-offset: -1px;
+  }
+}
