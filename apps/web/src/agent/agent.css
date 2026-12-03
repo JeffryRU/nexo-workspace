@@ -23,15 +23,12 @@
   min-height: 0;
   display: flex;
 }
-.agent-empty {
-  margin: auto;
-  max-width: 420px;
-  text-align: center;
-  color: var(--fg-muted);
+/* Sin sesión: el estado vacío (EmptyState) va centrado y, si no cabe, el área se desplaza. */
+.agent-doc:has(> .agent-empty) {
+  overflow: auto;
 }
-.agent-empty-title {
-  color: var(--fg-strong);
-  font-size: var(--text-lg);
+.agent-empty {
+  max-width: 480px;
 }
 .agent-banner {
   display: flex;

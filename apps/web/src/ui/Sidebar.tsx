@@ -41,10 +41,8 @@ export function Sidebar(props: { onClose?: () => void }) {
         when={store.state.workspaces.length > 0}
         fallback={
           <div class="sidebar-empty">
-            <p>{es.sidebar.empty}</p>
-            <button type="button" class="text-button" onClick={() => void actions.newWorkspace()}>
-              {es.sidebar.createFirst}
-            </button>
+            <p class="sidebar-empty-title">{es.sidebar.empty}</p>
+            <p>{es.sidebar.emptyHint}</p>
           </div>
         }
       >

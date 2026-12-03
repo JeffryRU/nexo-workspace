@@ -23,6 +23,13 @@
 .sidebar-title {
   flex: 1;
 }
+.sidebar-empty .sidebar-empty-title {
+  margin: 0 0 var(--space-2);
+  color: var(--fg-strong);
+}
+.sidebar-empty p {
+  margin: 0;
+}
 .sidebar-empty {
   padding: var(--space-4);
   color: var(--fg-muted);

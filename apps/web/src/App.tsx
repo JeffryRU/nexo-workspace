@@ -15,6 +15,7 @@ import { installShortcuts } from './shortcuts/handler.ts'
 import {
   ConnectionScreen,
   HelpDialog,
+  HelpToggle,
   NoDaemonScreen,
   ReconnectBanner,
   SearchBar,
@@ -120,6 +121,7 @@ function Workbench(props: { model: AppModel }) {
                 <MemoryToggle />
                 <CompanionToggle />
                 <NotificationToggle />
+                <HelpToggle />
                 <Show when={info.data}>
                   {(d) => <span class="statusbar-version muted">v{d().version}</span>}
                 </Show>

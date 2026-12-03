@@ -6,6 +6,7 @@ import { type AppModel, useModel } from '../app/model.tsx'
 import { es, format } from '../i18n/es.ts'
 import { activeTabOf } from '../state/store.ts'
 import { Dialog } from '../ui/Dialog.tsx'
+import { EmptyState } from '../ui/EmptyState.tsx'
 import { Icon } from '../ui/Icon.tsx'
 import { useCurrentWorkspaceId } from '../ui/parts.tsx'
 import { useMemoryList, useMemoryRecall, useMemoryStatus } from './queries.ts'
@@ -296,7 +297,17 @@ export function MemoryDialog() {
         </section>
 
         <section class="memory-section" aria-label={es.memory.observations}>
-          <Show when={cwd()} fallback={<p class="muted">{es.memory.noProject}</p>}>
+          <Show
+            when={cwd()}
+            fallback={
+              <EmptyState
+                class="memory-empty"
+                icon="folder"
+                title={es.memory.noProjectTitle}
+                hint={es.memory.noProject}
+              />
+            }
+          >
             {(dir) => (
               <>
                 <p class="muted ellipsis" title={dir()}>
@@ -334,7 +345,14 @@ export function MemoryDialog() {
                       <h3>{es.memory.observations}</h3>
                       <Show
                         when={data().observations.length > 0}
-                        fallback={<p class="muted">{es.memory.noObservations}</p>}
+                        fallback={
+                          <EmptyState
+                            class="memory-empty"
+                            icon="layers"
+                            title={es.memory.noObservations}
+                            hint={es.memory.noObservationsHint}
+                          />
+                        }
                       >
                         <ul class="memory-list">
                           <For each={data().observations}>

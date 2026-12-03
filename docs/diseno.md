@@ -109,3 +109,77 @@ Con `prefers-reduced-motion: reduce` no hay animaciones ni transiciones: cada co
 pulsos, desvanecidos de pestañas y del cajón) lleva su bloque `@media (prefers-reduced-motion: reduce)` junto a la
 animación. Toda animación o transición nueva trae el suyo. La mascota queda en su primer cuadro. La prueba lo mide en todas las vistas con `getComputedStyle` y `document.getAnimations()`, y comprueba que sin
 la preferencia sí hay movimiento (que la comprobación no sea vacía).
+
+# Primer arranque y estados vacíos (issue #99)
+
+Lo primero que ve el usuario al instalar es el primer arranque; todo estado sin datos tiene que explicar qué pasa y cuál
+es el siguiente paso. Se comprueba en `e2e/primer-arranque.spec.ts`, a 1280×720 y 480×360, con axe (WCAG 2.1 A y AA),
+`audit` de `equipos.ts` y las comprobaciones de `alineacion.ts`; `NEXO_EQUIPOS_CAPTURAS=<carpeta>` guarda una captura por
+estado y tamaño.
+
+## Regla
+
+Un estado vacío es el componente `EmptyState` (`apps/web/src/ui/EmptyState.tsx`): un `Icon` de 20 px en un círculo de
+40 px (32 px con la ventana baja), el mensaje en `--fg-strong`, la pista en `--fg-muted`, las acciones (la principal
+en `.text-button.primary`, acento con texto oscuro, 7,9:1) y, si hace falta, un detalle que explica el estado
+(`detail`, siempre visible) o contenido secundario (`extra`, se oculta con `max-height: 420px`). Va centrado en su
+contenedor: `.empty-fill` lo estira dentro de un área y los diálogos lo usan en línea. Con `live` lleva
+`role="status"` (cuando aparece de golpe, como un resultado vacío). No usa encabezados (no rompe el orden de niveles).
+
+| Estado                                                 | Icono                 | Mensaje y acción siguiente                                                                                             |
+| ------------------------------------------------------ | --------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Sin espacios ni pestañas (primer arranque, `Welcome`)  | `layers`              | «Bienvenido a Nexo Workspace»: «Crear un espacio» (principal), «Abrir un agente», tres atajos y «Ver todos los atajos» |
+| Espacio sin pestañas (`EmptyWorkspace`)                | `terminal`            | «Este espacio no tiene pestañas.»: «Nueva terminal» y «Nuevo agente»                                                   |
+| Lista de espacios vacía (barra lateral)                | —                     | Texto breve; la acción está en la bienvenida y en el botón «+» (no se repite)                                          |
+| Agente sin sesión (`AgentEmpty`)                       | `sparkle`             | «Nuevo agente»: elige proveedor y escribe; lista lo que falta de los no disponibles                                    |
+| Ningún proveedor disponible                            | `alert`               | «Aún no puedes abrir un agente»: qué falta en cada uno y «Volver a comprobar»                                          |
+| Historial sin sesiones                                 | `clock`               | «No hay sesiones anteriores.» y cuándo aparecerán                                                                      |
+| Memoria sin carpeta o sin observaciones                | `folder`, `layers`    | Qué abrir para verlas / cuándo aparecen solas                                                                          |
+| Sin mascotas instaladas                                | `smile`               | «Aún no hay mascotas»: Nexo funciona igual; dónde copiar un paquete (`docs/mascotas.md`)                               |
+| Sin datos de límites (indicador de la barra de estado) | `gauge`               | «Aún no hay datos de límites»: aparecen cuando un proveedor que los informa los entrega                                |
+| Conectando, daemon que tarda, sin conexión             | `refresh-cw`, `alert` | Pantalla de conexión: aviso de que tarda, «Reintentar» y qué hacer                                                     |
+
+## Proveedores no disponibles
+
+El motivo lo da cada adaptador (`unavailableReason()`) y dice **qué falta y cómo resolverlo**, siempre sin pedir ni leer
+credenciales: Nexo nunca inicia sesión. Sin instalar: cómo instalarlo (Claude Code, `npm i -g @openai/codex`,
+`npm i -g @google/gemini-cli`, la CLI `agy`, `ollama.com` y `ollama serve`) o qué variable apunta a su ejecutable
+(`NEXO_*_EXECUTABLE`). Sin sesión: qué orden ejecutar en una terminal (`claude`, `codex login`, `agy`, la CLI de
+Gemini) y que «Nexo no inicia sesión por ti». El panel de agente lo muestra completo en `AgentEmpty` (la ficha del
+redactor se recorta con puntos suspensivos); el `title` de la opción deshabilitada del selector lo repite. Con ninguno
+disponible el aviso es el centro del panel, con «Volver a comprobar» (vuelve a pedir la lista; el daemon vuelve a
+sondear a cada proveedor).
+
+## Daemon que tarda o se cae
+
+- Al abrir la interfaz, si el daemon aún no escucha, la conexión se reintenta sola (`bootRetry`: 8 intentos, de 0,5 a 4 s)
+  y la pantalla sigue en «Conectando con el daemon…» con el aviso «El daemon tarda en responder». Agotados, pasa a «Sin
+  conexión» con la causa, una explicación y «Reintentar» (que vuelve a contar los intentos).
+- Con la interfaz abierta, si el daemon cae, la franja «Conexión perdida. Reconectando…» (con icono) reintenta con espera
+  creciente (`NexoClient`); si el daemon se reinició con un token nuevo se explica qué dirección abrir.
+
+## Ayuda y atajos
+
+La barra de estado tiene un botón «Ayuda» (`help`, a la derecha de las notificaciones) que abre los atajos, con el atajo
+de teclado en su `title`. La bienvenida enseña los tres atajos para empezar (nueva pestaña, nueva pestaña de agente,
+dividir) y un botón a la lista completa; las pestañas de agente ya mostraban su atajo en el `title`.
+
+## Cabecera de panel compacta
+
+En paneles bajos la cabecera baja de 30 a 24 px y sus botones quedan en 24×24 (el mínimo de WCAG 2.5.8; el icono de 16 px
+sigue centrado, 4 px a cada lado). El umbral es el del agente: 420 px de contenido más la cabecera normal de 30 px,
+`@container pane (max-height: 450px)`. Para poder consultar el alto, `.pane` es contenedor de tamaño
+(`container: pane / size`; antes solo de ancho). Vale para todos los tipos de panel (terminal, agente y visor). Los
+tokens son `--pane-header-compact-h` y `--hit-compact`; `compact.test.tsx` vigila que el umbral del CSS sea
+`COMPACT_MAX_HEIGHT + --pane-header-h`.
+
+## Mascota (Robi) a nivel de píxel
+
+Revisada a escala 1, 1,25 y 1,5 (`e2e/primer-arranque.spec.ts`, recortes de la mascota y de su contenedor ampliados ×3):
+
+- Robi son SVG de 96 unidades dibujados a 96 px CSS: una unidad por píxel CSS, así que a escala 1 no hay suavizado y a
+  1,25 y 1,5 el navegador los rasteriza a 120 y 144 px sin reescalar un mapa de bits. El dibujo queda centrado en su
+  recuadro y el recuadro en la columna (0,5 px), el botón de cerrar queda dentro de la columna sin pisar el dibujo, y el
+  conjunto no se solapa con la lista de espacios, la zona principal ni la barra de estado.
+- Con altura menor de 520 px la mascota se oculta (`companion.css`). Con la barra colapsada, el carril de 72 px solo
+  contenía la mascota y quedaba como una columna vacía: ahora el carril desaparece con ella.

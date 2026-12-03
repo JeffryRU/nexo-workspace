@@ -6,6 +6,10 @@ export const es = {
     reconnecting: 'Conexión perdida. Reconectando…',
     offline: 'Sin conexión con el daemon',
     retry: 'Reintentar',
+    slowStart: 'El daemon tarda en responder. Sigo intentándolo…',
+    offlineTitle: 'No hay conexión con el daemon',
+    offlineHelp:
+      'Nexo no puede hablar con su daemon. Si abriste la página en un navegador, arranca «pnpm dev:web»; en la aplicación de escritorio, ciérrala y ábrela de nuevo.',
     noInfo: {
       title: 'No hay daemon al que conectarse',
       missingToken:
@@ -27,13 +31,21 @@ export const es = {
     closeWorkspace: 'Cerrar espacio',
     renameHint: 'Doble clic para renombrar',
     empty: 'Aún no hay espacios.',
-    createFirst: 'Crear el primero',
+    emptyHint: 'Se crean desde el botón «+» o desde la pantalla de bienvenida.',
     show: 'Mostrar espacios',
     hide: 'Ocultar espacios',
     closeMenu: 'Cerrar el menú de espacios',
     drawerLabel: 'Menú de espacios',
   },
   stage: { label: 'Área de trabajo' },
+  welcome: {
+    title: 'Bienvenido a Nexo Workspace',
+    hint: 'Un espacio reúne pestañas con terminales y agentes de código. Crea uno para empezar.',
+    newWorkspace: 'Crear un espacio',
+    newAgent: 'Abrir un agente',
+    shortcutsTitle: 'Atajos útiles',
+    allShortcuts: 'Ver todos los atajos',
+  },
   tabs: {
     label: 'Pestañas',
     newTab: 'Nueva pestaña',
@@ -41,6 +53,9 @@ export const es = {
     defaultName: 'Pestaña',
     untitled: 'Sin título',
     emptyWorkspace: 'Este espacio no tiene pestañas.',
+    emptyWorkspaceHint: 'Abre una terminal o un agente para seguir trabajando.',
+    newTerminal: 'Nueva terminal',
+    newAgent: 'Nuevo agente',
   },
   pane: {
     splitRight: 'Dividir a la derecha',
@@ -86,6 +101,8 @@ export const es = {
     close: 'Cerrar búsqueda',
   },
   help: {
+    open: 'Ayuda',
+    openHint: 'Atajos de teclado ({key})',
     title: 'Atajos de teclado',
     close: 'Cerrar',
     hint: 'Los atajos de la shell (Ctrl+C, Ctrl+D, Ctrl+R…) siempre llegan a la terminal.',
@@ -136,6 +153,10 @@ export const es = {
     emptyTitle: 'Nuevo agente',
     emptyHint:
       'Elige el proveedor y escribe tu primer mensaje. Intro envía; Mayús+Intro hace un salto de línea.',
+    noneAvailableTitle: 'Aún no puedes abrir un agente',
+    noneAvailableHint:
+      'Ningún proveedor está listo. Resuelve al menos uno de estos y pulsa «Volver a comprobar»; Nexo nunca inicia sesión por ti ni te pide credenciales.',
+    recheck: 'Volver a comprobar',
     openFailed: 'No se pudo abrir la sesión: {message}',
     closed: 'La sesión se cerró. Cierra el panel o abre uno nuevo.',
     jumpToEnd: 'Ir al final',
@@ -271,6 +292,9 @@ export const es = {
     noReflection: 'Aún no hay reflexión.',
     observations: 'Observaciones',
     noObservations: 'Aún no hay observaciones en esta carpeta.',
+    noObservationsHint:
+      'Aparecen solas cuando un agente de esta carpeta trabaja con la memoria activada.',
+    noProjectTitle: 'Sin carpeta que mostrar',
     loading: 'Cargando…',
     loadFailed: 'No se pudo leer la memoria: {message}',
     priority: { high: 'alta', medium: 'media', low: 'baja' },
@@ -318,6 +342,8 @@ export const es = {
     loadMore: 'Cargar más',
     loadingMore: 'Cargando…',
     empty: 'No hay sesiones anteriores.',
+    emptyHint:
+      'Aquí aparecen las sesiones que cada proveedor ya guardó (Claude, Codex, Gemini…). Cuando abras un agente y converses, las verás en esta lista.',
     emptyFiltered: 'Ninguna sesión coincide con la búsqueda.',
     capped: 'Se muestran {shown} de {total} sesiones; afina la búsqueda para ver el resto.',
     providerStatus: {
@@ -348,8 +374,9 @@ export const es = {
     loading: 'Buscando mascotas…',
     loadFailed: 'No se pudo leer la lista de mascotas: {message}',
     retry: 'Reintentar',
-    empty:
-      'No hay mascotas instaladas. Copia un paquete en la carpeta «companions» del directorio de datos de Nexo (guía: docs/mascotas.md).',
+    emptyTitle: 'Aún no hay mascotas',
+    emptyHint:
+      'Nexo funciona igual sin mascota. Si quieres una, copia un paquete en la carpeta «companions» del directorio de datos de Nexo (guía: docs/mascotas.md).',
     invalidTitle: 'Paquetes que no se pudieron usar',
     invalid: '{id}: {reason}',
     by: 'de {author}',
@@ -414,6 +441,9 @@ export const es = {
     refreshFailed: 'No se pudieron refrescar los límites: {message}',
     close: 'Cerrar',
     none: 'Ningún proveedor ofrece límites de uso.',
+    emptyTitle: 'Aún no hay datos de límites',
+    emptyHint:
+      'Aparecen cuando un proveedor que los informa (Claude, Codex) los entrega, normalmente tras tu primer mensaje con él.',
     inMinutes: 'en {minutes} min',
     inHours: 'en {hours} h {minutes} min',
     inDays: 'en {days} d {hours} h',

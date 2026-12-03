@@ -99,13 +99,14 @@ describe('acciones', () => {
     })
   })
 
-  it('newTab sin espacios no hace nada y spawn no se repite mientras está en curso', async () => {
+  it('newTab sin espacios crea el primero (#99) y spawn no se repite mientras está en curso', async () => {
     const { client, store } = setup()
     store.reset()
     const ui = createUiState()
     const actions = createActions({ client: () => client, store, ui })
+    client.handlers.set('workspace.create', () => ({ workspace: mkWorkspace('nuevo') }))
     await actions.newTab()
-    expect(client.calls).toHaveLength(0)
+    expect(client.callsOf('workspace.create')).toHaveLength(1)
     let release!: () => void
     client.handlers.set(
       'terminal.spawn',

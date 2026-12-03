@@ -319,7 +319,7 @@ export function Composer(props: {
     ) : (
       <>
         <Show when={all().length > 0}>{providerSelect()}</Show>
-        {unavailableNotes()}
+        {/* Lo que falta en cada proveedor lo explica el panel (AgentEmpty, completo y sin recortes): no se repite aquí. */}
         <Show when={provider() === undefined}>
           <span class="chip error">{es.agent.noProviders}</span>
         </Show>

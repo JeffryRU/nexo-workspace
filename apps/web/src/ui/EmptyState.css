@@ -1,0 +1,122 @@
+/* Estados vacíos (issue #99): un icono en un círculo, el mensaje, la pista y la acción siguiente, centrados. */
+.empty-fill {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: auto;
+}
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  margin: auto;
+  max-width: 440px;
+  padding: var(--space-6) var(--space-5);
+  text-align: center;
+  color: var(--fg-muted);
+}
+.empty-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  color: var(--accent);
+}
+.empty-state[data-tone="warn"] .empty-icon {
+  color: var(--warn);
+}
+.empty-title {
+  margin: 0;
+  color: var(--fg-strong);
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+.empty-hint {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+.empty-actions .primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  /* Texto oscuro sobre el acento: 7,9:1, por encima del 4,5:1 de AA. */
+  color: #11141a;
+  font-weight: 600;
+}
+.empty-actions .primary:hover {
+  background: color-mix(in srgb, var(--accent) 88%, white);
+}
+.empty-extra {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: 100%;
+}
+.empty-keys {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: center;
+  gap: var(--space-2) var(--space-5);
+  margin: var(--space-2) 0 0;
+  text-align: left;
+  font-size: var(--text-sm);
+}
+.empty-keys dt {
+  color: var(--fg);
+}
+.empty-keys dd {
+  margin: 0;
+  display: flex;
+  gap: var(--space-2);
+}
+.empty-list {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+  width: 100%;
+  text-align: left;
+  font-size: var(--text-sm);
+}
+.empty-list > * {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  overflow-wrap: anywhere;
+}
+.empty-list strong {
+  color: var(--fg-strong);
+}
+/* En ventanas bajas se quita lo secundario: queda el icono, el mensaje y la acción. */
+@media (max-height: 420px) {
+  .empty-state {
+    gap: var(--space-2);
+    padding: var(--space-4);
+  }
+  .empty-icon {
+    width: 32px;
+    height: 32px;
+  }
+  .empty-extra {
+    display: none;
+  }
+}
+/* Dentro de un diálogo no hace falta el margen de una pantalla entera. */
+.dialog-body .empty-state {
+  margin: var(--space-4) auto;
+  padding: var(--space-4);
+}
