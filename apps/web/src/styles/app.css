@@ -49,6 +49,9 @@
   --bar-h: 36px;
   --statusbar-h: 28px;
   --pane-header-h: 30px;
+  /* Cabecera de un panel bajo y su botón: el objetivo de clic mínimo de WCAG 2.5.8 (ver PaneView.css). */
+  --pane-header-compact-h: 24px;
+  --hit-compact: 24px;
   --pane-min: 120px;
   /* Pestañas: miden según su título, entre estos dos anchos. */
   --tab-min: 96px;
@@ -135,6 +138,12 @@ button {
 }
 .workbench[data-sidebar="hidden"] {
   grid-template-columns: minmax(0, 1fr);
+}
+/* En ventanas bajas la mascota se oculta (companion.css): el carril, que solo la contiene, desaparece con ella. */
+@media (max-height: 520px) {
+  .workbench[data-sidebar="rail"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .main {
