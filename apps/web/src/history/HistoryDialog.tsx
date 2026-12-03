@@ -33,23 +33,6 @@ type Picked = {
 
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
-/** Botón de la barra de estado que abre el historial. */
-export function HistoryToggle() {
-  const app = useModel()
-  return (
-    <button
-      type="button"
-      class="status-toggle history-toggle"
-      title={es.history.openHint}
-      aria-haspopup="dialog"
-      onClick={() => app.ui.setHistoryOpen(true)}
-    >
-      <Icon name="clock" />
-      <span class="status-label">{es.history.open}</span>
-    </button>
-  )
-}
-
 /**
  * Historial de los proveedores (F4.5): sesiones anteriores agrupadas por carpeta, con filtro por proveedor, búsqueda
  * y paginación incremental, y la lectura de una sesión antigua. Todo lo que viene del historial (títulos, carpetas,

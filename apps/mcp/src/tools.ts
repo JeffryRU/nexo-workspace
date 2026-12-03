@@ -483,18 +483,25 @@ export function registerReadTools(ctx: ToolsContext): void {
           .max(LIMITS.maxHistoryCursorLength)
           .regex(/^[A-Za-z0-9_-]+$/)
           .optional(),
+        from: z
+          .enum(['start', 'end'])
+          .optional()
+          .describe(
+            'start (por omisión): desde el principio; end: la última página y el cursor va hacia atrás.',
+          ),
         limit: Limit(50),
         includeActionOutput: z.boolean().optional(),
       },
       annotations: READ_ANNOTATIONS,
     },
-    ({ provider, sessionId, cwd, cursor, limit, includeActionOutput }) =>
+    ({ provider, sessionId, cwd, cursor, from, limit, includeActionOutput }) =>
       run(ctx, 'read', 'history_read', async (client) => {
         const r = await client.call('history.read', {
           provider,
           sessionId,
           ...(cwd === undefined ? {} : { cwd }),
           ...(cursor === undefined ? {} : { cursor }),
+          ...(from === undefined ? {} : { from }),
           limit: limit ?? 20,
         })
         const blocks = simplifyBlocks(

@@ -9,9 +9,9 @@ import { sanitize } from '../text.ts'
 
 const SUBCOMMANDS = ['ls', 'show'] as const
 const LS_USAGE =
-  'nexo history ls [--provider <id>] [--cwd <ruta>] [--limit N] [--cursor <cursor>] [--all]'
+  'nexo history ls [--provider <id>] [--cwd <ruta>] [--limit N] [--from start|end] [--cursor <cursor>] [--all]'
 const SHOW_USAGE =
-  'nexo history show <proveedor> <sesión> [--cwd <ruta>] [--limit N] [--cursor <cursor>] [--all]'
+  'nexo history show <proveedor> <sesión> [--cwd <ruta>] [--limit N] [--from start|end] [--cursor <cursor>] [--all]'
 /** Tope de `--all`: las sesiones o bloques que se siguen pidiendo antes de parar. */
 const ALL_SESSIONS = 2000
 const ALL_BLOCKS = LIMITS.maxHistoryBlocks
@@ -124,9 +124,15 @@ async function historyShow(ctx: Ctx, args: string[]): Promise<void> {
     cwd: { type: 'string' },
     limit: { type: 'string' },
     cursor: { type: 'string' },
+    from: { type: 'string' },
     all: { type: 'boolean' },
   })
   const [provider, sessionId] = expectPositionals(parsed, 2, 2, SHOW_USAGE) as [string, string]
+  const fromOption = str(parsed, 'from')
+  if (fromOption !== undefined && fromOption !== 'start' && fromOption !== 'end') {
+    throw usageError('--from debe ser start o end')
+  }
+  const from: 'start' | 'end' | undefined = fromOption
   const cwdOption = str(parsed, 'cwd')
   if (cwdOption === '') throw usageError('--cwd no puede estar vacío')
   const limit = intOption(parsed, 'limit', 50, 1, LIMITS.maxHistoryBlocksPage)
@@ -137,6 +143,7 @@ async function historyShow(ctx: Ctx, args: string[]): Promise<void> {
     provider,
     sessionId,
     limit,
+    ...(from === undefined ? {} : { from }),
     ...(cwdOption === undefined ? {} : { cwd: resolve(ctx.deps.cwd(), cwdOption) }),
   }
   const client = await ctx.client()

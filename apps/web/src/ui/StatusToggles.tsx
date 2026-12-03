@@ -13,8 +13,6 @@ const warm = (name: DialogName) => ({
   onFocus: () => preload(name),
 })
 
-// Copia del botón de `HistoryToggle` (history/HistoryDialog.tsx): ese módulo es el diálogo diferido y no puede
-// importarse aquí sin volver a meterlo en el JS inicial. `status-toggles.test.tsx` comprueba que sean idénticos.
 export function HistoryToggle() {
   const app = useModel()
   return (

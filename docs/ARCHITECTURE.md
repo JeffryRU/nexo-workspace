@@ -1490,7 +1490,7 @@ tienen historial: sin la propiedad, el proveedor «no tiene historial» y nadie 
   recorrer, solo el techo de memoria de abajo. _Compatibilidad:_ el cursor cambió de `h1` a `h2`; un `h1` guardado responde
   `INVALID_PARAMS` (basta volver a pedir la primera página). Es el único cambio incompatible, y solo para un cursor viejo. `providers[]` dice, por proveedor, `ok`, `unsupported` (sin historial: Ollama,
   Antigravity, ACP sin `session/list`), `unavailable`, `timeout` o `error` (con motivo); **un proveedor caído no rompe la respuesta**.
-- `history.read { provider, sessionId, cwd?, cursor?, limit? }` → `{ provider, sessionId, blocks: { index, turn, block }[], nextCursor, total,
+- `history.read { provider, sessionId, cwd?, cursor?, from?, limit? }` → `{ provider, sessionId, blocks: { index, turn, block }[], nextCursor, total,
   truncated }`. Páginas de hasta 100 bloques y 128 KiB de JSON (se corta antes; un bloque solo siempre cabe); un bloque cuyo JSON pasa de
   600 KiB se sustituye por un aviso. La transcripción se acota a 10 000 bloques (`truncated`). Los bloques que no cumplen `BlockDraft` se
   descartan. Cursor `o<posición>`. Parámetro opcional `from: 'start' | 'end'` (aditivo; `start` por omisión): con `end` y sin cursor
@@ -1535,7 +1535,7 @@ patrón de `ProviderSessionToken`; una ficha con `..`, separadores, espacios u o
 
 ### CLI y cliente
 
-`nexo history ls [--provider] [--cwd] [--limit N] [--cursor] [--all]` y `nexo history show <proveedor> <sesión> [--cwd] [--limit N] [--cursor]
+`nexo history ls [--provider] [--cwd] [--limit N] [--cursor] [--all]` y `nexo history show <proveedor> <sesión> [--cwd] [--limit N] [--from start|end] [--cursor]
 [--all]` (con `--json` emiten el resultado de `history.list` / `history.read`; `show` reutiliza el impresor de `nexo agent attach`). Para
 reanudar: `nexo agent new --provider <id> --resume <sesión>`. `@nexo/client` ofrece `historyApi(client)` con `list`, `read`, `listAll` y
 `readAll`.
@@ -1681,7 +1681,7 @@ scroll) y se hace enfocable con el teclado mientras tiene qué desplazar.
 conversación en el documento de la sesión (el documento es solo lo que ocurre desde que se abre, con sus ids y sus índices), así que el panel
 la pide aparte: `AgentPaneModel` llama a `history.read { from: 'end' }` con la ficha y la carpeta, en cuanto el documento está vivo y **sin
 bloquear** (no espera a nada ni deshabilita el redactor), pinta la última página y, cuando la lista virtual llega arriba (`onNearStart`),
-carga la anterior con `nextCursor` y la antepone sin saltos. Esos bloques (`hist-<posición>`) son de solo lectura y se pintan con el mismo
+carga la anterior con `nextCursor` y la antepone sin saltos. Si el usuario envía antes de que llegue la primera página y esta ya trae el turno nuevo, se quita del final de la página el tramo (tipo y texto, en orden) que coincide con el principio del documento vivo, para no repetirlo. Esos bloques (`hist-<posición>`) son de solo lectura y se pintan con el mismo
 `BlockView` y el mismo estilo que los de la sesión (no se distinguen a propósito: no hay un estilo previsto para ello). `listIds()` es la
 lista del panel (conversación previa y luego el documento); `ids()` sigue siendo solo el documento, así que los saltos a un bloque de la memoria
 suman `preludeCount`. Si el proveedor no puede leer su historial (ACP solo lista; Antigravity y Ollama no tienen), o la sesión ya no existe,
@@ -2159,7 +2159,7 @@ resultado `isError` con su código (`NOT_FOUND`, `CONFLICT`...) y una pista; nun
 | `memory_search`   | `memory.search`   | Observaciones de la memoria de un proyecto (ADR 0007, punto 6).                                                                                                                         |
 | `memory_recall`   | `memory.recall`   | Texto original de un rango de bloques citado por una observación (hasta 50).                                                                                                            |
 | `history_list`    | `history.list`    | Sesiones anteriores de los proveedores por proyecto, con cursor.                                                                                                                        |
-| `history_read`    | `history.read`    | Transcripción de una sesión anterior como bloques, con cursor.                                                                                                                          |
+| `history_read`    | `history.read`    | Transcripción de una sesión anterior como bloques, con cursor y `from` (start o end).                                                                                                   |
 | `limits_status`   | `limits.status`   | Porcentaje usado y reinicio de las ventanas de cada proveedor; `refresh` consulta a los que se pueden consultar.                                                                        |
 
 **Lo que no se expone nunca**: lectura de archivos (`fs.*`: no hay herramienta que lea ni liste rutas; los `fs-sandbox` siguen siendo el único

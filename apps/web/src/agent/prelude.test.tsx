@@ -53,6 +53,23 @@ describe('panel de agente: conversación previa de una sesión reanudada', () =>
     expect(ids[40]).toBe(h.model.ids()[0])
   })
 
+  it('si la primera página ya incluye el turno nuevo (enviado antes de que llegara), no se repite en pantalla', async () => {
+    const all = [...transcript(10), userBlock(10, 'nuevo'), textBlock(11, 'respuesta nueva')]
+    const h = await mountAgent({
+      session: { resumedFrom: OLD },
+      blocks: [blocks.user(0, 'nuevo'), blocks.text(1, 'respuesta nueva')],
+      setup: (c) => serve(c, all),
+    })
+    await h.flush()
+    expect(h.model.preludeCount).toBe(10)
+    const texts = h.model
+      .listIds()
+      .map((id) => (h.model.block(id)() as { text?: string } | undefined)?.text)
+    expect(texts.filter((t) => t === 'nuevo')).toHaveLength(1)
+    expect(texts.filter((t) => t === 'respuesta nueva')).toHaveLength(1)
+    expect(texts[9]).toBe('respuesta 9')
+  })
+
   it('loadOlder antepone la página anterior sin repetir y para al llegar al principio', async () => {
     const all = transcript(100)
     const h = await mountAgent({ session: { resumedFrom: OLD }, setup: (c) => serve(c, all) })
