@@ -7,7 +7,7 @@
 // tauri.bundle.conf.json). Se construye para la plataforma que ejecuta el script (node-pty es nativo).
 import { chmod, cp, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { build } from 'esbuild'
@@ -30,11 +30,28 @@ export const EXTERNAL = ['node-pty', 'bufferutil', 'utf-8-validate']
 const REQUIRE_SHIM =
   "import { createRequire as __nexoCreateRequire } from 'node:module';const require = __nexoCreateRequire(import.meta.url);"
 
+/**
+ * El daemon se parte en trozos: lo que importa con `import()` (el SDK de Claude, ~1,8 MB de los 3,5 MB del bundle)
+ * queda en `daemon/chunk-*.mjs` y no se compila hasta que se usa, lo que acorta el arranque. Los trozos viven junto a
+ * `daemon.mjs` (no en una subcarpeta) para que `import.meta.url` apunte a la misma carpeta que antes. El
+ * `pty-host` y la CLI siguen siendo un único archivo.
+ */
+export const SPLIT_ENTRIES = new Set(['daemon/daemon.mjs'])
+
 export async function bundleEntries(root, outDir) {
   for (const [source, target] of ENTRIES) {
+    const split = SPLIT_ENTRIES.has(target)
     await build({
       entryPoints: [join(root, source)],
-      outfile: join(outDir, target),
+      ...(split
+        ? {
+            outdir: join(outDir, dirname(target)),
+            entryNames: basename(target, '.mjs'),
+            chunkNames: 'chunk-[hash]',
+            outExtension: { '.js': '.mjs' },
+            splitting: true,
+          }
+        : { outfile: join(outDir, target) }),
       bundle: true,
       platform: 'node',
       format: 'esm',
