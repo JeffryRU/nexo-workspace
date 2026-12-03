@@ -51,8 +51,6 @@ export const ICON_ROLES = [
   '.dialog-header',
   '.sidebar-header',
   '.ws-row',
-  '.empty-state',
-  '.welcome',
 ] as const
 
 export const ALIGNMENT_DEFAULTS: AlignmentOptions = {
@@ -131,9 +129,17 @@ export async function auditAlignment(
             `icono «${name}» de ${w.toFixed(1)}×${h.toFixed(1)} px: no es un tamaño --icon-*`,
           )
         const role = svg.closest(opts.roles.join(','))
-        if (role === null || role.closest('.spin, .status-running') !== null) continue
+        if (role === null || svg.closest('.spin, .status-running, .empty-state') !== null) continue
         const key = tag(role)
         bySize.set(key, (bySize.get(key) ?? new Set()).add(Math.round(w)))
+      }
+      // El icono grande de un estado vacío es siempre --icon-lg (los de sus botones son md).
+      for (const svg of document.querySelectorAll<SVGElement>('.empty-icon svg.icon')) {
+        if (!shown(svg)) continue
+        const w = Number.parseFloat(getComputedStyle(svg).width)
+        const lg = Number.parseFloat(rootStyle.getPropertyValue('--icon-lg'))
+        if (Math.abs(w - lg) > 0.1)
+          problems.push(`el icono de un estado vacío mide ${w.toFixed(1)} px y no --icon-lg`)
       }
       for (const [key, sizes] of bySize)
         if (sizes.size > 1)
