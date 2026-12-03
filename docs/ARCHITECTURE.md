@@ -190,8 +190,9 @@ y Ollama (F3) se traducen a los mismos bloques y eventos. Los esquemas viven en 
 
 ### AgentSession
 
-`{ id, provider, providerSessionId?, paneId, title?, model?, effort?, permissionMode, cwd, status, turn,
-blockCount, createdAt, updatedAt }`. `provider`, `model`, `effort` y `providerSessionId` son cadenas abiertas con
+`{ id, provider, providerSessionId?, resumedFrom?, paneId, title?, model?, effort?, permissionMode, cwd, status, turn,
+blockCount, createdAt, updatedAt }`. `resumedFrom` (opcional, aditivo) es la ficha de la sesión del historial de la que viene una
+sesión reanudada con `agent.create { resume }`: la interfaz la lee con `history.read` para pintar la conversación previa. `provider`, `model`, `effort` y `providerSessionId` son cadenas abiertas con
 forma acotada (para que un proveedor nuevo no cambie el contrato); lo que acepta cada uno lo declara su
 `ProviderCapabilities`. `permissionMode` sí es un enum normalizado: `ask`, `accept-edits`, `plan`, `bypass` (cada
 adaptador lo traduce a su modo). `status` es el `Attention` de la barra. `Pane` gana `agentSessionId?`.
@@ -1466,8 +1467,9 @@ proveedor es su adaptador (ya conoce su proceso, su ejecutable, su redactor de s
 tienen historial: sin la propiedad, el proveedor «no tiene historial» y nadie más tiene que saberlo. Aun así es un puerto aparte
 (con su falso y su suite de conformidad) y no métodos sueltos del proveedor: así se prueba y se sustituye sin tocar `open`.
 
-- `list({ cwd?, limit, signal? })` → `HistorySessionInfo[]` (`sessionId`, `title?`, `cwd?`, `createdAt?`, `updatedAt`, `messageCount?`,
-  `resumable`): como mucho `limit` sesiones y, con `cwd`, solo las de esa carpeta.
+- `list({ cwd?, limit, offset?, signal? })` → `HistorySessionInfo[]` (`sessionId`, `title?`, `cwd?`, `createdAt?`, `updatedAt`, `messageCount?`,
+  `resumable`): de la más reciente a la más antigua, saltando las `offset` primeras, como mucho `limit` sesiones y, con `cwd`, solo las de
+  esa carpeta. Devuelve menos de `limit` solo si no quedan más: así el servicio lee la lista **por tramos** en lugar de pedirla entera.
 - `read({ sessionId, cwd?, maxBlocks, signal? })` → `{ blocks: { turn, block: BlockDraft }[], truncated }`: bloques **ya normalizados**,
   producidos por el mismo traductor que las sesiones en vivo (Claude: `ClaudeTranslator`; Codex: `CodexTranslator`), de modo que una sesión
   leída y la misma sesión en vivo se ven igual. `HistoryAssembler` (core) arma los bloques a partir de los `ProviderEvent`.
@@ -1479,16 +1481,22 @@ tienen historial: sin la propiedad, el proveedor «no tiene historial» y nadie 
 ### Métodos
 
 - `history.list { provider?, cwd?, cursor?, limit? }` → `{ projects: { cwd | null, name, sessions[] }[], nextCursor | null, providers[] }`.
-  El orden es total: carpetas de la de actividad más reciente a la más antigua y, dentro, sesiones de la más reciente a la más antigua
-  (`cwd` se normaliza como en la memoria: `C:\Work\App` y `c:/work/app/` son la misma carpeta de Windows). La paginación es **por sesiones**
-  (`limit` 1–100, 50 por omisión) con un cursor opaco tipo keyset (`h1-<actividad>-<hash de carpeta>-<fecha>-<proveedor>-<ficha>`): no repite
-  ni pierde sesiones mientras los datos no cambien, y si cambian sigue siendo válido. Una carpeta puede partirse entre dos páginas (el cliente
-  junta por `cwd`; `historyApi.listAll` lo hace). `providers[]` dice, por proveedor, `ok`, `unsupported` (sin historial: Ollama,
+  El orden es total y **plano por recencia**: de la sesión más reciente a la más antigua (empates por proveedor y ficha); las sesiones
+  consecutivas de una misma carpeta de una página se agrupan en `projects` (`cwd` se normaliza como en la memoria: `C:\Work\App` y
+  `c:/work/app/` son la misma carpeta de Windows). La paginación es **por sesiones** (`limit` 1–100, 50 por omisión) con un cursor opaco
+  tipo keyset (`h2-<fecha>-<proveedor>-<ficha>`): no repite ni pierde sesiones mientras los datos no cambien, y si cambian sigue siendo
+  válido. Una carpeta aparece en varias páginas y varias veces en una (el cliente junta por `cwd`; `historyApi.listAll` lo hace), y el
+  orden de carpetas que resulta al juntar es el de su sesión más reciente. **Sin tope de 500**: no hay un máximo de sesiones que se puedan
+  recorrer, solo el techo de memoria de abajo. _Compatibilidad:_ el cursor cambió de `h1` a `h2`; un `h1` guardado responde
+  `INVALID_PARAMS` (basta volver a pedir la primera página). Es el único cambio incompatible, y solo para un cursor viejo. `providers[]` dice, por proveedor, `ok`, `unsupported` (sin historial: Ollama,
   Antigravity, ACP sin `session/list`), `unavailable`, `timeout` o `error` (con motivo); **un proveedor caído no rompe la respuesta**.
 - `history.read { provider, sessionId, cwd?, cursor?, limit? }` → `{ provider, sessionId, blocks: { index, turn, block }[], nextCursor, total,
   truncated }`. Páginas de hasta 100 bloques y 128 KiB de JSON (se corta antes; un bloque solo siempre cabe); un bloque cuyo JSON pasa de
   600 KiB se sustituye por un aviso. La transcripción se acota a 10 000 bloques (`truncated`). Los bloques que no cumplen `BlockDraft` se
-  descartan. Cursor `o<posición>`.
+  descartan. Cursor `o<posición>`. Parámetro opcional `from: 'start' | 'end'` (aditivo; `start` por omisión): con `end` y sin cursor
+  devuelve **la última página** y con `cursor: o<n>` la anterior a esa posición (los bloques de cada página salen siempre en orden y
+  `nextCursor` apunta a lo anterior, `null` al llegar al principio). Es lo que usa el panel de un agente reanudado: pinta lo último y
+  carga lo anterior al desplazar hacia arriba; las posiciones anteriores no cambian aunque la sesión siga creciendo.
 - Códigos: `NOT_FOUND` (sesión inexistente), `INVALID_PARAMS` (cursor o ficha hostiles), `PROVIDER_UNAVAILABLE` (proveedor desconocido, sin
   historial, solo-lista, fuera de plazo, caído). Los mensajes de error nunca llevan rutas ni texto del proveedor.
 
@@ -1500,11 +1508,22 @@ guarda 15 s (3 s si falló; 15 s si «no tiene historial»), las llamadas simult
 guarda 30 s (4 a la vez) para paginarla sin releerla. Cada consulta tiene plazo (10 s la lista, 30 s la lectura; `DaemonOptions.history`),
 recibe una `AbortSignal`-like y se cancela al vencer el plazo o al apagar el daemon (`close()`), lo que mata el proceso del proveedor.
 
+**Lista por tramos (sin tope de 500).** Cada proveedor (y filtro de carpeta) tiene una lista en curso (`Pool`) que se carga por tramos de
+`LIMITS.maxHistoryListChunk` (200) y solo hasta donde pide la página: la primera lista pide **un tramo** por proveedor, así que su coste no
+depende de cuántas sesiones haya. Como cada proveedor entrega de la más reciente a la más antigua, una página es exacta mientras no pase
+del _horizonte_ (la sesión más reciente que aún falta cargar de algún proveedor); si la página lo pasaría, el servicio pide otro tramo al
+proveedor que lo marca y repite. Un cursor que va más allá de lo cargado sigue cargando. La lista en curso se renueva a los 15 s si se pide
+la primera página (y se conserva 2 min sin uso mientras se pagina). Memoria acotada: `maxHistorySessionsPerProvider` (20 000) por
+proveedor, `maxHistoryPooledSessions` (60 000) en total (se descartan las listas menos usadas) y solo se guardan fichas, nunca contenido; al
+tocar el techo de un proveedor su estado dice «se muestran las N sesiones más recientes». Un tramo posterior que falla no rompe la
+respuesta: se sirve lo cargado y el estado del proveedor pasa a `error` con el motivo. Si una sesión desaparece entre dos páginas, el cursor
+sigue valiendo (es una posición, no una sesión). Codex recuerda el cursor donde terminó cada tramo para no releer desde el principio.
+
 ### Por proveedor
 
 | Proveedor   | Listar                                                                                                        | Leer                                                   | Reanudar (`agent.create { resume }`)                          |
 | ----------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------- |
-| Claude Code | SDK `listSessions({ dir, limit, includeWorktrees: false })`; el SDK lee su propio disco                       | `getSessionInfo` + `getSessionMessages`, traducidos    | `options.resume` con la ficha (UUID); el adaptador ya lo hace |
+| Claude Code | SDK `listSessions({ dir, limit, offset, includeWorktrees: false })`; el SDK lee su propio disco               | `getSessionInfo` + `getSessionMessages`, traducidos    | `options.resume` con la ficha (UUID); el adaptador ya lo hace |
 | Codex       | `thread/list` de `codex app-server` (paginado, filtro `cwd`, orígenes `cli`, `vscode`, `appServer`)           | `thread/read { includeTurns: true }`, items traducidos | `thread/resume` con el id del hilo (ya lo hacía)              |
 | ACP         | `session/list` **solo si** `agentCapabilities.sessionCapabilities.list` se anuncia en `initialize`            | no (leer exige `session/load`, que carga la sesión)    | `session/load` si el agente anuncia `loadSession`             |
 | Antigravity | no: `agy` no tiene orden para listar conversaciones (`agy --help`: solo `--conversation <id>` y `--continue`) | no                                                     | por ficha conocida (`--conversation`), sin lista              |
@@ -1633,13 +1652,14 @@ Cierra la F4: la web dibuja lo que el daemon ya sabía (`history.*` de la F4.3 y
 Un botón «Historial» en la barra de estado abre una ventana modal (`role="dialog"`, foco al abrir; Escape cierra o vuelve de una sesión a la
 lista). Tiene dos vistas:
 
-- **Lista.** `useHistoryList` pide `history.list` de 50 en 50 con `useInfiniteQuery` (cursor = `nextCursor`) y junta las páginas con
+- **Lista.** `useHistoryList` pide `history.list` (50 la primera página, 100 las siguientes) con `useInfiniteQuery` (cursor = `nextCursor`) y junta las páginas con
   `mergeProjects` (una carpeta partida entre páginas se une, una sesión repetida se descarta y el orden es el del daemon; `C:\Work\App` y
   `c:/work/app/` son la misma carpeta, como en el daemon). Agrupa por carpeta (nombre del proyecto y ruta), con el proveedor, la fecha local,
-  el número de mensajes y dos acciones por sesión: **Ver** y **Reanudar en una pestaña**, desactivadas con una explicación si el proveedor no
+  el número de mensajes y dos acciones por sesión (la lista es **virtual**: se aplana en filas, una cabecera por carpeta y una por sesión, y solo se pintan las visibles; al llegar al final pide la página siguiente, **sin botón «Cargar más»**; al cambiar la búsqueda o el proveedor vuelve arriba): **Ver** y **Reanudar en una pestaña**, desactivadas con una explicación si el proveedor no
   permite leer (`readable`) o reanudar (`resumable`). Por cada proveedor que no listó bien (`providers[]`: `unsupported`, `unavailable`, `timeout`,
   `error`) sale un aviso con su motivo, y el resto sigue funcionando.
-- **Sesión antigua.** `history.read` por páginas de 100 bloques (`useHistoryBlocks`, «Cargar más bloques»). Los bloques normalizados se
+- **Sesión antigua.** `history.read` por páginas de 100 bloques (`useHistoryBlocks`), en una lista virtual que pide la página siguiente al
+  llegar al final (sin botón). Los bloques normalizados se
   pintan con el **mismo `BlockView` del panel de agente** (Markdown seguro, diffs, acciones plegables), pero con un modelo de solo lectura
   (`createReadOnlyModel`): la sesión figura como cerrada, así que un permiso o una pregunta que quedó pendiente sale desactivado, no hay
   redactor y nada llama a `agent.send` ni a `agent.respond`. Los enlaces a archivos del texto usan el entorno Markdown de la F4.2 con la carpeta de
@@ -1647,13 +1667,25 @@ lista). Tiene dos vistas:
   carga (ni local ni remota).
 
 **Decisión: la búsqueda es del cliente.** Filtra, sin mayúsculas ni acentos, por título, nombre y carpeta **sobre lo ya cargado**; la ventana
-avisa de que «Cargar más» la amplía. Alternativa descartada: un parámetro `query` en `history.list`. Habría que recorrer todas las sesiones de
+se amplía sola: mientras haya texto de búsqueda se siguen pidiendo páginas hasta agotar el historial (aviso «Buscando en todas las sesiones…»), así que cubre todas. Alternativa descartada: un parámetro `query` en `history.list`. Habría que recorrer todas las sesiones de
 cada proveedor (un proceso por consulta en Codex y ACP) para cada pulsación de tecla, y los proveedores no filtran por texto; el daemon cachea
 la lista 15 s, así que recargar tras cada letra no ayuda. El filtro por **proveedor** sí va al daemon (`provider`), porque cambia qué procesos se
 consultan. El «primer mensaje» no viaja en la lista (solo el título que dé el proveedor, que en Codex suele serlo), así que no se busca en él.
 
-**Tope de pintado.** Con miles de sesiones solo se pintan las primeras 500 (`capSessions`), con un aviso «Se muestran 500 de N»; la búsqueda
-sigue recorriendo todas las cargadas y es el modo de llegar al resto.
+**Sin tope de pintado.** Ya no hay un máximo de 500 sesiones: la lista es virtual (con miles de sesiones solo se dibujan las filas a la
+vista) y el daemon las sirve por tramos. `VirtualList` ganó `follow={false}` (no sigue el final), `onNearStart`/`onNearEnd` (avisan cuando lo
+dibujado llega a un borde, para pedir la página siguiente), conserva lo que se mira cuando se añaden elementos **por arriba** (sin saltos de
+scroll) y se hace enfocable con el teclado mientras tiene qué desplazar.
+
+**Conversación previa al reanudar.** La sesión reanudada (`agent.create { resume }`) anuncia `resumedFrom`; el daemon no mezcla esa
+conversación en el documento de la sesión (el documento es solo lo que ocurre desde que se abre, con sus ids y sus índices), así que el panel
+la pide aparte: `AgentPaneModel` llama a `history.read { from: 'end' }` con la ficha y la carpeta, en cuanto el documento está vivo y **sin
+bloquear** (no espera a nada ni deshabilita el redactor), pinta la última página y, cuando la lista virtual llega arriba (`onNearStart`),
+carga la anterior con `nextCursor` y la antepone sin saltos. Esos bloques (`hist-<posición>`) son de solo lectura y se pintan con el mismo
+`BlockView` y el mismo estilo que los de la sesión (no se distinguen a propósito: no hay un estilo previsto para ello). `listIds()` es la
+lista del panel (conversación previa y luego el documento); `ids()` sigue siendo solo el documento, así que los saltos a un bloque de la memoria
+suman `preludeCount`. Si el proveedor no puede leer su historial (ACP solo lista; Antigravity y Ollama no tienen), o la sesión ya no existe,
+el panel queda como antes, sin aviso. Al enviar un mensaje la lista baja al final aunque se estuviera leyendo lo anterior.
 
 **Reanudar.** `actions.resumeInNewTab`: `tab.create` + `pane.split { kind: 'agent' }` + cerrar el panel inicial + `agent.create { paneId, provider,
 resume, cwd }`, y enfoca el panel. Mientras se reanuda el botón se desactiva (dos clics seguidos crean una sola pestaña). Si el daemon rechaza
@@ -1685,7 +1717,12 @@ escapes; ids y fechas raros; 2000 sesiones; cerrar con la lectura en curso; rean
 infinitos; fechas inválidas; una avalancha de 3000 `limits.updated`; respuestas vacías o que fallan), de propiedades (fast-check) del agrupado,
 filtrado y recorte del historial y del resumen, los umbrales y el formato de los límites (`view*.test.ts`), y E2E con el daemon real y el Codex
 falso (`e2e/history.spec.ts`): lista por proyecto, búsqueda, sesión antigua con texto hostil, enlace que abre el visor, reanudar en una pestaña,
-proveedor sin historial, e indicador que sale de la consulta y cambia con el aviso de una sesión. Capturas: `docs/capturas/f4-5-*.png`
+proveedor sin historial, e indicador que sale de la consulta y cambia con el aviso de una sesión. Para #102: unitarias, adversariales y de
+propiedades del paginado por tramos (`history-service.paging.test.ts`, `history-paging*.test.ts`: cursores hostiles, sesiones que desaparecen entre
+páginas, páginas vacías, un tramo que falla, las páginas juntas = la lista completa), de `history.read` hacia atrás, de `VirtualList` (bordes,
+añadir por arriba sin saltos), del panel de un agente reanudado (`prelude.test.tsx`) y E2E «historial → reanudar → ver la conversación previa
+→ escribir», más de 500 sesiones y sesión de 500 mensajes por páginas (`e2e/historial-reanudar.spec.ts`, con alineación y axe a 1280×720 y
+480×360) y una prueba de rendimiento con 2 000 sesiones (`e2e/perf.spec.ts`, límites `NEXO_PERF_HISTORY_FIRST_MS` y `NEXO_PERF_HISTORY_RESUME_MS`). Capturas: `docs/capturas/f4-5-*.png`
 (`NEXO_CAPTURAS=1 pnpm e2e -g capturas`).
 
 ## Protocolo (v1)

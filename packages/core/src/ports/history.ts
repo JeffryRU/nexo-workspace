@@ -43,8 +43,10 @@ export type HistorySessionInfo = {
 export type HistoryListRequest = {
   /** Solo las sesiones de esta carpeta. */
   cwd?: string
-  /** Máximo de sesiones a devolver (las más recientes). */
+  /** Máximo de sesiones a devolver. */
   limit: number
+  /** Sesiones más recientes que se saltan (0 por omisión): sirve para leer la lista por tramos. */
+  offset?: number
   signal?: AbortSignalLike
 }
 
@@ -70,7 +72,8 @@ export type HistoryTranscript = {
  * Historial de sesiones de un proveedor (F4.3), con la API del propio proveedor. Es una capacidad opcional de
  * `AgentProviderPort` (`history`): Ollama y Antigravity no la tienen y ACP solo si el agente anuncia
  * `session/list`. Contrato (lo comprueba la suite de conformidad):
- * - `list` devuelve como mucho `limit` sesiones con `sessionId`, `updatedAt` y `resumable`; con `cwd`, solo las
+ * - `list` devuelve, de la más reciente a la más antigua y saltando las `offset` primeras, como mucho `limit`
+ *   sesiones; devuelve menos de `limit` solo si no quedan más (el servicio lo toma como el final de la lista). Cada una lleva `sessionId`, `updatedAt` y `resumable`; con `cwd`, solo las
  *   de esa carpeta. Rechaza solo con `HistoryError`; con la señal ya abortada, `ABORTED`.
  * - `read` devuelve los bloques ya normalizados (un `user` por mensaje del usuario, `text`, `reasoning`,
  *   `action`...), como mucho `maxBlocks`. Una sesión que no existe rechaza con `NOT_FOUND`; una ficha hostil

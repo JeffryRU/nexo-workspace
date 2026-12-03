@@ -28,6 +28,7 @@ export default defineConfig({
         'agent.spec.ts',
         'memory.spec.ts',
         'history.spec.ts',
+        'historial-reanudar.spec.ts',
         'viewer.spec.ts',
         'companion.spec.ts',
         'pulido.spec.ts',

@@ -105,6 +105,7 @@ type Entry = {
   providerId: string
   paneId: PaneId
   providerSessionId?: string
+  resumedFrom?: ProviderSessionToken
   title?: string
   model?: string
   effort?: string
@@ -397,6 +398,7 @@ export class AgentService {
       providerId: port.id,
       paneId: params.paneId,
       ...(token.success ? { providerSessionId: token.data } : {}),
+      ...(params.resume === undefined ? {} : { resumedFrom: params.resume }),
       ...(params.model === undefined ? {} : { model: params.model }),
       ...(params.effort === undefined ? {} : { effort: params.effort }),
       permissionMode: params.permissionMode ?? 'ask',
@@ -604,6 +606,7 @@ export class AgentService {
       id: e.id,
       provider: e.providerId,
       ...(e.providerSessionId === undefined ? {} : { providerSessionId: e.providerSessionId }),
+      ...(e.resumedFrom === undefined ? {} : { resumedFrom: e.resumedFrom }),
       paneId: e.paneId,
       ...(e.title === undefined ? {} : { title: e.title }),
       ...(e.model === undefined ? {} : { model: e.model }),

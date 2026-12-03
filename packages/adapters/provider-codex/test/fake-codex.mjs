@@ -22,7 +22,7 @@ if (process.argv[2] !== 'app-server') {
   process.exit(2)
 }
 
-const threadId = randomUUID()
+let threadId = randomUUID()
 let turnCount = 0
 // `developerInstructions` de thread/start (la memoria inyectada); lo devuelve el turno `memoria`.
 let instructions = ''
@@ -637,6 +637,8 @@ function handle(msg) {
     case 'thread/resume':
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-/.test(params?.threadId ?? ''))
         return fail(-32600, `no rollout found for thread id ${params?.threadId}`)
+      // Una sesión reanudada sigue en el mismo hilo: los avisos de los turnos llevan su id.
+      threadId = params.threadId
       return reply({
         thread: { id: params.threadId },
         model: 'gpt-fake',

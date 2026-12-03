@@ -2,20 +2,19 @@ import { type HistoryProject, type HistorySession, LIMITS, sanitizeBodyText } fr
 import { normalizeProjectPath } from './memory-model.ts'
 
 /**
- * Orden y paginación del historial (F4.3), puros. El orden es total: carpetas de la más reciente a la más antigua
- * (por su sesión más reciente) y, dentro de cada una, sesiones de la más reciente a la más antigua; así una
- * carpeta ocupa un tramo contiguo y la paginación por cursor (keyset) no repite ni pierde sesiones mientras los
- * datos no cambien. Si cambian entre páginas, el cursor sigue siendo válido (continúa «después de» esa posición).
+ * Orden y paginación del historial, puros. El orden es total y plano: de la sesión más reciente a la más antigua
+ * (empates por proveedor e id). Así cada proveedor, que ya entrega sus sesiones de la más reciente a la más
+ * antigua, se puede ir leyendo por tramos sin conocer todas sus sesiones: una página es exacta mientras no pase del
+ * «horizonte» (la sesión más reciente que aún falta cargar de algún proveedor). La paginación por cursor (keyset)
+ * no repite ni pierde sesiones mientras los datos no cambien y, si cambian, el cursor sigue siendo válido. La
+ * respuesta agrupa por carpeta las sesiones consecutivas de una página; el cliente junta por `cwd`.
  */
 
 export const NO_FOLDER_NAME = '(sin carpeta)'
 
-/** Posición de una sesión en el orden. `h` es un hash de la carpeta: el cursor no lleva la ruta entera. */
+/** Posición de una sesión en el orden. */
 export type HistoryOrderKey = {
-  /** Actividad más reciente de la carpeta. */
-  m: number
-  /** Hash FNV-1a de la carpeta normalizada (0 = sin carpeta). */
-  h: number
+  /** Última actividad (ms). */
   u: number
   p: string
   i: string
@@ -25,56 +24,20 @@ export function projectKeyOf(cwd: string | undefined): string | null {
   return cwd === undefined ? null : normalizeProjectPath(cwd)
 }
 
-function fnv1a(text: string): number {
-  let h = 0x811c9dc5
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i)
-    h = Math.imul(h, 0x01000193) >>> 0
-  }
-  return h >>> 0
+export function keyOfSession(s: Pick<HistorySession, 'updatedAt' | 'provider' | 'sessionId'>) {
+  return { u: s.updatedAt, p: s.provider, i: s.sessionId } satisfies HistoryOrderKey
 }
 
-function compareKeys(a: HistoryOrderKey, b: HistoryOrderKey): number {
-  if (a.m !== b.m) return b.m - a.m
-  if (a.h !== b.h) return a.h - b.h
+/** Negativo si `a` va antes que `b` en el orden (más reciente primero). */
+export function compareKeys(a: HistoryOrderKey, b: HistoryOrderKey): number {
   if (a.u !== b.u) return b.u - a.u
   if (a.p !== b.p) return a.p < b.p ? -1 : 1
   if (a.i !== b.i) return a.i < b.i ? -1 : 1
   return 0
 }
 
-type Ordered = { session: HistorySession; project: string | null; key: HistoryOrderKey }
-
-export function orderHistory(sessions: readonly HistorySession[]): Ordered[] {
-  const newest = new Map<string, number>()
-  const items = sessions.map((session) => {
-    const project = projectKeyOf(session.cwd)
-    const name = project ?? ''
-    newest.set(name, Math.max(newest.get(name) ?? 0, session.updatedAt))
-    return { session, project }
-  })
-  const out: Ordered[] = items.map(({ session, project }) => ({
-    session,
-    project,
-    key: {
-      m: newest.get(project ?? '') ?? session.updatedAt,
-      h: project === null ? 0 : fnv1a(project),
-      u: session.updatedAt,
-      p: session.provider,
-      i: session.sessionId,
-    },
-  }))
-  out.sort((a, b) => {
-    const c = compareKeys(a.key, b.key)
-    if (c !== 0) return c
-    // Dos carpetas con el mismo hash y la misma actividad (improbable): se mantienen contiguas.
-    return (a.project ?? '') < (b.project ?? '')
-      ? -1
-      : (a.project ?? '') > (b.project ?? '')
-        ? 1
-        : 0
-  })
-  return out
+export function orderSessions(sessions: readonly HistorySession[]): HistorySession[] {
+  return [...sessions].sort((a, b) => compareKeys(keyOfSession(a), keyOfSession(b)))
 }
 
 // ---- cursor ----
@@ -100,7 +63,7 @@ function unescapeField(value: string): string | undefined {
 }
 
 export function encodeHistoryCursor(key: HistoryOrderKey): string {
-  return ['h1', key.m, key.h, key.u, escapeField(key.p), escapeField(key.i)].join('-')
+  return ['h2', key.u, escapeField(key.p), escapeField(key.i)].join('-')
 }
 
 const UINT = /^\d{1,16}$/
@@ -108,17 +71,14 @@ const UINT = /^\d{1,16}$/
 /** `undefined` si el texto no es un cursor emitido por `encodeHistoryCursor` (hostil, truncado, de otra versión). */
 export function decodeHistoryCursor(cursor: string): HistoryOrderKey | undefined {
   const parts = cursor.split('-')
-  if (parts.length !== 6 || parts[0] !== 'h1') return undefined
-  const [, m, h, u, p, i] = parts as [string, string, string, string, string, string]
-  if (!UINT.test(m) || !UINT.test(h) || !UINT.test(u)) return undefined
+  if (parts.length !== 4 || parts[0] !== 'h2') return undefined
+  const [, u, p, i] = parts as [string, string, string, string]
+  if (!UINT.test(u)) return undefined
   const provider = unescapeField(p)
   const id = unescapeField(i)
-  if (provider === undefined || id === undefined) return undefined
-  const key = { m: Number(m), h: Number(h), u: Number(u), p: provider, i: id }
-  if (![key.m, key.h, key.u].every((n) => Number.isSafeInteger(n)) || key.h > 0xffffffff) {
-    return undefined
-  }
-  return key
+  if (provider === undefined || id === undefined || provider === '' || id === '') return undefined
+  const key = { u: Number(u), p: provider, i: id }
+  return Number.isSafeInteger(key.u) ? key : undefined
 }
 
 /** Nombre para mostrar de una carpeta: su último segmento, sin caracteres de control. */
@@ -134,43 +94,58 @@ export function projectDisplayName(cwd: string | null): string {
   return (clean === '' ? NO_FOLDER_NAME : clean).slice(0, LIMITS.maxTitleLength)
 }
 
-export type HistoryPage = { projects: HistoryProject[]; nextCursor: string | null; total: number }
+export type HistoryPage = {
+  projects: HistoryProject[]
+  nextCursor: string | null
+  /** Sesiones conocidas (las que se pueden servir ahora). */
+  total: number
+  /** `false` si, por el horizonte, aún no hay sesiones fiables suficientes para esta página: hay que cargar más. */
+  satisfied: boolean
+}
 
-/** Una página de `limit` sesiones a partir de `cursor` (exclusivo), agrupadas por carpeta. */
+/**
+ * Una página de `limit` sesiones a partir de `cursor` (exclusivo). Con `horizon`, solo cuentan las sesiones que no van
+ * después de él (las demás todavía no son fiables) y la página es `satisfied` si hay `limit + 1` de ellas (la
+ * siguiente decide si hay `nextCursor`); si no lo es, la página sale con lo que haya y el servicio carga otro tramo.
+ */
 export function pageHistory(
   sessions: readonly HistorySession[],
-  options: { cursor?: HistoryOrderKey; limit: number },
+  options: { cursor?: HistoryOrderKey; limit: number; horizon?: HistoryOrderKey },
 ): HistoryPage {
-  const ordered = orderHistory(sessions)
   const limit = Math.max(1, Math.min(options.limit, LIMITS.maxHistoryPage))
+  const { horizon, cursor } = options
+  const ordered = orderSessions(sessions).filter(
+    (s) => horizon === undefined || compareKeys(keyOfSession(s), horizon) <= 0,
+  )
   let start = 0
-  if (options.cursor !== undefined) {
-    const after = options.cursor
-    start = ordered.findIndex((o) => compareKeys(o.key, after) > 0)
+  if (cursor !== undefined) {
+    start = ordered.findIndex((s) => compareKeys(keyOfSession(s), cursor) > 0)
     if (start < 0) start = ordered.length
   }
   const page = ordered.slice(start, start + limit)
+  const more = start + limit < ordered.length
   const projects: HistoryProject[] = []
   let currentKey: string | null | undefined
-  for (const item of page) {
+  for (const session of page) {
+    const project = projectKeyOf(session.cwd)
     const last = projects[projects.length - 1]
-    if (last !== undefined && currentKey === item.project) {
-      last.sessions.push(item.session)
+    if (last !== undefined && currentKey === project) {
+      last.sessions.push(session)
       continue
     }
-    currentKey = item.project
+    currentKey = project
     projects.push({
-      cwd: item.session.cwd ?? null,
-      name: projectDisplayName(item.project === null ? null : (item.session.cwd ?? null)),
-      sessions: [item.session],
+      cwd: session.cwd ?? null,
+      name: projectDisplayName(project === null ? null : (session.cwd ?? null)),
+      sessions: [session],
     })
   }
   const lastItem = page[page.length - 1]
-  const more = start + limit < ordered.length && lastItem !== undefined
   return {
     projects,
-    nextCursor: more ? encodeHistoryCursor(lastItem.key) : null,
+    nextCursor: more && lastItem !== undefined ? encodeHistoryCursor(keyOfSession(lastItem)) : null,
     total: ordered.length,
+    satisfied: horizon === undefined || more,
   }
 }
 

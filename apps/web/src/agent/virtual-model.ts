@@ -45,6 +45,10 @@ export class VirtualModel {
     }
   }
 
+  idAt(i: number): string | undefined {
+    return this.#ids[i]
+  }
+
   indexOf(id: string): number {
     return this.#ids.indexOf(id)
   }

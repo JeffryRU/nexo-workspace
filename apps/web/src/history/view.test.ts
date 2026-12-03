@@ -3,9 +3,9 @@ import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { groupByCwd, hblock, hs, userBlock } from './test-helpers.ts'
 import {
-  capSessions,
   countSessions,
   filterProjects,
+  flattenRows,
   formatLocalWhen,
   historyBlockId,
   mergeBlocks,
@@ -61,12 +61,14 @@ describe('filterProjects y capSessions', () => {
   it('una carpeta que coincide muestra todas sus sesiones', () => {
     expect(countSessions(filterProjects(projects, 'app'))).toBe(2)
   })
-  it('capSessions corta por sesiones sin dejar carpetas vacías', () => {
-    const capped = capSessions(projects, 2)
-    expect(countSessions(capped)).toBe(2)
-    expect(capSessions(projects, 0)).toEqual([])
-    expect(capSessions(projects, -5)).toEqual([])
-    expect(capSessions(projects, 99)).toEqual(projects)
+  it('flattenRows pone una cabecera por carpeta seguida de sus sesiones, con claves únicas', () => {
+    const rows = flattenRows(projects)
+    expect(rows.filter((r) => r.kind === 'head')).toHaveLength(projects.length)
+    expect(rows.filter((r) => r.kind === 'session')).toHaveLength(countSessions(projects))
+    expect(new Set(rows.map((r) => r.key)).size).toBe(rows.length)
+    expect(rows[0]?.kind).toBe('head')
+    expect(flattenRows([])).toEqual([])
+    expect(flattenRows([{ cwd: '/x', name: 'x', sessions: [] }])).toEqual([])
   })
 })
 
@@ -162,15 +164,16 @@ describe('propiedades (fast-check)', () => {
     )
   })
 
-  it('capSessions: exactamente min(max, total) sesiones y es un prefijo', () => {
+  it('flattenRows: tantas filas de sesión como sesiones, en el mismo orden, y claves únicas', () => {
     fc.assert(
-      fc.property(pagesArb, fc.integer({ min: -3, max: 60 }), (pages, max) => {
+      fc.property(pagesArb, (pages) => {
         const merged = mergeProjects(pages)
-        const capped = capSessions(merged, max)
-        expect(countSessions(capped)).toBe(Math.min(Math.max(0, max), countSessions(merged)))
-        const flat = (ps: HistoryProject[]) =>
-          ps.flatMap((p) => p.sessions.map((s) => s.sessionId + s.provider))
-        expect(flat(capped)).toEqual(flat(merged).slice(0, flat(capped).length))
+        const rows = flattenRows(merged)
+        const sessions = rows.flatMap((r) => (r.kind === 'session' ? [r.session] : []))
+        expect(sessions.map((x) => x.sessionId + x.provider)).toEqual(
+          merged.flatMap((p) => p.sessions.map((x) => x.sessionId + x.provider)),
+        )
+        expect(new Set(rows.map((r) => r.key)).size).toBe(rows.length)
       }),
     )
   })

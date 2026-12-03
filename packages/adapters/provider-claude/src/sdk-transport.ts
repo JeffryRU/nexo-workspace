@@ -185,7 +185,7 @@ class SdkTransport implements ClaudeTransport {
     }
   }
 
-  async listSessions(o: { cwd?: string; limit: number }): Promise<unknown[]> {
+  async listSessions(o: { cwd?: string; limit: number; offset?: number }): Promise<unknown[]> {
     const sdk = await this.#load()
     if (sdk.listSessions === undefined) {
       throw new TransportError('UNAVAILABLE', 'este SDK de Claude no lista sesiones')
@@ -193,6 +193,7 @@ class SdkTransport implements ClaudeTransport {
     return sdk.listSessions({
       ...(o.cwd === undefined ? {} : { dir: o.cwd }),
       limit: o.limit,
+      ...(o.offset === undefined || o.offset === 0 ? {} : { offset: o.offset }),
       includeWorktrees: false,
     })
   }

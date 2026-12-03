@@ -23,6 +23,8 @@ export const HISTORY_SOURCE_KINDS = ['cli', 'vscode', 'appServer'] as const
 
 const PAGE = 100
 const MAX_PAGES = 20
+/** Carpetas cuyo último cursor se recuerda. */
+const MAX_RESUME = 16
 
 const Thread = z.looseObject({
   id: z.string(),
@@ -69,54 +71,96 @@ export class CodexHistory implements HistoryPort {
   readonly providerId = 'codex'
   readonly canRead = true
   readonly #deps: CodexHistoryDeps
+  /** Cursor de `thread/list` donde terminó el último tramo pedido, por carpeta. */
+  readonly #resume = new Map<string, { offset: number; cursor: string }>()
 
   constructor(deps: CodexHistoryDeps) {
     this.#deps = deps
   }
 
   async list(request: HistoryListRequest): Promise<HistorySessionInfo[]> {
+    const offset = Math.max(0, request.offset ?? 0)
+    const key = request.cwd ?? ''
     return this.#withClient(request.signal, async (client) => {
-      const out: HistorySessionInfo[] = []
-      let cursor: string | undefined
-      for (let page = 0; page < MAX_PAGES && out.length < request.limit; page++) {
-        const res = await client.call(
-          'thread/list',
-          {
-            limit: Math.min(PAGE, request.limit - out.length),
-            archived: false,
-            sortKey: 'updated_at',
-            sortDirection: 'desc',
-            sourceKinds: [...HISTORY_SOURCE_KINDS],
-            ...(cursor === undefined ? {} : { cursor }),
-            ...(request.cwd === undefined ? {} : { cwd: request.cwd }),
-          },
-          ThreadList,
-          this.#deps.requestTimeoutMs,
-        )
-        for (const item of res.data) {
-          const t = Thread.safeParse(item)
-          if (!t.success || !CODEX_THREAD_ID.test(t.data.id)) continue
-          const updatedAt = secondsToMs(t.data.updatedAt) ?? secondsToMs(t.data.createdAt)
-          if (updatedAt === undefined) continue
-          const title = line(t.data.name ?? t.data.preview ?? '', LIMITS.maxTitleLength)
-          const createdAt = secondsToMs(t.data.createdAt)
-          out.push({
-            sessionId: t.data.id,
-            ...(title === '' ? {} : { title: this.#deps.redact(title) }),
-            ...(t.data.cwd === null || t.data.cwd === undefined || t.data.cwd === ''
-              ? {}
-              : { cwd: t.data.cwd }),
-            ...(createdAt === undefined ? {} : { createdAt }),
-            updatedAt,
-            resumable: true,
-          })
-          if (out.length >= request.limit) break
+      // El tramo siguiente de una lista que se lee por tramos sigue desde el cursor donde terminó el anterior, en vez de
+      // volver a recorrer desde el principio todo lo ya leído. Si el servidor no lo acepta, se recorre entero.
+      const memo = offset > 0 ? this.#resume.get(key) : undefined
+      if (memo !== undefined && memo.offset === offset) {
+        try {
+          return await this.#listFrom(client, request, memo.cursor, 0)
+        } catch (error) {
+          if (!(error instanceof RpcError)) throw error
+          this.#resume.delete(key)
         }
-        if (res.nextCursor === null || res.nextCursor === undefined || res.nextCursor === '') break
-        cursor = res.nextCursor
       }
-      return out
+      return this.#listFrom(client, request, undefined, offset)
     })
+  }
+
+  async #listFrom(
+    client: CodexClient,
+    request: HistoryListRequest,
+    from: string | undefined,
+    skip: number,
+  ): Promise<HistorySessionInfo[]> {
+    const out: HistorySessionInfo[] = []
+    let cursor = from
+    let toSkip = skip
+    const startOffset = Math.max(0, request.offset ?? 0)
+    let received = 0
+    let next: string | undefined
+    const maxPages = MAX_PAGES + Math.ceil(toSkip / PAGE)
+    for (let page = 0; page < maxPages && out.length < request.limit; page++) {
+      const res = await client.call(
+        'thread/list',
+        {
+          limit: Math.min(PAGE, toSkip + request.limit - out.length),
+          archived: false,
+          sortKey: 'updated_at',
+          sortDirection: 'desc',
+          sourceKinds: [...HISTORY_SOURCE_KINDS],
+          ...(cursor === undefined ? {} : { cursor }),
+          ...(request.cwd === undefined ? {} : { cwd: request.cwd }),
+        },
+        ThreadList,
+        this.#deps.requestTimeoutMs,
+      )
+      received += res.data.length
+      for (const item of res.data) {
+        const t = Thread.safeParse(item)
+        if (!t.success || !CODEX_THREAD_ID.test(t.data.id)) continue
+        const updatedAt = secondsToMs(t.data.updatedAt) ?? secondsToMs(t.data.createdAt)
+        if (updatedAt === undefined) continue
+        if (toSkip > 0) {
+          toSkip--
+          continue
+        }
+        const title = line(t.data.name ?? t.data.preview ?? '', LIMITS.maxTitleLength)
+        const createdAt = secondsToMs(t.data.createdAt)
+        out.push({
+          sessionId: t.data.id,
+          ...(title === '' ? {} : { title: this.#deps.redact(title) }),
+          ...(t.data.cwd === null || t.data.cwd === undefined || t.data.cwd === ''
+            ? {}
+            : { cwd: t.data.cwd }),
+          ...(createdAt === undefined ? {} : { createdAt }),
+          updatedAt,
+          resumable: true,
+        })
+        if (out.length >= request.limit) break
+      }
+      next = res.nextCursor ?? undefined
+      if (next === undefined || next === '') break
+      cursor = next
+    }
+    const memoKey = request.cwd ?? ''
+    // Solo se recuerda si lo leído cuadra exactamente con lo pedido (sin entradas descartadas ni sobrantes).
+    if (next !== undefined && next !== '' && received === skip + out.length) {
+      if (this.#resume.size >= MAX_RESUME)
+        this.#resume.delete(this.#resume.keys().next().value as string)
+      this.#resume.set(memoKey, { offset: startOffset + out.length, cursor: next })
+    } else this.#resume.delete(memoKey)
+    return out
   }
 
   async read(request: HistoryReadRequest): Promise<HistoryTranscript> {

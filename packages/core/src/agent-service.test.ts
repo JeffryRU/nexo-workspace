@@ -94,6 +94,20 @@ describe('AgentService: sesiones', () => {
     expect(t.service.list()).toEqual({ sessions: [session] })
   })
 
+  it('una sesión reanudada anuncia de cuál del historial viene; una nueva, no', async () => {
+    const t = await bootAgentHarness()
+    t.provider.rememberSession('sesion-vieja-1')
+    const { session } = await t.service.create({
+      paneId: t.paneId,
+      provider: 'fake',
+      resume: 'sesion-vieja-1',
+    })
+    expect(session.resumedFrom).toBe('sesion-vieja-1')
+    expect(t.service.list().sessions[0]?.resumedFrom).toBe('sesion-vieja-1')
+    const fresh = await bootAgentHarness()
+    expect((await fresh.create()).session.resumedFrom).toBeUndefined()
+  })
+
   it('rechaza proveedor desconocido, panel inexistente, panel de terminal y segunda sesión', async () => {
     const t = await bootAgentHarness()
     const terminalPane = t.tab.panes[0]?.id as typeof t.paneId

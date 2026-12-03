@@ -1,7 +1,8 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { CDPSession, Page } from '@playwright/test'
+import { startWithThreads, syntheticThread } from './hilos.ts'
 import {
   multiProviderEnv,
   STREAMING_PROVIDERS,
@@ -604,4 +605,100 @@ test('xterm se descarga aparte del módulo de entrada y las terminales siguen fu
   await expect.poll(() => bufferText(app, paneId), { timeout: 20_000 }).not.toBeNull()
   // La terminal vive en un módulo distinto al de entrada.
   expect(new Set(loaded).size).toBeGreaterThan(1)
+})
+
+// Historial a gran escala (#102): 2 000 sesiones sintéticas, 40 de ellas con 500 mensajes. El tiempo hasta la primera
+// lista no depende de cuántas sesiones haya (solo se pide un tramo), cargarlas todas se hace al desplazar y la
+// transcripción de una sesión larga sale al reanudar sin esperar a leerla entera.
+const HISTORY_FIRST_MAX_MS = Number(process.env.NEXO_PERF_HISTORY_FIRST_MS ?? '1500')
+const HISTORY_RESUME_MAX_MS = Number(process.env.NEXO_PERF_HISTORY_RESUME_MS ?? '3000')
+
+test('historial con 2 000 sesiones: primera lista, cargar todas, reanudar y sesión de 500 mensajes', async ({
+  app,
+}) => {
+  test.setTimeout(300_000)
+  const s = await startWithThreads((dir) =>
+    Array.from({ length: 2000 }, (_, i) =>
+      syntheticThread({
+        cwd: dir,
+        title: `Sesión ${i + 1}`,
+        minutesAgo: i + 1,
+        // 40 sesiones largas (500 mensajes = 250 turnos) repartidas entre las 2 000.
+        turns: i % 50 === 0 ? 250 : 1,
+      }),
+    ),
+  )
+  try {
+    await app.goto(s.stack.url())
+    await expect(app.getByRole('tab', { name: 'base' })).toBeVisible()
+    const dialog = app.getByRole('dialog', { name: 'Historial' })
+    const scrollUntil = async (
+      target: ReturnType<typeof dialog.locator>,
+      edge: 'top' | 'bottom',
+    ) => {
+      const t = performance.now()
+      await expect(async () => {
+        if (await target.first().isVisible()) return
+        await dialog.locator('.vlist').evaluate((el, to) => {
+          el.scrollTop = to === 'top' ? 0 : el.scrollHeight
+        }, edge)
+        await expect(target.first()).toBeVisible({ timeout: 500 })
+      }).toPass({ timeout: 120_000, intervals: [50, 100, 200] })
+      return Math.round(performance.now() - t)
+    }
+
+    const t0 = performance.now()
+    await app.getByRole('button', { name: 'Historial' }).click()
+    await expect(dialog.locator('.history-session').first()).toBeVisible()
+    const firstListMs = Math.round(performance.now() - t0)
+
+    const allMs = await scrollUntil(dialog.getByText('Sesión 2000', { exact: true }), 'bottom')
+
+    // Sesión larga en solo lectura: hasta ver su último mensaje desplazando.
+    await dialog.getByRole('searchbox', { name: 'Buscar' }).fill('sesion 1')
+    const long = dialog
+      .locator('.history-session')
+      .filter({ has: app.getByText('Sesión 1', { exact: true }) })
+    await expect(long).toBeVisible()
+    await long.getByRole('button', { name: 'Ver' }).click()
+    const t1 = performance.now()
+    await expect(dialog.getByText('pregunta 1', { exact: true })).toBeVisible()
+    const longFirstMs = Math.round(performance.now() - t1)
+    const longAllMs = await scrollUntil(
+      dialog.getByText('respuesta 250', { exact: true }),
+      'bottom',
+    )
+    await dialog.getByRole('button', { name: 'Volver a la lista' }).click()
+
+    // Reanudar la sesión larga: hasta ver su última respuesta en el panel.
+    const row = dialog
+      .locator('.history-session')
+      .filter({ has: app.getByText('Sesión 1', { exact: true }) })
+    const t2 = performance.now()
+    await row.getByRole('button', { name: 'Reanudar en una pestaña' }).click()
+    await expect(
+      app.locator('.agent-panel:visible').getByText('respuesta 250', { exact: true }),
+    ).toBeVisible()
+    const resumeMs = Math.round(performance.now() - t2)
+
+    const result = {
+      sessions: 2000,
+      longSessions: 40,
+      messagesPerLongSession: 500,
+      firstListMs,
+      loadAllByScrollingMs: allMs,
+      longSessionFirstBlocksMs: longFirstMs,
+      longSessionAllByScrollingMs: longAllMs,
+      resumeToTranscriptMs: resumeMs,
+      limitFirstListMs: HISTORY_FIRST_MAX_MS,
+      limitResumeMs: HISTORY_RESUME_MAX_MS,
+    }
+    save('history-2000', result)
+    console.log(`historial 2 000 sesiones: ${JSON.stringify(result)}`)
+    expect(firstListMs).toBeLessThan(HISTORY_FIRST_MAX_MS)
+    expect(resumeMs).toBeLessThan(HISTORY_RESUME_MAX_MS)
+  } finally {
+    await s.stack.dispose()
+    rmSync(s.tmp, { recursive: true, force: true })
+  }
 })

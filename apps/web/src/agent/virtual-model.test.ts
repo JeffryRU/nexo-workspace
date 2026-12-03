@@ -101,3 +101,29 @@ describe('VirtualModel', () => {
     expect(performance.now() - t).toBeLessThan(1500)
   })
 })
+
+describe('VirtualModel: elementos añadidos por arriba', () => {
+  it('idAt devuelve el id de una posición y nada fuera de rango', () => {
+    const m = new VirtualModel(() => 10)
+    m.setIds(ids(5))
+    expect(m.idAt(0)).toBe('b0')
+    expect(m.idAt(4)).toBe('b4')
+    expect(m.idAt(5)).toBeUndefined()
+    expect(m.idAt(-1)).toBeUndefined()
+  })
+
+  it('conserva las medidas de los elementos que ya estaban y el total suma las nuevas estimas', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 40 }), fc.integer({ min: 1, max: 40 }), (a, b) => {
+        const m = new VirtualModel(() => 50)
+        const old = ids(a + b).slice(b)
+        m.setIds(old)
+        for (const id of old) m.measure(id, 80)
+        m.setIds(ids(a + b))
+        expect(m.total).toBe(b * 50 + a * 80)
+        const anchor = old[0] as string
+        expect(m.offsetOf(m.indexOf(anchor))).toBe(b * 50)
+      }),
+    )
+  })
+})

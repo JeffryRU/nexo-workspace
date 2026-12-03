@@ -10,7 +10,7 @@ function transportWith(messages: unknown[], list: unknown[] = []): ClaudeTranspo
     start: async () => {
       throw new Error('no')
     },
-    listSessions: async () => list,
+    listSessions: async (o) => list.slice(o.offset ?? 0, (o.offset ?? 0) + o.limit),
     readSession: async () => ({ exists: true, messages }),
   }
 }

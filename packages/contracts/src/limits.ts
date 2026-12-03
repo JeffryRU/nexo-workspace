@@ -78,8 +78,15 @@ export const LIMITS = {
   // Historial de los proveedores (F4.3, `history.*`).
   /** Sesiones por página de `history.list`. */
   maxHistoryPage: 100,
-  /** Sesiones que se piden como máximo a cada proveedor por listado (lo demás se ignora). */
-  maxHistorySessionsPerProvider: 500,
+  /**
+   * Sesiones que se cargan como máximo de cada proveedor (y carpeta) en memoria: techo de memoria, no de lo que se ve.
+   * Se piden por tramos de `maxHistoryListChunk` según se pagina, así que solo se llega aquí al bajar hasta el final.
+   */
+  maxHistorySessionsPerProvider: 20_000,
+  /** Sesiones que se piden a un proveedor en cada tramo (la primera lista solo pide uno). */
+  maxHistoryListChunk: 200,
+  /** Sesiones guardadas a la vez en las listas en caché del daemon (se descartan las menos usadas). */
+  maxHistoryPooledSessions: 60_000,
   /** Bloques por página de `history.read` (además del tope de bytes de la página). */
   maxHistoryBlocksPage: 100,
   /** Bloques que se leen como máximo de una transcripción; lo demás se descarta. */
