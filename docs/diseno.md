@@ -32,6 +32,11 @@ Reglas:
 - Filas (`ROW_SELECTORS` en `e2e/alineacion.ts`): cabecera de panel, barra de pestañas y cada pestaña, barra de estado,
   cabecera de diálogo, cabecera de la barra lateral, fichas, cabecera de tarjeta de permiso, botones de permiso, barra
   de búsqueda… Los hijos directos comparten el centro vertical con 1 px de tolerancia.
+- `auditAlignment` también mide cada `svg.icon` (cuadrado y de exactamente `--icon-sm|md|lg`), que los iconos de un
+  mismo rol (`ICON_ROLES`: acciones de panel, barra de pestañas, ficha, barra de estado, cabecera de diálogo…) midan
+  lo mismo, que el icono grande de un estado vacío sea `--icon-lg`, que todo `button.icon-button` sea cuadrado y tenga
+  `aria-label`, y que el texto del botón de límites de la barra de estado no quede pegado al borde (relleno lateral de
+  8 px también en estrecho).
 - Los diálogos comparten relleno de cabecera (`.dialog-header`) y de cuerpo (`.dialog-body`); las tarjetas de permiso,
   de pregunta, de plan y de error comparten el suyo (`var(--space-3) var(--space-4)`).
 - La cabecera de permiso (etiqueta de la herramienta, título y contador) alinea por el centro, no por la línea base:

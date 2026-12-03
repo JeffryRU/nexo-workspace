@@ -37,9 +37,27 @@ export type AlignmentOptions = {
   iconTolerance: number
   /** Tolerancia (px CSS) del centro vertical común de los hermanos de una fila. */
   rowTolerance: number
+  /** Contenedores cuyos iconos comparten tamaño (se rellena solo; ver `ICON_ROLES`). */
+  roles: readonly string[]
 }
 
-export const ALIGNMENT_DEFAULTS: AlignmentOptions = { iconTolerance: 0.5, rowTolerance: 1 }
+/** Roles de icono: dentro de cada uno, todos los iconos miden lo mismo. */
+export const ICON_ROLES = [
+  '.pane-actions',
+  '.tabbar-actions',
+  '.tab',
+  '.statusbar-start',
+  '.statusbar-end',
+  '.dialog-header',
+  '.sidebar-header',
+  '.ws-row',
+] as const
+
+export const ALIGNMENT_DEFAULTS: AlignmentOptions = {
+  iconTolerance: 0.5,
+  rowTolerance: 1,
+  roles: ICON_ROLES,
+}
 
 /** Selector → relleno calculado (arriba derecha abajo izquierda) del primer elemento visible. */
 export type PaddingMetrics = Record<string, string>
@@ -89,6 +107,70 @@ export async function auditAlignment(
         if (dx > opts.iconTolerance || dy > opts.iconTolerance)
           problems.push(
             `icono descentrado (${dx.toFixed(2)}, ${dy.toFixed(2)}) px en ${label(host)}`,
+          )
+      }
+
+      // 1b. Tamaños de icono: solo los tokens --icon-sm|md|lg (14, 16, 20 px, cuadrados) y el mismo tamaño para el
+      // mismo rol (todos los iconos de una misma cabecera, barra o diálogo, salvo los de los estados vacíos).
+      const rootStyle = getComputedStyle(document.documentElement)
+      const allowed = ['--icon-sm', '--icon-md', '--icon-lg'].map((v) =>
+        Number.parseFloat(rootStyle.getPropertyValue(v)),
+      )
+      const bySize = new Map<string, Set<number>>()
+      for (const svg of document.querySelectorAll<SVGElement>('svg.icon')) {
+        if (!shown(svg) || svg.closest('.xterm') !== null) continue
+        // Tamaño de layout (computado): el cuadro de un icono que gira (spinner) crece al rotar.
+        const cs = getComputedStyle(svg)
+        const w = Number.parseFloat(cs.width)
+        const h = Number.parseFloat(cs.height)
+        const name = svg.getAttribute('data-icon') ?? '?'
+        if (Math.abs(w - h) > 0.1 || !allowed.some((a) => Math.abs(a - w) < 0.1))
+          problems.push(
+            `icono «${name}» de ${w.toFixed(1)}×${h.toFixed(1)} px: no es un tamaño --icon-*`,
+          )
+        const role = svg.closest(opts.roles.join(','))
+        if (role === null || svg.closest('.spin, .status-running, .empty-state') !== null) continue
+        const key = tag(role)
+        bySize.set(key, (bySize.get(key) ?? new Set()).add(Math.round(w)))
+      }
+      // El icono grande de un estado vacío es siempre --icon-lg (los de sus botones son md).
+      for (const svg of document.querySelectorAll<SVGElement>('.empty-icon svg.icon')) {
+        if (!shown(svg)) continue
+        const w = Number.parseFloat(getComputedStyle(svg).width)
+        const lg = Number.parseFloat(rootStyle.getPropertyValue('--icon-lg'))
+        if (Math.abs(w - lg) > 0.1)
+          problems.push(`el icono de un estado vacío mide ${w.toFixed(1)} px y no --icon-lg`)
+      }
+      for (const [key, sizes] of bySize)
+        if (sizes.size > 1)
+          problems.push(`iconos de tamaños distintos (${[...sizes].join(', ')} px) en ${key}`)
+
+      // 1c. Botones de solo icono: nombre accesible y caja cuadrada.
+      for (const btn of document.querySelectorAll<HTMLElement>('button.icon-button')) {
+        if (!shown(btn)) continue
+        const named =
+          (btn.getAttribute('aria-label') ?? '').trim() !== '' ||
+          btn.querySelector('.sr-only') !== null
+        if (!named) problems.push(`botón de solo icono sin aria-label: ${label(btn)}`)
+        const r = btn.getBoundingClientRect()
+        if (Math.abs(r.width - r.height) > 0.5)
+          problems.push(
+            `botón de icono no cuadrado (${r.width.toFixed(1)}×${r.height.toFixed(1)}): ${label(btn)}`,
+          )
+      }
+
+      // 1d. Los botones de la barra de estado con texto visible no pegan el texto al borde: relleno lateral de al
+      // menos 8 px (en estrecho los de solo icono lo pierden a propósito, pero el de límites lleva texto).
+      for (const btn of document.querySelectorAll<HTMLElement>('.statusbar .status-toggle')) {
+        if (!shown(btn)) continue
+        const visibleText = [...btn.children].some(
+          (c) => c.matches('.limits-chip') && shown(c) && (c.textContent ?? '').trim() !== '',
+        )
+        if (!visibleText) continue
+        const st = getComputedStyle(btn)
+        if (Number.parseFloat(st.paddingLeft) < 8 || Number.parseFloat(st.paddingRight) < 8)
+          problems.push(
+            `barra de estado: el texto de ${label(btn)} queda pegado al borde de su botón`,
           )
       }
 

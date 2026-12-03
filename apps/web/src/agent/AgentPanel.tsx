@@ -181,7 +181,7 @@ export function AgentPanel(props: {
                   <button type="button" class="text-button" onClick={() => focusPending(1)}>
                     {es.agent.goToPending}
                   </button>
-                  <kbd>Alt+Shift+↓</kbd>
+                  <kbd>Alt+Shift+ArrowDown</kbd>
                 </div>
               </Show>
             </Show>
