@@ -1,6 +1,6 @@
 import { type AcpAgentConfig, effectiveAcpAgents, parseAcpAgents } from '@nexo/adapter-provider-acp'
 import { DEFAULT_OLLAMA_URL, parseOllamaUrl } from '@nexo/adapter-provider-ollama'
-import { Token } from '@nexo/contracts'
+import { Token, UpdateRepo } from '@nexo/contracts'
 import { z } from 'zod'
 
 const bool = z
@@ -107,6 +107,15 @@ const memorySummarizer = z
     }
   })
 
+/** `NEXO_UPDATE_CHECK`: `0`/`false` desactiva, `1`/`true` fuerza (también en desarrollo); vacío, lo decide el daemon. */
+const updateFlag = z
+  .enum(['0', '1', 'true', 'false', ''])
+  .optional()
+  .transform((v) => (v === undefined || v === '' ? undefined : v === '1' || v === 'true'))
+
+/** Repositorio de donde salen las actualizaciones. */
+export const DEFAULT_UPDATE_REPO = 'JeffryRU/nexo-workspace'
+
 const EnvSchema = z.object({
   NEXO_PORT: z.coerce.number().int().min(0).max(65535).default(4317),
   NEXO_DEV: bool,
@@ -126,6 +135,8 @@ const EnvSchema = z.object({
   NEXO_LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
   NEXO_MAX_CONNECTIONS: z.coerce.number().int().min(1).max(10000).default(128),
   NEXO_AUTH_TIMEOUT_MS: z.coerce.number().int().min(100).max(60000).default(5000),
+  NEXO_UPDATE_CHECK: updateFlag,
+  NEXO_UPDATE_REPO: UpdateRepo.default(DEFAULT_UPDATE_REPO),
 })
 
 export type DaemonEnv = {
@@ -160,6 +171,8 @@ export type DaemonEnv = {
   logLevel: 'debug' | 'info' | 'warn' | 'error'
   maxConnections: number
   authTimeoutMs: number
+  /** Actualizaciones automáticas: `check` sin valor = lo decide el daemon (solo en el paquete). */
+  update: { check: boolean | undefined; repo: string }
 }
 
 /** Valida las variables de entorno al arrancar; lanza `Error` con un mensaje legible. */
@@ -188,6 +201,8 @@ export function parseEnv(env: Readonly<Record<string, string | undefined>>): Dae
     NEXO_LOG_LEVEL: env.NEXO_LOG_LEVEL,
     NEXO_MAX_CONNECTIONS: env.NEXO_MAX_CONNECTIONS,
     NEXO_AUTH_TIMEOUT_MS: env.NEXO_AUTH_TIMEOUT_MS,
+    NEXO_UPDATE_CHECK: env.NEXO_UPDATE_CHECK,
+    NEXO_UPDATE_REPO: env.NEXO_UPDATE_REPO === '' ? undefined : env.NEXO_UPDATE_REPO,
   })
   if (!r.success) {
     const issue = r.error.issues[0]
@@ -235,5 +250,6 @@ export function parseEnv(env: Readonly<Record<string, string | undefined>>): Dae
     logLevel: d.NEXO_LOG_LEVEL,
     maxConnections: d.NEXO_MAX_CONNECTIONS,
     authTimeoutMs: d.NEXO_AUTH_TIMEOUT_MS,
+    update: { check: d.NEXO_UPDATE_CHECK, repo: d.NEXO_UPDATE_REPO },
   }
 }
