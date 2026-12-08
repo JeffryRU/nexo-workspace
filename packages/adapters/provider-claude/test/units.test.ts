@@ -214,4 +214,15 @@ describe('redact', () => {
     const r = createSecretRedactor({ MI_TOKEN: secret })
     expect(r.scrub(`antes ${secret} después`)).toBe('antes [REDACTED] después')
   })
+
+  it('aprende las credenciales en caliente y no olvida las del entorno', () => {
+    let live: Readonly<Record<string, string | undefined>> = {}
+    const r = createSecretRedactor({ ANTHROPIC_API_KEY: KEY }, () => live)
+    const fresh = 'token-nuevo-en-caliente-123'
+    expect(r.scrub(`x ${fresh}`)).toBe(`x ${fresh}`)
+    live = { CLAUDE_CODE_OAUTH_TOKEN: fresh }
+    expect(r.scrub(`x ${fresh} ${KEY}`)).toBe('x [REDACTED] [REDACTED]')
+    live = {}
+    expect(r.scrub(`x ${KEY}`)).toBe('x [REDACTED]')
+  })
 })
