@@ -23,6 +23,7 @@ export type UpdateRig = {
 const REPO = 'JeffryRU/nexo-workspace'
 const BASE = `https://github.com/${REPO}/releases/download/v9.9.9`
 const NAME = 'nexo-workspace_9.9.9_linux_x64.AppImage'
+const SETUP = 'nexo-workspace_9.9.9_windows_x64-setup.exe'
 
 class Aborted implements AbortSignalLike {
   readonly aborted = true
@@ -135,10 +136,14 @@ export function runUpdateConformance(
       it(`instala (${mode}) solo con la suma correcta y el progreso no retrocede`, async () => {
         const r = await make()
         const bytes = payload(300_000)
-        await r.serve(`${BASE}/${NAME}`, bytes)
+        const file = mode === 'replace' ? NAME : SETUP
+        await r.serve(`${BASE}/${file}`, bytes)
         const seen: UpdateInstallProgress[] = []
-        await r.port.install({ ...request(bytes, { mode }), onProgress: (p) => seen.push(p) })
-        const got = await r.installed(mode, NAME)
+        await r.port.install({
+          ...request(bytes, { mode, fileName: file, url: `${BASE}/${file}` }),
+          onProgress: (p) => seen.push(p),
+        })
+        const got = await r.installed(mode, file)
         expect(got).toBeDefined()
         expect(sha256Hex(got as Uint8Array)).toBe(sha256Hex(bytes))
         const downloads = seen.filter((p) => p.phase === 'downloading')
