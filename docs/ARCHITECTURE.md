@@ -128,7 +128,8 @@ Todo en `packages/core`, sin I/O; el daemon (F1.3) solo los conecta con adaptado
 `@nexo/adapter-pty-node`, `@nexo/adapter-pty-host` y adaptadores propios en `apps/daemon/src/adapters/` (reloj real, `UuidIds` con
 `crypto.randomUUID`, bus en memoria, logger JSON con redactor de secretos).
 
-- **Entorno** (validado con zod al arrancar): `NEXO_PORT` (4317; 0 = efímero), `NEXO_DEV`, `NEXO_STATE_DIR`,
+- **Entorno** (validado con zod al arrancar): `NEXO_PORT` (4317; 0 = efímero), `NEXO_DEV`, `NEXO_DEV_TOKEN` (token fijo de 32 a 512
+  caracteres `[A-Za-z0-9_-]`, **solo con `NEXO_DEV=1`**; lo usa la recarga en desarrollo, ver «Interfaz (apps/web)»), `NEXO_STATE_DIR`,
   `NEXO_LOG_LEVEL`, `NEXO_MAX_CONNECTIONS` (128), `NEXO_AUTH_TIMEOUT_MS` (5000), `NEXO_PTY_MODE` (`host` | `direct`; por omisión
   `host` en Windows y `direct` en Linux/macOS), `NEXO_AGENT_PROVIDERS`, `NEXO_ACP_AGENTS`, `NEXO_CLAUDE_EXECUTABLE`, `NEXO_CODEX_EXECUTABLE`, `NEXO_AGY_EXECUTABLE` y `NEXO_OLLAMA_URL` (ver «Agentes en el daemon (F2.4)»,
   «Proveedor Ollama (F3.1)» y «Proveedor ACP (F3.3)»).
@@ -1891,8 +1892,26 @@ Implementación de la F1.6 (`apps/web/src`):
   `aria-valuenow` es la posición del divisor dentro de su split. No hay estado optimista: el árbol que se pinta es
   siempre el del daemon, así que si se pierde la conexión a mitad de un arrastre se suelta y, al reconectar, el
   resync restaura el estado del daemon.
-- **Desarrollo:** `pnpm dev:web` arranca el daemon (`NEXO_DEV=1`, puerto efímero, estado en un directorio temporal)
-  y Vite en 5173, e imprime la URL con el token.
+- **Desarrollo:** `pnpm dev:web` arranca el daemon (`NEXO_DEV=1`, estado en un directorio temporal) y Vite en 5173, e
+  imprime la URL con el token.
+- **Recarga en desarrollo** (`tools/dev/daemon-watch.mjs`, lo usan `pnpm dev:web` y `pnpm dev:desktop`; `--no-watch` la
+  quita). Vite ya recarga la web en caliente (HMR); esto cubre el daemon. Se elige un puerto libre y un token aleatorio
+  **al principio** y se pasan al daemon con `NEXO_PORT` y `NEXO_DEV_TOKEN`. Se vigila (`fs.watch` recursivo, una raíz por
+  carpeta para no recorrer `node_modules`) `apps/daemon/src` y el `src` de cada paquete y adaptador; `isWatchedFile`
+  descarta pruebas (`*.test.*`, `test-helpers.ts`), `node_modules`, ocultos (swap de editores, `.git`), temporales (`~`),
+  `..`, NUL y lo que no sea código (`.ts/.mts/.cts/.js/.mjs/.cjs/.json`). Una ráfaga de guardados se agrupa (antirrebote
+  de 200 ms tras el último) en **un** reinicio: SIGTERM, espera a que termine (SIGKILL a los 5 s) y vuelve a lanzar
+  `apps/daemon/src/main.ts` con el **mismo puerto y token**; los avisos que llegan durante un reinicio se agrupan en uno
+  solo posterior. Como el token no cambia, el navegador (que no puede redescubrirlo) se reconecta solo con su backoff y
+  el `resync` reconstruye la interfaz; el aviso «El daemon se reinició…» no aparece porque la conexión se acepta. Si el
+  daemon cae al arrancar (p. ej. un error de sintaxis), el proceso de desarrollo **no** termina: avisa y espera al
+  siguiente guardado. Sin vigilancia, que el daemon termine sigue cerrando `dev:web`, como antes.
+  **Qué se pierde en cada reinicio:** todo lo que vive en el proceso del daemon. Las terminales (sus shells y su
+  salida) y las sesiones de agente abiertas **mueren**, y los espacios, pestañas y paneles también (el diseño vive solo
+  en memoria). Lo persistido en el directorio de estado (ajustes de la memoria, mascota elegida) se conserva mientras
+  dure la sesión de desarrollo.
+  `pnpm dev:desktop` hace lo mismo con un estado de desarrollo propio (`NEXO_STATE_DIR` si se da, que se conserva; si
+  no, uno temporal) y lanza `tauri dev` con ese `NEXO_STATE_DIR` y `NEXO_DAEMON_EXTERNAL=1` (ver «Shell de escritorio»).
 
 ### Panel de agente (F2.5)
 
@@ -2011,6 +2030,13 @@ pequeños y probados con `cargo test` (`apps/desktop/src-tauri/src`):
   `setsid`) con `node apps/daemon/src/main.ts` (`NEXO_NODE`, `NEXO_DAEMON_ENTRY`, `NEXO_START_TIMEOUT_MS`), salida a
   `daemon.log`, y espera a `/health`. En debug pone `NEXO_DEV=1` para aceptar el Origin de Vite. En release usa el
   Node y el daemon **empaquetados** (F6.1, «Empaquetado»); en debug, el `node` del PATH y `apps/daemon/src/main.ts`.
+- **Daemon externo en desarrollo:** con `NEXO_DAEMON_EXTERNAL=1` (solo en debug: `external_daemon(dev, valor)` exige
+  `dev` y el valor exacto `1`) `ensure_daemon` nunca lanza un daemon: solo espera, con el plazo de siempre, a que el
+  descubrimiento responda, y si no, falla con «el daemon de desarrollo no respondió… lo arranca `pnpm dev:desktop`».
+  Lo pone `pnpm dev:desktop`, cuyo vigilante reinicia el daemon al guardar: sin esto, la interfaz (que llama a
+  `daemon_info` antes de cada reintento) haría que el shell lanzara en el hueco del reinicio un segundo daemon sin
+  vigilar, que se quedaría el cerrojo y dejaría al vigilante fuera. Tras el reinicio `daemon_info` redescubre el mismo
+  puerto y token y la ventana se reconecta sola.
 - `navigation`: solo la interfaz propia navega; `http(s)` externo va al navegador del sistema; el resto se bloquea.
 - `settings`: `NEXO_SHORTCUT` (atajo global, por omisión `Ctrl+Alt+Space`; `none` lo desactiva) y
   `NEXO_CLOSE_TO_TRAY=0` (cerrar la ventana la cierra de verdad).
@@ -2521,7 +2547,9 @@ anchos de pestaña entre 96 y 200 px, fundido y rueda con ocho pestañas más, u
 
 ## Seguridad
 
-- Solo `127.0.0.1`; token aleatorio de 32 bytes; `Origin` permitido: `tauri://localhost`,
+- Solo `127.0.0.1`; token aleatorio de 32 bytes (solo en desarrollo puede fijarse con `NEXO_DEV_TOKEN`, y nunca sin
+  `NEXO_DEV=1`: `parseEnv` y `startDaemon` lo rechazan; el token fijo pasa por el redactor como el aleatorio y las
+  terminales no lo heredan, igual que el resto de `NEXO_*`); `Origin` permitido: `tauri://localhost`,
   `http://tauri.localhost` (Windows), y el origen de Vite solo con `NEXO_DEV=1` (detalle en "Servidor del daemon").
 - Procesos siempre con `spawn(cmd, args[])`, **nunca** con una cadena de shell.
 - Rutas: el visor y cualquier lectura de archivos pasan por `fs-sandbox` (resuelve enlaces simbólicos,
