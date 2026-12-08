@@ -24,6 +24,7 @@ import { Stage } from './ui/Stage.tsx'
 import { CompanionToggle, HelpToggle, HistoryToggle, MemoryToggle } from './ui/StatusToggles.tsx'
 import { TabBar } from './ui/TabBar.tsx'
 import { createNarrow } from './ui/use-narrow.ts'
+import { UpdateIndicator } from './update/UpdateIndicator.tsx'
 import './styles/app.css'
 
 export type AppProps =
@@ -125,6 +126,7 @@ function Workbench(props: { model: AppModel }) {
                 <LimitsIndicator />
               </div>
               <div class="statusbar-end">
+                <UpdateIndicator />
                 <HistoryToggle />
                 <MemoryToggle />
                 <CompanionToggle />

@@ -1,0 +1,75 @@
+.status-toggle.update-toggle {
+  color: var(--accent);
+}
+.status-toggle.update-toggle[data-phase="error"] {
+  color: var(--warn);
+}
+.update-dialog {
+  width: min(560px, 100%);
+}
+.update-versions {
+  margin: 0 0 var(--space-4);
+}
+.update-notes-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-md);
+  color: var(--fg-strong);
+}
+.update-notes {
+  margin: 0 0 var(--space-4);
+  max-height: 40vh;
+  overflow: auto;
+  padding: var(--space-3);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  font-size: var(--text-sm);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.update-error {
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+.update-warning {
+  padding: var(--space-3);
+  border: 1px solid var(--warn);
+  border-radius: var(--radius);
+}
+.update-hint {
+  color: var(--fg-muted);
+}
+.update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+.update-actions .primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  /* Texto oscuro sobre el acento, como en los estados vacíos (7,9:1). */
+  color: #11141a;
+  font-weight: 600;
+}
+.update-bar {
+  height: 8px;
+  overflow: hidden;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.update-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .update-bar-fill {
+    transition: none;
+  }
+}
