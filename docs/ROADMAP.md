@@ -151,6 +151,12 @@ Antigravity y de Ollama, una consulta propia de los límites de Claude (solo inf
   icono propio (`apps/desktop/icon.svg`); versión única sincronizada por script y comprobada en `pnpm check`; workflow `release` (`workflow_dispatch`, etiquetas `v*` y PR) que construye en Ubuntu y
   Windows, prueba los instaladores instalándolos de verdad (app, daemon empaquetado, `/health`, desinstalación con el estado intacto), publica `SHA256SUMS` y, solo con etiqueta, deja un borrador;
   Claude Code del PATH del usuario cuando el paquete no lo trae; Robi como recurso opcional del paquete; `docs/instalacion.md`. Ver «Instaladores y release (F6.2)».
-  Fuera: firma de código, actualizaciones automáticas, macOS y arm64.
+  Fuera: firma de código, macOS y arm64 (las actualizaciones automáticas llegaron en F6.3).
+- **F6.3 Actualizaciones automáticas** (hecho): el daemon empaquetado busca la última release **publicada** de GitHub (`update.check`, evento
+  `update.available`), descarga el recurso de su instalación con topes, solo por HTTPS a GitHub y con `SHA256SUMS` obligatorio (`update.apply`,
+  evento `update.progress`); AppImage se sustituye de forma atómica y NSIS deja el instalador verificado; `.deb`, MSI y desarrollo solo avisan.
+  El comando Tauri `relaunch_after_update` detiene el daemon y relanza `$APPIMAGE` (la app nueva espera a que muera la vieja) o abre el
+  instalador. Aviso y diálogo en la barra de estado. `NEXO_UPDATE_CHECK=0` lo apaga. Ver «Actualizaciones automáticas».
+  Pendiente: firma (las sumas no la sustituyen) y probar el flujo de Windows en una máquina real.
 
 F6 queda completa: el usuario descarga un instalador, lo ejecuta y obtiene la app con su daemon y su Node, sin tocar el repositorio.

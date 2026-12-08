@@ -2114,7 +2114,66 @@ Guía de usuario en [docs/instalacion.md](instalacion.md). Sobre el paquete de F
   - Hallazgo del smoke: mientras la app esté abierta, la interfaz vuelve a lanzar el daemon si cae; por eso la prueba cierra la app antes de detenerlo.
 - **Pruebas**: `tools/test/installers.test.ts` (nombres, sumas, `collect`), `tools/test/version.test.ts`, `apps/daemon/src/claude-path.test.ts` (PATH vacío,
   entradas hostiles, directorio llamado `claude`, archivos reales) y, en Rust, `launcher::tests::los_instaladores_estan_activos_y_sus_archivos_existen`.
-- **Fuera de F6.2**: firma de código (SmartScreen y AppImage avisan), actualizaciones automáticas, macOS, arm64, Flatpak/Snap/RPM y publicar el release (siempre manual).
+- **Fuera de F6.2**: firma de código (SmartScreen y AppImage avisan), macOS, arm64, Flatpak/Snap/RPM y publicar el release (siempre manual). Las actualizaciones automáticas llegaron después: ver «Actualizaciones automáticas».
+
+## Actualizaciones automáticas
+
+La app se actualiza sola desde las **releases publicadas** (no borradores ni prereleases) de GitHub. El daemon busca y descarga;
+la app de escritorio solo relanza; la web informa y pide confirmación.
+
+- **Origen**: `GET https://api.github.com/repos/<repo>/releases/latest`, con `<repo>` = `JeffryRU/nexo-workspace` o `NEXO_UPDATE_REPO`
+  (`owner/nombre`, validado con `UpdateRepo`). La etiqueta debe ser `v<versión>` (SemVer); solo cuenta si es **mayor** que `DAEMON_VERSION`
+  (precedencia SemVer, `compareVersions`). Sin token ni datos del usuario: `User-Agent: nexo-workspace/<versión>`.
+- **Activación**: `NEXO_UPDATE_CHECK` (`0`/`false` apaga, `1`/`true` fuerza). Por omisión solo el daemon **empaquetado** busca; en desarrollo
+  queda apagado y `update.check` responde `enabled: false` sin salir a la red. Primera búsqueda a los 60 s del arranque y luego cada 6 h;
+  `update.check` usa una caché de 10 min salvo con `refresh: true`, y las búsquedas simultáneas comparten una sola petición.
+- **Instalación detectada** (`apps/daemon/src/update/installation.ts`): `appimage` (`APPIMAGE` y `APPDIR` absolutos, el Node dentro de `APPDIR`
+  y `APPIMAGE` un archivo), `deb` (bajo `/usr/lib/`), `nsis` (hay `uninstall.exe` en la raíz de la instalación), `msi` (Windows sin él), `dev`
+  y `unknown`. Modo de aplicación: AppImage → `replace`, NSIS → `installer`, el resto → `manual` (solo avisa y enlaza la release).
+- **Capas**: contratos en `packages/contracts/src/update.ts`; reglas puras en `packages/core/src/update-rules.ts` (versiones, nombres de
+  recursos, `SHA256SUMS`, URL permitidas, interpretación de la release); `UpdateService` en `packages/core/src/update-service.ts` con el puerto
+  `UpdatePort` (`latestRelease`, `fetchText`, `install`); adaptador `GithubUpdatePort` (`apps/daemon/src/update/github-update-port.ts`); falso
+  `FakeUpdatePort` y suite de conformidad en `packages/testkit`.
+
+### Métodos y eventos
+
+- `update.check { refresh? }` → `UpdateStatus` (`enabled`, `current`, `latest?`, `available`, `install`, `apply`, `releaseUrl?`, `publishedAt?`,
+  `notes?` (texto plano saneado, ≤ 16 KiB), `checkedAt?`, `phase`, `progress?`, `ready?`, `reason?`). Un fallo de red no es un error del método:
+  queda en `reason`.
+- `update.apply {}` → `{ ready: 'relaunch' | 'run-installer', version }`. `CONFLICT` si está apagado, ya se está aplicando, el modo es `manual` o
+  no hay versión nueva; `FORBIDDEN` si falta `SHA256SUMS` o la suma no coincide; `PAYLOAD_TOO_LARGE` si el recurso pasa de 1 GiB.
+- Eventos: `update.available` (`UpdateStatus`; una vez por versión nueva y al quedar lista) y `update.progress` (`{ phase, receivedBytes, totalBytes? }`,
+  como mucho cada 250 ms y monótono dentro de cada fase).
+
+### Seguridad de la descarga
+
+- Solo HTTPS al puerto 443 de `api.github.com`, `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` y
+  `github-releases.githubusercontent.com`, sin credenciales en la URL; las redirecciones se siguen a mano (máx. 5) y **cada salto** se vuelve a comprobar.
+- El recurso debe estar en `https://github.com/<repo>/releases/download/<etiqueta>/<nombre exacto>` del mismo repositorio, sin consulta ni fragmento.
+- Topes: respuesta de la API 1 MiB, `SHA256SUMS` 64 KiB, recurso 1 GiB (y exactamente el tamaño que declara la release o `content-length`); plazo
+  de 20 s por búsqueda y 15 min por instalación.
+- **`SHA256SUMS` es obligatorio** (formato `sha256sum`, estricto: una línea mal formada o duplicada en conflicto lo invalida). La suma se calcula
+  mientras se descarga a un temporal `.<nombre>.update-<aleatorio>` (`wx`, 0600) **junto al destino**; si no coincide, se borra y nada cambia.
+- AppImage: `chmod 755` y `rename` atómico sobre la ruta real (`realpath`) de `$APPIMAGE`. NSIS: el instalador queda en `<estado>/updates/`
+  (0700, un solo instalador pendiente con nombre validado). Las sumas detectan corrupción y cambios en tránsito, **no sustituyen a una firma**: quien
+  pueda publicar una release en el repositorio puede publicar una actualización.
+
+### Relanzar (Tauri)
+
+- Comando `relaunch_after_update` (sin argumentos: la página no pasa rutas). La capability no cambia: sigue sin permisos de proceso, shell ni
+  `updater` (`relaunch::tests::la_capability_no_concede_proceso_ni_shell`).
+- Linux (AppImage): detiene el daemon viejo con SIGTERM al pid de `daemon.json` (espera hasta 5 s), lanza **`$APPIMAGE`** (no el binario del montaje
+  viejo) desacoplado y con el entorno sin `APPDIR`, `APPIMAGE`, `ARGV0`, `OWD` ni variables que apunten al montaje viejo, más `NEXO_WAIT_PID=<pid>`, y sale.
+  Mientras tanto `daemon_info` se niega para que la interfaz no vuelva a lanzar el daemon.
+- La app nueva, al arrancar y **antes de la instancia única**, espera (máx. 15 s) a que termine el pid de `NEXO_WAIT_PID` y borra la variable.
+- Windows (NSIS): ejecuta el único instalador pendiente de `<estado>/updates/` (interactivo, no `/S`) y sale; el gancho del instalador detiene el daemon.
+- La interfaz avisa antes de confirmar que **se cerrarán los terminales y agentes abiertos** (el daemon se detiene).
+
+### Interfaz
+
+`apps/web/src/update/UpdateIndicator.tsx`: aviso en la barra de estado «Actualización disponible vX.Y.Z» (solo si hay versión nueva) y un diálogo
+con las notas (texto plano), el botón **Actualizar** con confirmación, barra de progreso (`role="progressbar"`) y errores (`role="alert"`). Con el modo
+`manual` o fuera de Tauri (navegador) solo informa y enlaza la release. Si ya hay una versión descargada (`ready`), ofrece **Reiniciar ahora**.
 
 ## Servidor MCP (F5.1)
 
