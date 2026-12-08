@@ -111,6 +111,8 @@ describe('parseRequest', () => {
       'companion.select': { id: null },
       'companion.asset': { id: 'tiny', path: 'idle.png' },
       'companion.state': {},
+      'settings.get': {},
+      'settings.configure': { defaultCwd: null },
     }
     expect(Object.keys(samples).sort()).toEqual([...METHOD_NAMES].sort())
     for (const [method, params] of Object.entries(samples)) {
@@ -133,6 +135,7 @@ describe('parseRequest', () => {
         'memory.updated',
         'pane.attention',
         'pane.title',
+        'settings.changed',
         'terminal.exit',
         'terminal.output',
         'workspace.changed',
