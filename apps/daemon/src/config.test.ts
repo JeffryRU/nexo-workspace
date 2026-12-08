@@ -201,3 +201,24 @@ describe('parseEnv: memoria observacional (F3.5.2)', () => {
     }
   })
 })
+
+describe('parseEnv: token fijo de desarrollo (NEXO_DEV_TOKEN)', () => {
+  const token = 'abcdefghijklmnopqrstuvwxyz_0123456789-ABC'
+
+  it('sin valor no hay token fijo', () => {
+    expect(parseEnv({}).devToken).toBeUndefined()
+    expect(parseEnv({ NEXO_DEV: '1', NEXO_DEV_TOKEN: '' }).devToken).toBeUndefined()
+  })
+
+  it('con NEXO_DEV=1 se acepta', () => {
+    expect(parseEnv({ NEXO_DEV: '1', NEXO_DEV_TOKEN: token }).devToken).toBe(token)
+    expect(parseEnv({ NEXO_DEV: 'true', NEXO_DEV_TOKEN: token }).devToken).toBe(token)
+  })
+
+  it('sin modo desarrollo se rechaza con un mensaje claro', () => {
+    expect(() => parseEnv({ NEXO_DEV_TOKEN: token })).toThrow(
+      /NEXO_DEV_TOKEN: solo vale con NEXO_DEV=1/,
+    )
+    expect(() => parseEnv({ NEXO_DEV: '0', NEXO_DEV_TOKEN: token })).toThrow(/NEXO_DEV=1/)
+  })
+})

@@ -31,7 +31,17 @@ pnpm typecheck
 pnpm lint
 pnpm format
 pnpm depcruise   # reglas de dependencias entre paquetes
+pnpm dev:web     # daemon + Vite para el navegador (imprime la URL con el token)
+pnpm dev:desktop # daemon + `tauri dev` (ventana de escritorio)
 ```
+
+**Recarga en caliente al desarrollar.** Vite recarga la interfaz al guardar (HMR). Además, `pnpm dev:web` y
+`pnpm dev:desktop` vigilan el código del daemon (`apps/daemon/src`) y el de los paquetes (`packages/*/src`, sin las
+pruebas) y, al guardar, **reinician el daemon con el mismo puerto y el mismo token**: la ventana o la pestaña del
+navegador se reconectan solas, sin abrir otra URL. Varios guardados seguidos producen un solo reinicio, y un error de
+sintaxis no detiene nada: se muestra y el daemon vuelve a arrancar con el siguiente guardado. **Cada reinicio cierra
+las terminales y los agentes que estuvieran abiertos y vacía los espacios y pestañas** (viven dentro del daemon). `--no-watch` desactiva la recarga
+del daemon (`pnpm dev:web --no-watch`).
 
 ## CLI `nexo`
 
