@@ -34,6 +34,7 @@ import {
   type MemoryThresholds,
   ProviderSummarizer,
   type PtyPort,
+  SettingsService,
   type SummarizerPort,
   TerminalService,
   type TerminalServiceConfig,
@@ -56,6 +57,14 @@ import { loadMemorySettings, saveMemorySettings } from './memory-settings.ts'
 import { probeDaemon } from './probe.ts'
 import { createRedactor } from './redact.ts'
 import { DaemonServer, type ServerOptions, type ServerStats } from './server.ts'
+import {
+  createCredentialStore,
+  isDirectory,
+  loadSettings,
+  saveSettings,
+  settingsPlatform,
+  systemDefaultCwd,
+} from './settings-file.ts'
 import { resolveDefaultShell } from './shell.ts'
 import {
   acquireLock,
@@ -116,6 +125,13 @@ export type DaemonOptions = {
   agentProviders?: readonly (AgentProviderName | AgentProviderPort)[]
   /** Ejecutable de Claude Code (por omisión, el del SDK). */
   claudeExecutable?: string
+  /**
+   * Sin `claudeExecutable`: busca el ejecutable de Claude en cada comprobación de disponibilidad (paquete instalado:
+   * el `claude` del PATH), así instalarlo con el daemon vivo basta con volver a detectar los proveedores.
+   */
+  resolveClaudeExecutable?: () => string | undefined
+  /** Carpeta personal del usuario (pruebas); por omisión `os.homedir()`. */
+  homeDir?: string
   /** Ejecutable de Codex (por omisión, `codex` en el PATH). */
   codexExecutable?: string
   /** Ejecutable de Antigravity (por omisión, `agy` en el PATH). */
@@ -217,6 +233,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
 
   const token = generateToken()
   redactor.addSecret(token)
+  const credentials = createCredentialStore((secret) => redactor.addSecret(secret))
   const startedAt = new Date().toISOString()
   const bus = new MemoryEventBus((error) =>
     logger.error('fallo en un suscriptor del bus', { error }),
@@ -224,6 +241,8 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
   const ids = new UuidIds()
   const clock = new SystemClock()
   const layout = new LayoutService({ ids, bus })
+  const settings = await createSettings()
+  const defaultCwd = () => settings.defaultCwd()
   const shell = resolveDefaultShell({ env: process.env, platform: process.platform })
   if (shell.warning !== undefined) logger.warn(shell.warning)
   const ptyMode = options.ptyMode ?? (process.platform === 'win32' ? 'host' : 'direct')
@@ -239,6 +258,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
     clock,
     ids,
     panes: layout,
+    defaultCwd,
     config: { defaultCommand: { cmd: shell.cmd }, ...options.terminal },
   })
   const acpAgents = new Map(
@@ -261,6 +281,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
           ids,
           panes: layout,
           logger,
+          defaultCwd,
           // La memoria se crea después (necesita las sesiones): se resuelve al usarla.
           memory: {
             newSession: (cwd) => memory.newSession(cwd),
@@ -299,24 +320,59 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
     ...(options.companionTiming === undefined ? {} : { timing: options.companionTiming }),
   })
   const memory = await createMemory()
-  const stopWarmup = watchAgentPanes({ bus, panes: layout, provider: providers[0], logger })
-  const warmLoaded = createWorkspaceWarmer({ layout, provider: providers[0], logger })
+  const stopWarmup = watchAgentPanes({
+    bus,
+    panes: layout,
+    provider: providers[0],
+    logger,
+    defaultCwd,
+  })
+  const warmLoaded = createWorkspaceWarmer({ layout, provider: providers[0], logger, defaultCwd })
   const workspaces = new WorkspaceService({
     layout,
     terminals,
     ...(agentService === undefined ? {} : { agents: agentService }),
   })
-  // Raíces del sandbox de archivos: las carpetas de los espacios de trabajo abiertos, leídas en cada llamada.
+  // Raíces del sandbox de archivos: las carpetas de los espacios de trabajo abiertos, leídas en cada llamada. Un
+  // espacio sin carpeta trabaja en la predeterminada, que entonces también cuenta.
   const files = new FileService(
     options.files ??
       new FsSandbox({
-        roots: () => layout.snapshot().flatMap((w) => (w.cwd === undefined ? [] : [w.cwd])),
+        roots: () => layout.snapshot().map((w) => w.cwd ?? defaultCwd()),
       }),
   )
   const identity = { version: DAEMON_VERSION, pid: process.pid, startedAt }
 
   const webRoot =
     options.webRoot === null ? undefined : (options.webRoot ?? defaultWebRoot(import.meta.url))
+
+  async function createSettings(): Promise<SettingsService> {
+    const system = systemDefaultCwd(
+      options.homeDir === undefined ? undefined : () => options.homeDir as string,
+    )
+    const saved = await loadSettings(paths.dir, (reason) =>
+      logger.warn('settings.json ignorado', { reason }),
+    )
+    let savedDefaultCwd = saved?.defaultCwd
+    if (savedDefaultCwd !== undefined && !(await isDirectory(savedDefaultCwd))) {
+      logger.warn('la carpeta predeterminada guardada ya no existe; se usa la del sistema')
+      savedDefaultCwd = undefined
+    }
+    return new SettingsService({
+      bus,
+      platform: settingsPlatform(),
+      systemDefaultCwd: system,
+      ...(savedDefaultCwd === undefined ? {} : { savedDefaultCwd }),
+      isDirectory,
+      onSaveDefaultCwd: (cwd) => saveSettings(paths.dir, { defaultCwd: cwd }),
+      onCredentials: (changes) => {
+        credentials.apply(changes)
+        // Solo los nombres: el valor nunca se registra.
+        logger.info('credenciales en memoria actualizadas', { names: Object.keys(changes) })
+      },
+      logger,
+    })
+  }
 
   async function createMemory(): Promise<MemoryService> {
     const m = options.memory ?? {}
@@ -426,10 +482,14 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
     if (name !== 'claude') throw new Error(`proveedor de agente desconocido: ${name}`)
     return createClaudeProvider({
       env: childBaseEnv(),
+      credentials: credentials.current,
       log: (entry) => logger[entry.level](`claude: ${entry.message}`),
       ...(options.claudeExecutable === undefined
         ? {}
         : { pathToClaudeCodeExecutable: options.claudeExecutable }),
+      ...(options.claudeExecutable === undefined && options.resolveClaudeExecutable !== undefined
+        ? { resolveExecutable: options.resolveClaudeExecutable }
+        : {}),
     })
   }
 
@@ -451,6 +511,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
         ...(history === undefined ? {} : { history: history.handlers }),
         ...(limits === undefined ? {} : { limits: limits.handlers }),
         companions: companions.handlers,
+        settings: settings.handlers,
         snapshot: new WarmingSnapshotService(
           { layout, identity, currentSeq: hooks.currentSeq },
           warmLoaded,
