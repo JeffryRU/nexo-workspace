@@ -13,6 +13,7 @@ import {
   limitsMethods,
   memoryMethods,
   PaneKind,
+  settingsMethods,
 } from '@nexo/contracts'
 import { z } from 'zod'
 
@@ -218,3 +219,7 @@ export const CompanionListOutput = companionMethods['companion.list'].result
 export const CompanionGetOutput = companionMethods['companion.get'].result
 export const CompanionSelectOutput = companionMethods['companion.select'].result
 export const CompanionStateOutput = companionMethods['companion.state'].result
+
+// ---- ajustes en caliente: la salida es la vista de `settings.*` (sin secretos) ----
+
+export const SettingsOutput = settingsMethods['settings.get'].result

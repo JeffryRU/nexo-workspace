@@ -15,6 +15,7 @@ export const COMMANDS = [
   'limits',
   'companion',
   'open',
+  'settings',
   'daemon',
 ] as const
 export type CommandName = (typeof COMMANDS)[number]
@@ -46,6 +47,7 @@ Comandos:
   limits                     límites de uso de Claude y Codex (--provider, --refresh)
   companion <sub>            mascota (compañero): list, get, select, none, state
   open <ruta>                muestra un archivo en el visor (Markdown, imagen, PDF, texto)
+  settings [sub]             ajustes en caliente: carpeta predeterminada y credenciales en memoria
   daemon status|stop|log     controla el daemon
 
 Los paneles, pestañas y espacios se indican con su id completo, un prefijo único del id
@@ -195,6 +197,20 @@ Muestra el archivo en un panel visor (F4.2): reutiliza el visor de la pestaña a
 la ruta o, si no hay, divide el panel enfocado con uno nuevo. Con --pane se usa la pestaña de ese panel. Las
 rutas relativas se resuelven contra la carpeta actual; el daemon rechaza lo que quede fuera de las carpetas de
 los espacios abiertos (mira \`nexo fs --help\`). Con --json imprime { paneId, tabId, path, created }.
+`,
+  settings: `Uso: nexo settings [show]
+       nexo settings default-cwd <ruta> | --system
+       nexo settings credential claude-oauth-token|anthropic-api-key --stdin | --clear
+
+Ajustes en caliente del daemon: se aplican sin reiniciarlo y avisan a todas las ventanas.
+  show                 carpeta predeterminada (y de dónde sale), plataforma y qué credenciales hay en memoria
+  default-cwd <ruta>   carpeta de los agentes y terminales nuevos cuando ni la orden ni el espacio traen una
+                       (se guarda; la ruta debe existir); --system vuelve a la carpeta personal del sistema
+  credential <nombre>  credencial de Claude solo en la memoria del daemon (nunca a disco): vale para las
+                       sesiones que se abran después. --stdin la lee de la entrada estándar (nunca como
+                       argumento: quedaría en el historial y en la lista de procesos); --clear la quita
+Ejemplo: secret-tool lookup service nexo key claude | nexo settings credential claude-oauth-token --stdin
+Con --json cada subcomando emite la vista de settings.get (sin secretos).
 `,
   daemon: `Uso: nexo daemon status|stop|log
 

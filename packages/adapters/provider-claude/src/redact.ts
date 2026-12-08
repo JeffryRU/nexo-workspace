@@ -35,18 +35,24 @@ export type SecretRedactor = {
  */
 export function createSecretRedactor(
   env: Readonly<Record<string, string | undefined>>,
+  /** Credenciales que cambian en caliente: se vuelven a leer y sus valores se tachan también. */
+  live?: () => Readonly<Record<string, string | undefined>>,
 ): SecretRedactor {
-  const literals = new Set<string>()
-  for (const [key, value] of Object.entries(env)) {
-    if (value !== undefined && value.length >= 8 && SENSITIVE_ENV.test(key)) literals.add(value)
-  }
-  const matchers = [...literals]
-    .sort((a, b) => b.length - a.length)
-    .map((secret) => new RegExp(escapeRegExp(secret), 'g'))
+  const base = sensitiveValues(env)
+  let lastLive: Readonly<Record<string, string | undefined>> | undefined
+  let matchers = toMatchers(base)
 
+  const current = (): RegExp[] => {
+    const now = live?.()
+    if (now !== lastLive) {
+      lastLive = now
+      matchers = toMatchers(now === undefined ? base : new Set([...base, ...sensitiveValues(now)]))
+    }
+    return matchers
+  }
   const scrub = (text: string): string => {
     let out = text
-    for (const matcher of matchers) out = out.replace(matcher, MASK)
+    for (const matcher of current()) out = out.replace(matcher, MASK)
     return out
   }
   const redact = (text: string): string => {
@@ -55,6 +61,20 @@ export function createSecretRedactor(
     return out
   }
   return { redact, scrub }
+}
+
+function sensitiveValues(env: Readonly<Record<string, string | undefined>>): Set<string> {
+  const literals = new Set<string>()
+  for (const [key, value] of Object.entries(env)) {
+    if (value !== undefined && value.length >= 8 && SENSITIVE_ENV.test(key)) literals.add(value)
+  }
+  return literals
+}
+
+function toMatchers(literals: ReadonlySet<string>): RegExp[] {
+  return [...literals]
+    .sort((a, b) => b.length - a.length)
+    .map((secret) => new RegExp(escapeRegExp(secret), 'g'))
 }
 
 /** Copia del entorno apta para un log: los valores de variables sensibles se sustituyen por la máscara. */

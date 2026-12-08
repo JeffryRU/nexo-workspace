@@ -375,12 +375,12 @@ E2E) tiene que poder usarlo y producción no importa `testkit`. **No se activa p
 por nombre y el daemon avisa en el log (`proveedor de agente de prueba activo`). Cumple `runAgentProviderConformance`.
 
 **Precalentamiento.** Sin método nuevo en el protocolo: `watchAgentPanes` (`agent-warmup.ts`) escucha `layout.changed` y,
-la primera vez que ve un panel `agent` sin sesión y con carpeta, llama `provider.warmUp?.({ cwd })` del proveedor por
+la primera vez que ve un panel `agent` sin sesión, llama `provider.warmUp?.({ cwd })` del proveedor por
 omisión (el primero), en segundo plano; un fallo solo se registra. Así `agent.create` y el primer mensaje reclaman un
-proceso ya listo. Otros proveedores no se precalientan.
+proceso ya listo. La carpeta es la del espacio o, si no tiene, la predeterminada de los ajustes. Otros proveedores no se precalientan.
 
 Desde el issue #103 el daemon también precalienta **al abrirse una interfaz**: `WarmingSnapshotService` (un `SnapshotService` que avisa en cada `snapshot`)
-llama a `createWorkspaceWarmer`, que recorre los espacios con carpeta y precalienta una vez por carpeta distinta (la pestaña activa primero, como mucho
+llama a `createWorkspaceWarmer`, que recorre los espacios (los que no tienen carpeta, con la predeterminada) y precalienta una vez por carpeta distinta (la pestaña activa primero, como mucho
 `MAX_LOAD_WARM` = 4 carpetas por apertura) las que tienen un panel `agent` sin sesión. Cubre la recarga de la interfaz y el precalentado caducado
 (TTL). Es de mejor esfuerzo: un fallo solo se registra y nunca rompe la lectura del estado. Un espacio solo con terminales no precalienta nada.
 El daemon no persiste el espacio de trabajo, así que «el último uso fue un agente» no se guarda: al volver a abrir la interfaz el `snapshot` ya lo ve.
@@ -1337,7 +1337,8 @@ petición de un cliente.
    superíndices `COM¹²³`/`LPT¹²³`), con o sin extensión. Las reglas de cada plataforma se aplican según la del daemon; con
    reglas POSIX una ruta de Windows ni siquiera es absoluta.
 2. **Raíces.** Las carpetas (`cwd`) de los espacios de trabajo abiertos, leídas en cada llamada: cerrar el espacio revoca el
-   acceso y un espacio sin carpeta no abre nada. Cada raíz se resuelve con `realpath`; se ignoran las relativas, las
+   acceso. Un espacio sin carpeta trabaja en la carpeta predeterminada de los ajustes (ver «Ajustes en caliente»), que entonces
+   también es raíz. Cada raíz se resuelve con `realpath`; se ignoran las relativas, las
    inexistentes, la raíz de una unidad o del sistema y las que son una carpeta sensible.
 3. **`realpath`.** La ruta pedida se resuelve (en Windows con `realpath.native`, que expande nombres cortos 8.3 y uniones) y el
    destino real debe seguir dentro de una raíz (comparando segmentos, nunca prefijos de texto; sin distinguir mayúsculas en
@@ -1446,7 +1447,7 @@ archivos de su texto (el panel de agente da un `MarkdownEnv` con la carpeta del 
 
 ### Daemon y pruebas
 
-`startDaemon` compone `FsSandbox` con `roots = () => carpetas de los espacios abiertos` y `FileService`; `DaemonOptions.files` permite
+`startDaemon` compone `FsSandbox` con `roots = () => carpetas de los espacios abiertos (la predeterminada para los que no tienen)` y `FileService`; `DaemonOptions.files` permite
 inyectar otro puerto (pruebas). El adaptador se prueba con la suite de conformidad `runFileSystemConformance` (el falso
 `FakeFileSystem` y `FsSandbox`) y con pruebas adversariales: enlaces simbólicos que salen de la raíz o en bucle, cambiar un archivo por
 un enlace mientras se lee, FIFO y dispositivos (Linux), archivos dispersos de 200 MiB, rutas hostiles de Windows y, solo en Windows,
@@ -1725,6 +1726,68 @@ añadir por arriba sin saltos), del panel de un agente reanudado (`prelude.test.
 → escribir», más de 500 sesiones y sesión de 500 mensajes por páginas (`e2e/historial-reanudar.spec.ts`, con alineación y axe a 1280×720 y
 480×360) y una prueba de rendimiento con 2 000 sesiones (`e2e/perf.spec.ts`, límites `NEXO_PERF_HISTORY_FIRST_MS` y `NEXO_PERF_HISTORY_RESUME_MS`). Capturas: `docs/capturas/f4-5-*.png`
 (`NEXO_CAPTURAS=1 pnpm e2e -g capturas`).
+
+## Ajustes en caliente
+
+Lo que antes pedía reiniciar el daemon se cambia con él vivo, y todas las ventanas (y la CLI) se enteran a la vez.
+
+**Carpeta predeterminada.** Un agente (`agent.create`) o una terminal (`terminal.spawn`) sin `cwd` en un espacio sin carpeta ya no
+fallan con «falta el directorio de trabajo» ni caen en la carpeta de trabajo del proceso del daemon: usan la carpeta predeterminada.
+Por omisión es la **carpeta personal del usuario según el sistema** (`os.homedir()`: `/home/<u>` en Linux, `C:\Users\<u>` en
+Windows); si esa ruta no es absoluta (entorno roto), la carpeta de trabajo del daemon. El usuario puede elegir otra. Orden: `cwd` de la
+petición, carpeta del espacio, carpeta predeterminada. Core la recibe inyectada como función (`AgentServiceDeps.defaultCwd`,
+`TerminalServiceDeps.defaultCwd`): se lee en cada apertura, así que un cambio vale para lo siguiente que se abra sin tocar lo abierto.
+El precalentamiento y las raíces del sandbox de archivos usan la misma regla.
+
+**Contrato** (`packages/contracts/src/settings.ts`):
+
+- `settings.get {}` → `SettingsView { defaultCwd, defaultCwdSource: 'system'|'user', systemDefaultCwd, platform: 'linux'|'win32'|'darwin'|'other',
+  credentials: { claudeOAuthToken: boolean, anthropicApiKey: boolean } }`. De las credenciales solo se dice **si hay** una en memoria.
+- `settings.configure { defaultCwd?: AbsolutePath | null, credentials?: { claudeOAuthToken?: Secret | null, anthropicApiKey?: Secret | null } }`
+  (al menos uno) → la vista. `AbsolutePath`: POSIX (`/…`), unidad de Windows (`C:\…`, `C:/…`) o UNC, sin caracteres de control, hasta
+  `maxPathLength`. `Secret`: ASCII imprimible sin espacios, de 8 a `maxCredentialLength` (4096). `null` en la carpeta vuelve a la del
+  sistema; en una credencial, la quita de la memoria (vuelve a mandar el entorno con el que arrancó el daemon).
+- Evento `settings.changed` con la vista (nunca secretos), tras cada `configure` que se aplica.
+
+**Servicio** (`SettingsService`, core): las llamadas a `configure` se encolan (una a la vez). Se valida todo antes de tocar nada
+(`isDirectory` inyectado: carpeta inexistente o que no es directorio → `INVALID_PARAMS`; un `isDirectory` que lanza cuenta como «no»;
+credenciales sin aplicador → `PROVIDER_UNAVAILABLE`), se guarda la carpeta (fallo → `INTERNAL`, sin aplicar nada) y después se aplican
+carpeta y credenciales juntas y se publica el evento.
+
+**Daemon** (`apps/daemon/src/settings-file.ts`). La carpeta elegida se guarda en `<estado>/settings.json` (`{ version: 1, defaultCwd? }`,
+escritura atómica, permisos 600). Un archivo enorme (> 16 KiB), corrupto, con otra versión o con campos de más se ignora con un aviso en el
+log; una carpeta guardada que ya no existe vuelve a la del sistema al arrancar (con aviso). Las credenciales **nunca llegan a disco**: viven en
+un almacén en memoria (`createCredentialStore`) que entrega un objeto congelado nuevo tras cada cambio; cada valor nuevo se registra en el
+redactor del daemon y el log solo dice qué nombres cambiaron. El proveedor Claude las recibe como `credentials: () => …`: se leen al arrancar
+cada proceso (`CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY` por encima del entorno heredado), el redactor del adaptador aprende sus valores y
+un proceso precalentado que arrancó con otras credenciales se descarta en vez de reclamarse. Valen para las sesiones que se abran después; las
+abiertas siguen con las suyas.
+
+**Proveedores sin reiniciar.** `agent.providers` ya pregunta `isAvailable()` en cada llamada; con el ejecutable de Claude buscado en el `PATH`
+(paquete instalado) la búsqueda se repite en cada comprobación (ver «Instaladores y release (F6.2)»). La interfaz tiene «Volver a detectar
+proveedores», que vuelve a pedir `agent.providers`.
+
+**Cliente, CLI e interfaz.** `settingsApi(client)` (`get`, `configure`, `onChanged`). `nexo settings [show]`, `nexo settings default-cwd <ruta>`
+(relativa a la carpeta actual) `| --system` y `nexo settings credential claude-oauth-token|anthropic-api-key --stdin | --clear`: el secreto
+**solo** por la entrada estándar (hasta 16 KiB, se recorta el salto de línea final y se valida antes de mandarlo); como argumento se rechaza
+sin repetirlo, porque quedaría en el historial y en la lista de procesos. En la web, el campo «Carpeta» del redactor de un agente sin sesión
+muestra «Carpeta predeterminada: <ruta>» y se actualiza con `settings.changed` (la consulta `['settings']` se sustituye con el evento y se
+relee al reconectar); un agente sin carpeta escrita se crea sin `cwd` y el daemon pone la que tenga en ese momento. El botón «Ajustes» de
+la barra de estado abre `SettingsDialog` (diferido como los demás): carpeta actual y su origen, campo para cambiarla (Intro o «Guardar»),
+«Usar la del sistema», «Volver a detectar proveedores» con la lista resultante, y qué credenciales hay en memoria.
+
+**Pruebas.** Contratos: propiedades de `AbsolutePath` y `CredentialSecret` y vista estricta (`settings.property.test.ts`). Core:
+`settings-service.test.ts` (vista, cambio, `null`, sin cambios no guarda, carpeta inexistente, credenciales solo como banderas, fallo al
+guardar sin efectos, despachador; carpeta predeterminada en agentes y terminales y su orden) y `settings-service.adversarial.test.ts` (rutas y
+credenciales hostiles en el esquema, `isDirectory` que lanza, llamadas a la vez en orden, un fallo en medio de la cola, nada de secretos en la
+vista ni en el bus). Adaptador Claude: credenciales por encima del entorno y releídas, precalentado con credenciales viejas descartado,
+`resolveExecutable` repetido y el fijo manda; redactor que aprende en caliente. Daemon: `settings-file*.test.ts` (ida y vuelta con
+propiedades, permisos, archivos hostiles, escrituras a la vez) y `settings.integration.test.ts` con el daemon real (agente y terminal de un
+espacio sin carpeta en la carpeta personal, `fs.stat` dentro de ella, cambio en caliente con aviso a otro cliente, persistencia tras reiniciar,
+carpeta guardada que desapareció, credenciales fuera del disco, de los logs y de la respuesta). CLI: `settings.test.ts` y
+`settings.adversarial.test.ts` (secreto como argumento, entradas inválidas, entrada enorme, errores del daemon sin el secreto). Web:
+`SettingsDialog.test.tsx` y `SettingsDialog.adversarial.test.tsx` (marcador del redactor en vivo, guardar, volver a la del sistema, volver a
+detectar, Esc; texto hostil, error al guardar, campo vacío, ráfaga de eventos, `settings.get` que falla).
 
 ## Protocolo (v1)
 
@@ -2122,6 +2185,9 @@ Guía de usuario en [docs/instalacion.md](instalacion.md). Sobre el paquete de F
   del `PATH` del usuario y después `~/.local/bin/claude`. Solo hace `stat`/`access` y luego el SDK lo lanza con `spawn`: nunca lee `~/.claude` ni
   credenciales. Descarta entradas de `PATH` vacías, relativas, con NUL o enormes (máx. 256), los directorios llamados `claude` y, en Windows, todo lo que no sea
   `claude.exe`. Si no hay ninguno, el proveedor queda «no disponible» y el mensaje explica cómo instalarlo o apuntar `NEXO_CLAUDE_EXECUTABLE`.
+  Lo fijo (`NEXO_CLAUDE_EXECUTABLE`, `vendor/claude`) se resuelve una vez; la búsqueda en el `PATH` se repite en cada comprobación de
+  disponibilidad (`resolveExecutable` del proveedor), así que instalar Claude Code con el daemon vivo basta con volver a detectar los
+  proveedores (ver «Ajustes en caliente»).
 - **Versión única**: `version` de `package.json` (raíz). `tools/version/sync-version.mjs` (`--write`, `--set <x.y.z>`) la copia a todos los `package.json` del
   espacio de trabajo, `Cargo.toml`, `Cargo.lock` (solo `nexo-desktop`), `tauri.conf.json` y las constantes `DAEMON_VERSION` y `CLI_VERSION`; la prueba
   `tools/test/version.test.ts` (parte de `pnpm check`) falla si algo no coincide.

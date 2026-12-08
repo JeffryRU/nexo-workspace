@@ -25,6 +25,8 @@ export function watchAgentPanes(deps: {
   panes: PaneLookup
   provider: AgentProviderPort | undefined
   logger: LoggerPort
+  /** Carpeta de los paneles cuyo espacio no tiene una (la predeterminada de los ajustes). */
+  defaultCwd?: () => string | undefined
 }): Unsubscribe {
   const { provider } = deps
   if (provider?.warmUp === undefined) return () => {}
@@ -34,7 +36,9 @@ export function watchAgentPanes(deps: {
     if (event.event !== 'layout.changed') return
     for (const pane of event.data.panes) {
       if (pane.kind !== 'agent' || pane.agentSessionId !== undefined || seen.has(pane.id)) continue
-      const cwd = deps.panes.paneContext(pane.id)?.cwd
+      const context = deps.panes.paneContext(pane.id)
+      if (context === undefined) continue
+      const cwd = context.cwd ?? deps.defaultCwd?.()
       if (cwd === undefined) continue
       if (seen.size >= MAX_TRACKED) seen.clear()
       seen.add(pane.id)
@@ -70,6 +74,7 @@ export function createWorkspaceWarmer(deps: {
   layout: WorkspaceSource
   provider: AgentProviderPort | undefined
   logger: LoggerPort
+  defaultCwd?: () => string | undefined
 }): () => void {
   const { provider } = deps
   if (provider?.warmUp === undefined) return () => {}
@@ -78,11 +83,12 @@ export function createWorkspaceWarmer(deps: {
     const active = new Set<string>()
     const others = new Set<string>()
     for (const w of deps.layout.snapshot()) {
-      if (w.cwd === undefined) continue
+      const cwd = w.cwd ?? deps.defaultCwd?.()
+      if (cwd === undefined) continue
       for (const tab of w.tabs) {
         if (!tab.panes.some((p) => p.kind === 'agent' && p.agentSessionId === undefined)) continue
-        if (tab.id === w.activeTabId) active.add(w.cwd)
-        else others.add(w.cwd)
+        if (tab.id === w.activeTabId) active.add(cwd)
+        else others.add(cwd)
       }
     }
     const order = [...active, ...[...others].filter((c) => !active.has(c))]

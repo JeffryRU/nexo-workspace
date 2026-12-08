@@ -38,6 +38,11 @@ export function Composer(props: {
   model: AgentPaneModel
   providers: ProvidersState
   defaultCwd: string | undefined
+  /**
+   * Carpeta predeterminada de los ajustes: la que usa el daemon si ni el espacio ni el campo traen una. Solo se
+   * muestra (el daemon aplica la que tenga al abrir, aunque cambie entre medias).
+   */
+  fallbackCwd?: string | undefined
   /** Se pinta al final de las fichas (en modo compacto, la memoria de la sesión). */
   trailing?: JSX.Element
 }) {
@@ -210,7 +215,12 @@ export function Composer(props: {
       class="chip chip-cwd"
       aria-label={es.agent.chipCwd}
       title={es.agent.chipCwd}
-      placeholder={props.defaultCwd ?? es.agent.cwdPlaceholder}
+      placeholder={
+        props.defaultCwd ??
+        (props.fallbackCwd === undefined
+          ? es.agent.cwdPlaceholder
+          : format(es.agent.cwdPlaceholderValue, { cwd: props.fallbackCwd }))
+      }
       value={m.cwd.get()}
       maxLength={1024}
       onInput={(e) => m.cwd.set(e.currentTarget.value)}

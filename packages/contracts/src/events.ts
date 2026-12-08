@@ -12,6 +12,7 @@ import {
   WorkspaceId,
 } from './domain.ts'
 import { LIMITS } from './limits.ts'
+import { SettingsView } from './settings.ts'
 import { DisplayText, lineText } from './text.ts'
 import { ProviderLimits } from './usage-limits.ts'
 
@@ -104,6 +105,8 @@ export const events = {
   'limits.updated': ProviderLimits,
   /** El estado de la mascota o el compañero elegido cambió (F5.2). */
   'companion.state': CompanionStateView,
+  /** Los ajustes en caliente cambiaron (sin secretos: solo qué credenciales hay). */
+  'settings.changed': SettingsView,
 } as const
 
 export type EventName = keyof typeof events

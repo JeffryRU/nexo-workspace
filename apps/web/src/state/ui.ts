@@ -11,6 +11,7 @@ export function createUiState(keymap: KeyMap = DEFAULT_KEYMAP) {
   const [memoryOpen, setMemoryOpen] = createSignal(false)
   const [historyOpen, setHistoryOpen] = createSignal(false)
   const [companionOpen, setCompanionOpen] = createSignal(false)
+  const [settingsOpen, setSettingsOpen] = createSignal(false)
   /** Cajón de espacios abierto (solo existe en ventanas estrechas; no se guarda). */
   const [drawerOpen, setDrawerOpen] = createSignal(false)
   /** Ventana estrecha (< 760 px): la barra lateral es un cajón. Lo fija el banco de trabajo con `matchMedia`. */
@@ -37,6 +38,8 @@ export function createUiState(keymap: KeyMap = DEFAULT_KEYMAP) {
     setHistoryOpen,
     companionOpen,
     setCompanionOpen,
+    settingsOpen,
+    setSettingsOpen,
     drawerOpen,
     setDrawerOpen,
     narrow,

@@ -100,6 +100,7 @@ export type {
 export { UsageLimitsError } from './ports/usage-limits.ts'
 export * from './provider-summarizer.ts'
 export * from './ring-buffer.ts'
+export * from './settings-service.ts'
 export * from './snapshot-service.ts'
 export * from './stream-text.ts'
 export * from './terminal-service.ts'

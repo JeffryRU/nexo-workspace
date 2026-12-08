@@ -121,7 +121,10 @@ hijo y este lee su propia sesión.
   construyó con `--with-claude`); el `claude` ejecutable de tu `PATH`; y `~/.local/bin/claude` (`%USERPROFILE%\.local\bin\claude.exe`
   en Windows). Solo comprueba que el archivo exista y se pueda ejecutar. En Windows hace falta `claude.exe` (los `.cmd` de npm
   no se pueden lanzar sin shell). Si no lo encuentra, el proveedor aparece «no disponible» con el motivo y la forma de
-  arreglarlo; reinicia Nexo (`nexo daemon stop` y abre la app) después de instalarlo.
+  arreglarlo. Después de instalarlo **no hace falta reiniciar Nexo**: pulsa «Ajustes» en la barra de estado y luego «Volver
+  a detectar proveedores» (Nexo vuelve a buscarlo en cada comprobación). Solo si lo instalaste en una carpeta que añadiste al
+  `PATH` después de abrir Nexo, el daemon no ve ese `PATH` nuevo: reinicia Nexo (`nexo daemon stop` y abre la app) o apunta
+  `NEXO_CLAUDE_EXECUTABLE`.
 - **Codex, Gemini/ACP, Antigravity (`agy`)**: instálalos e inicia sesión con su propia herramienta; Nexo los busca en el `PATH` o
   por sus variables (`NEXO_CODEX_EXECUTABLE`, etc.).
 - **Ollama**: local, en `http://127.0.0.1:11434` (o `NEXO_OLLAMA_URL`).

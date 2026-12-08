@@ -154,3 +154,10 @@ Antigravity y de Ollama, una consulta propia de los límites de Claude (solo inf
   Fuera: firma de código, actualizaciones automáticas, macOS y arm64.
 
 F6 queda completa: el usuario descarga un instalador, lo ejecuta y obtiene la app con su daemon y su Node, sin tocar el repositorio.
+
+## Ajustes en caliente
+
+- **Carpeta predeterminada y ajustes sin reiniciar** (hecho): agentes y terminales sin carpeta se abren en la carpeta personal según el sistema
+  (u otra elegida, guardada en `settings.json`); `settings.get|configure` y `settings.changed`; credenciales de Claude solo en memoria del daemon
+  (`nexo settings credential … --stdin`); el ejecutable de Claude del `PATH` se vuelve a buscar en cada comprobación; diálogo «Ajustes» en la web con
+  «Volver a detectar proveedores». Ver «Ajustes en caliente».

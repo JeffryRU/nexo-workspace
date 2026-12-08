@@ -12,6 +12,7 @@ export * from './limits.ts'
 export * from './memory.ts'
 export * from './methods.ts'
 export * from './parse.ts'
+export * from './settings.ts'
 export {
   bodyText,
   boundedBytes,

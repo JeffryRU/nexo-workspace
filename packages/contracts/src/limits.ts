@@ -16,6 +16,8 @@ export const LIMITS = {
   maxArgLength: 4096,
   maxEnvEntries: 256,
   maxEnvValueLength: 32 * 1024,
+  /** Credencial en memoria de `settings.configure` (tokens y claves de proveedores). */
+  maxCredentialLength: 4096,
   /** Paneles por pestaña (acota la profundidad y el tamaño del árbol). */
   maxPanesPerTab: 1024,
   /** Profundidad máxima del camino de nodo en `pane.resize`. */

@@ -18,6 +18,8 @@ export type HarnessOptions = {
   config?: TerminalServiceConfig
   pty?: FakePtyPort
   ids?: IdPort
+  /** Carpeta predeterminada de agentes y terminales cuando ni la petición ni el espacio traen una. */
+  defaultCwd?: () => string | undefined
   /** Con él se arma un `AgentService` con un `FakeAgentProvider` (id `fake`) sobre el reloj del arnés. */
   agents?: {
     config?: AgentServiceConfig
@@ -40,6 +42,7 @@ export function createHarness(options: HarnessOptions = {}) {
     clock,
     ids,
     panes: layout,
+    ...(options.defaultCwd === undefined ? {} : { defaultCwd: options.defaultCwd }),
     config: { defaultCommand: { cmd: 'sh' }, ...options.config },
   })
   const provider = new FakeAgentProvider('fake', { ...options.agents?.provider, clock })
@@ -52,6 +55,7 @@ export function createHarness(options: HarnessOptions = {}) {
           clock,
           ids,
           panes: layout,
+          ...(options.defaultCwd === undefined ? {} : { defaultCwd: options.defaultCwd }),
           ...(options.agents.memory === undefined ? {} : { memory: options.agents.memory }),
           ...(options.agents.config === undefined ? {} : { config: options.agents.config }),
         })

@@ -57,7 +57,8 @@ const UNAVAILABLE_REASON =
 
 const UNAVAILABLE_MESSAGE =
   'Claude Code no está disponible: no se encontró su ejecutable. Instala Claude Code para que «claude» ' +
-  'esté en el PATH (o en ~/.local/bin) y reinicia Nexo, o apunta NEXO_CLAUDE_EXECUTABLE a su ruta.'
+  'esté en el PATH (o en ~/.local/bin) y vuelve a detectar los proveedores en Ajustes (o reinicia Nexo), o ' +
+  'apunta NEXO_CLAUDE_EXECUTABLE a su ruta.'
 
 export type ClaudeProviderOptions = {
   /** Transporte del SDK; por omisión el real (`@anthropic-ai/claude-agent-sdk`). */
@@ -66,6 +67,13 @@ export type ClaudeProviderOptions = {
   env?: Readonly<Record<string, string | undefined>>
   /** Ejecutable de Claude Code; por omisión el que trae el SDK. */
   pathToClaudeCodeExecutable?: string
+  /** Busca el ejecutable en cada comprobación de disponibilidad (sin `pathToClaudeCodeExecutable`). */
+  resolveExecutable?: () => string | undefined
+  /**
+   * Credenciales en memoria (`CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`) por encima de `env`; valen para las
+   * sesiones que se abran después. Debe devolver un objeto nuevo en cada cambio.
+   */
+  credentials?: () => Readonly<Record<string, string | undefined>>
   /** Registro de diagnóstico; el texto ya llega redactado. */
   log?: (entry: LogEntry) => void
   interruptTimeoutMs?: number
@@ -95,11 +103,15 @@ class ClaudeProvider implements AgentProviderPort {
   constructor(options: ClaudeProviderOptions) {
     this.#options = options
     const env = options.env ?? process.env
-    this.#redactor = createSecretRedactor(env)
+    this.#redactor = createSecretRedactor(env, options.credentials)
     this.#transport =
       options.transport ??
       createSdkTransport({
         env,
+        ...(options.credentials === undefined ? {} : { credentials: options.credentials }),
+        ...(options.resolveExecutable === undefined
+          ? {}
+          : { resolveExecutable: options.resolveExecutable }),
         ...(options.pathToClaudeCodeExecutable === undefined
           ? {}
           : { pathToClaudeCodeExecutable: options.pathToClaudeCodeExecutable }),

@@ -11,6 +11,7 @@ import { openCommand } from './commands/open.ts'
 import { closeCommand, focusCommand, killCommand, renameCommand } from './commands/pane-ops.ts'
 import { readCommand } from './commands/read.ts'
 import { sendCommand } from './commands/send.ts'
+import { settingsCommand } from './commands/settings.ts'
 import { splitCommand } from './commands/split.ts'
 import { Ctx, type Deps } from './context.ts'
 import { classifyError, EXIT, usageError } from './errors.ts'
@@ -38,6 +39,7 @@ const HANDLERS: Record<CommandName, Handler> = {
   limits: limitsCommand,
   companion: companionCommand,
   open: openCommand,
+  settings: settingsCommand,
   daemon: daemonCommand,
 }
 
