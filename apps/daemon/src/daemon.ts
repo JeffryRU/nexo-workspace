@@ -38,6 +38,9 @@ import {
   type SummarizerPort,
   TerminalService,
   type TerminalServiceConfig,
+  type UpdatePort,
+  UpdateService,
+  type UpdateServiceConfig,
   type UsageLimitsConfig,
   UsageLimitsService,
   WorkspaceService,
@@ -50,9 +53,9 @@ import { SystemClock } from './adapters/system-clock.ts'
 import { UuidIds } from './adapters/uuid-ids.ts'
 import { createWorkspaceWarmer, WarmingSnapshotService, watchAgentPanes } from './agent-warmup.ts'
 import { generateToken } from './auth.ts'
-import { defaultWebRoot } from './bundle.ts'
+import { defaultWebRoot, isBundled } from './bundle.ts'
 import { fileCompanionSelection } from './companion-settings.ts'
-import type { AgentProviderName, MemorySummarizerSpec } from './config.ts'
+import { type AgentProviderName, DEFAULT_UPDATE_REPO, type MemorySummarizerSpec } from './config.ts'
 import { loadMemorySettings, saveMemorySettings } from './memory-settings.ts'
 import { probeDaemon } from './probe.ts'
 import { createRedactor } from './redact.ts'
@@ -77,6 +80,8 @@ import {
   statePaths,
   writeDiscovery,
 } from './state-dir.ts'
+import { GithubUpdatePort } from './update/github-update-port.ts'
+import { detectInstallation, type Installation, installerDir } from './update/installation.ts'
 import { DAEMON_VERSION } from './version.ts'
 
 export class DaemonAlreadyRunningError extends Error {
@@ -172,6 +177,17 @@ export type DaemonOptions = {
      * guardados con `memory.configure` (F3.5.4) mandan sobre `enabled` y esto.
      */
     renewAtTokens?: number
+  }
+  /**
+   * Actualizaciones automáticas. Apagadas por omisión (las pruebas no salen a la red): `main.ts` las enciende en el
+   * paquete salvo `NEXO_UPDATE_CHECK=0`. `port` e `installation` se inyectan en las pruebas.
+   */
+  update?: {
+    enabled?: boolean
+    repo?: string
+    port?: UpdatePort
+    installation?: Installation
+    config?: UpdateServiceConfig
   }
   /** Se llama (tras responder) cuando un cliente pide `daemon.shutdown`; por omisión detiene el daemon. */
   onShutdownRequested?: (stop: () => Promise<void>) => void
@@ -314,6 +330,33 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
           logger,
           ...(options.limits === undefined ? {} : { config: options.limits }),
         })
+  const installation =
+    options.update?.installation ??
+    detectInstallation({
+      platform: process.platform,
+      env: process.env,
+      execPath: process.execPath,
+      bundled: isBundled(import.meta.url),
+    })
+  const updates = new UpdateService({
+    port:
+      options.update?.port ??
+      new GithubUpdatePort({
+        userAgent: `nexo-workspace/${DAEMON_VERSION}`,
+        installerDir: installerDir(paths.dir),
+        ...(installation.appImagePath === undefined
+          ? {}
+          : { appImagePath: installation.appImagePath }),
+      }),
+    bus,
+    clock,
+    logger,
+    enabled: options.update?.enabled ?? false,
+    repo: options.update?.repo ?? DEFAULT_UPDATE_REPO,
+    currentVersion: DAEMON_VERSION,
+    install: installation.kind,
+    ...(options.update?.config === undefined ? {} : { config: options.update.config }),
+  })
   const companions = new CompanionService({
     port: createFsCompanionPort({ dir: options.companionsDir ?? join(paths.dir, 'companions') }),
     store: fileCompanionSelection(paths.dir, (reason) =>
@@ -517,6 +560,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
         ...(limits === undefined ? {} : { limits: limits.handlers }),
         companions: companions.handlers,
         settings: settings.handlers,
+        updates: updates.handlers,
         snapshot: new WarmingSnapshotService(
           { layout, identity, currentSeq: hooks.currentSeq },
           warmLoaded,
@@ -540,6 +584,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
       stopWarmup()
       history?.close()
       limits?.close()
+      updates.close()
       companions.close()
       terminals.shutdown()
       await memory
@@ -577,6 +622,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
       startedAt,
     })
     logger.info('daemon escuchando', { port, stateDir: paths.dir })
+    updates.start()
     return {
       port,
       token,
@@ -591,6 +637,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
     stopWarmup()
     history?.close()
     limits?.close()
+    updates.close()
     companions.close()
     terminals.shutdown()
     await memory.stop().catch(() => {})

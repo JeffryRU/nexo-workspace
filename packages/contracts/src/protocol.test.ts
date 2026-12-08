@@ -113,6 +113,8 @@ describe('parseRequest', () => {
       'companion.state': {},
       'settings.get': {},
       'settings.configure': { defaultCwd: null },
+      'update.check': { refresh: true },
+      'update.apply': {},
     }
     expect(Object.keys(samples).sort()).toEqual([...METHOD_NAMES].sort())
     for (const [method, params] of Object.entries(samples)) {
@@ -138,6 +140,8 @@ describe('parseRequest', () => {
         'settings.changed',
         'terminal.exit',
         'terminal.output',
+        'update.available',
+        'update.progress',
         'workspace.changed',
       ].sort(),
     )

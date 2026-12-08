@@ -222,3 +222,27 @@ describe('parseEnv: token fijo de desarrollo (NEXO_DEV_TOKEN)', () => {
     expect(() => parseEnv({ NEXO_DEV: '0', NEXO_DEV_TOKEN: token })).toThrow(/NEXO_DEV=1/)
   })
 })
+
+describe('parseEnv: actualizaciones automáticas', () => {
+  it('sin variables lo decide el daemon y el repositorio es el oficial', () => {
+    expect(parseEnv({}).update).toEqual({ check: undefined, repo: 'JeffryRU/nexo-workspace' })
+    expect(parseEnv({ NEXO_UPDATE_CHECK: '', NEXO_UPDATE_REPO: '' }).update).toEqual({
+      check: undefined,
+      repo: 'JeffryRU/nexo-workspace',
+    })
+  })
+
+  it('NEXO_UPDATE_CHECK=0 desactiva y =1 fuerza', () => {
+    expect(parseEnv({ NEXO_UPDATE_CHECK: '0' }).update.check).toBe(false)
+    expect(parseEnv({ NEXO_UPDATE_CHECK: 'false' }).update.check).toBe(false)
+    expect(parseEnv({ NEXO_UPDATE_CHECK: '1' }).update.check).toBe(true)
+    expect(() => parseEnv({ NEXO_UPDATE_CHECK: 'quizás' })).toThrow(/NEXO_UPDATE_CHECK/)
+  })
+
+  it('NEXO_UPDATE_REPO se valida como owner/nombre', () => {
+    expect(parseEnv({ NEXO_UPDATE_REPO: 'otra/copia' }).update.repo).toBe('otra/copia')
+    for (const bad of ['sin-barra', 'a/b/c', '../x', 'a/..', 'https://github.com/a/b', 'a b/c']) {
+      expect(() => parseEnv({ NEXO_UPDATE_REPO: bad }), bad).toThrow(/NEXO_UPDATE_REPO/)
+    }
+  })
+})

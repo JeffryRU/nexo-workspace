@@ -41,6 +41,7 @@ export {
   type WebSocketTransportOptions,
   webSocketTransport,
 } from './transport.ts'
+export { type UpdateApi, updateApi } from './update-api.ts'
 
 export type { MethodName, MethodParams, MethodResult }
 

@@ -68,6 +68,7 @@ describe('ventana de memoria: texto hostil (es dato, no marcado ni órdenes)', (
         'memory.status',
         'memory.list',
         'limits.status',
+        'update.check',
         'companion.state',
         'settings.get',
         'terminal.read',

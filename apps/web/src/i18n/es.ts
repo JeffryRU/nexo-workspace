@@ -482,6 +482,43 @@ export const es = {
     already: 'ya pasó',
     levels: { ok: 'normal', warn: 'alto', high: 'crítico' },
   },
+  update: {
+    available: 'Actualización disponible v{version}',
+    readyShort: 'Actualización lista: reinicia',
+    title: 'Actualización de Nexo Workspace',
+    versions: 'Tienes la v{current}; la nueva es la v{latest}.',
+    published: 'publicada el {date}',
+    notes: 'Novedades',
+    noNotes: 'Esta versión no trae notas.',
+    update: 'Actualizar',
+    confirm: 'Actualizar y reiniciar',
+    cancel: 'Cancelar',
+    warning:
+      'Nexo Workspace descargará la versión nueva, se cerrará y volverá a abrirse. Los terminales y agentes abiertos se cerrarán: guarda antes lo que necesites.',
+    warningInstaller:
+      'Nexo Workspace descargará el instalador, se cerrará y lo abrirá. Los terminales y agentes abiertos se cerrarán: guarda antes lo que necesites.',
+    restart: 'Reiniciar ahora',
+    readyHint: 'La versión nueva ya está descargada y verificada; falta reiniciar.',
+    restarting: 'Reiniciando Nexo Workspace…',
+    openRelease: 'Ver la versión en GitHub',
+    manual:
+      'Esta instalación no se actualiza sola: descarga la versión nueva desde su página e instálala.',
+    browser:
+      'Desde el navegador solo se informa: actualiza desde la aplicación de escritorio o descarga la versión nueva.',
+    phases: {
+      idle: 'Preparando…',
+      checking: 'Buscando…',
+      downloading: 'Descargando…',
+      verifying: 'Verificando la suma SHA-256…',
+      installing: 'Instalando…',
+      ready: 'Lista para reiniciar',
+      error: 'Error',
+    },
+    progress: 'Progreso de la actualización',
+    bytes: '{received} de {total}',
+    failed: 'No se pudo actualizar: {message}',
+    close: 'Cerrar',
+  },
   errors: {
     generic: 'No se pudo completar la acción: {message}',
     dismiss: 'Descartar',

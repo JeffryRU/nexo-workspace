@@ -1,13 +1,15 @@
 //! Shell de escritorio de Nexo Workspace (ADR 0001: Rust delgado).
 //!
 //! Solo ventana, bandeja, atajo global, instancia única y arrancar el daemon si no está vivo.
-//! La interfaz es `apps/web`; el estado vive en el daemon, así que salir de aquí no lo detiene.
+//! La interfaz es `apps/web`; el estado vive en el daemon, así que salir de aquí no lo detiene (salvo al relanzar tras
+//! una actualización, ver `relaunch`).
 
 mod discovery;
 mod health;
 mod launcher;
 mod navigation;
 mod notifications;
+mod relaunch;
 mod settings;
 mod state_dir;
 mod window_size;
@@ -15,7 +17,10 @@ mod window_size;
 use launcher::{ensure_daemon, LaunchConfig};
 use navigation::Navigation;
 use serde::Serialize;
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{
@@ -32,6 +37,8 @@ struct AppState {
     launch: LaunchConfig,
     /// Serializa `daemon_info` para no lanzar dos daemons a la vez (el cerrojo del daemon es la red de seguridad).
     starting: Arc<Mutex<()>>,
+    /// Durante el relanzamiento tras una actualización no se arranca otro daemon (el viejo se está deteniendo).
+    relaunching: Arc<AtomicBool>,
 }
 
 /// Lo que la página necesita para conectarse. Sin `Debug`: el token nunca se registra.
@@ -44,6 +51,9 @@ struct DaemonInfo {
 /// Entrega puerto y token del daemon, arrancándolo si no corre.
 #[tauri::command]
 async fn daemon_info(state: State<'_, AppState>) -> Result<DaemonInfo, String> {
+    if state.relaunching.load(Ordering::SeqCst) {
+        return Err("Nexo Workspace se está reiniciando para actualizarse".into());
+    }
     let launch = state.launch.clone();
     let starting = Arc::clone(&state.starting);
     tauri::async_runtime::spawn_blocking(move || {
@@ -59,6 +69,62 @@ async fn daemon_info(state: State<'_, AppState>) -> Result<DaemonInfo, String> {
         token: found.token,
     })
     .map_err(|e| e.to_string())
+}
+
+/// Termina una actualización que el daemon ya dejó lista y verificada: relanza la AppImage nueva (deteniendo antes el
+/// daemon viejo) o ejecuta el instalador de Windows, y cierra esta app. No recibe rutas de la página.
+#[tauri::command]
+async fn relaunch_after_update(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    let state_dir = state.launch.state_dir.clone();
+    let plan = relaunch::plan(
+        std::env::var_os("APPIMAGE").as_deref(),
+        cfg!(windows),
+        &state_dir,
+    )
+    .map_err(|e| e.to_string())?;
+    state.relaunching.store(true, Ordering::SeqCst);
+    let health_timeout = state.launch.health_timeout;
+    let spawned = tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let mut command = match plan {
+            relaunch::Plan::RelaunchAppImage(path) => {
+                if let Ok(found) = discovery::discover(&state_dir, health_timeout) {
+                    relaunch::stop_daemon(found.pid);
+                }
+                let mut command = Command::new(path);
+                command.env_clear().envs(relaunch::relaunch_env(
+                    std::env::vars_os(),
+                    std::env::var_os("APPDIR").as_deref(),
+                    std::process::id(),
+                ));
+                command
+            }
+            // El gancho del instalador NSIS detiene el daemon antes de reemplazar los archivos.
+            relaunch::Plan::RunInstaller(path) => Command::new(path),
+        };
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        launcher::detach(&mut command);
+        command
+            .spawn()
+            .map(drop)
+            .map_err(|e| relaunch::RelaunchError::Spawn(e.to_string()).to_string())
+    })
+    .await
+    .map_err(|e| format!("falló la tarea de relanzamiento: {e}"))
+    .and_then(|r| r);
+    if let Err(error) = spawned {
+        state.relaunching.store(false, Ordering::SeqCst);
+        return Err(error);
+    }
+    // Un respiro para que la respuesta llegue a la página antes de salir.
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(150));
+        handle.exit(0);
+    });
+    Ok(())
 }
 
 fn main_window(app: &AppHandle) -> Option<WebviewWindow> {
@@ -192,6 +258,8 @@ fn setup_shortcut(app: &AppHandle, shortcut: &str) {
 }
 
 pub fn run() {
+    // Tras una actualización: la app vieja sigue cerrándose; se espera antes de la instancia única.
+    relaunch::wait_for_previous_instance();
     let settings = settings::from_process_env();
     let dev = cfg!(debug_assertions);
     let close_to_tray = settings.close_to_tray;
@@ -204,7 +272,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![daemon_info])
+        .invoke_handler(tauri::generate_handler![daemon_info, relaunch_after_update])
         .setup(move |app| {
             // En release los recursos (Node y daemon empaquetados) cuelgan de la carpeta de recursos de Tauri.
             let launch = LaunchConfig::from_env(
@@ -215,6 +283,7 @@ pub fn run() {
             app.manage(AppState {
                 launch,
                 starting: Arc::new(Mutex::new(())),
+                relaunching: Arc::new(AtomicBool::new(false)),
             });
             let handle = app.handle();
             build_window(handle, dev)?;

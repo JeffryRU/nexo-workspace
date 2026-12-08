@@ -121,4 +121,15 @@ export const LIMITS = {
   /** Lado máximo, en píxeles, de una imagen o de un cuadro de hoja (si se puede leer del encabezado). */
   maxCompanionImageSide: 4096,
   maxCompanionFrames: 256,
+  // Actualizaciones automáticas (`update.*`).
+  /** Notas de una release que se muestran (bytes UTF-8; se truncan). */
+  maxUpdateNotesBytes: 16 * 1024,
+  /** Tamaño máximo de un instalador que se descarga. */
+  maxUpdateAssetBytes: 1024 * 1024 * 1024,
+  /** Recursos de una release que se miran. */
+  maxUpdateAssets: 64,
+  /** Respuesta de la API de GitHub (una release con sus recursos). */
+  maxUpdateApiBytes: 1024 * 1024,
+  /** Archivo `SHA256SUMS`. */
+  maxUpdateSumsBytes: 64 * 1024,
 } as const

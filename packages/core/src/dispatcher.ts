@@ -14,6 +14,7 @@ import type { HistoryHandlers } from './history-service.ts'
 import type { SettingsHandlers } from './settings-service.ts'
 import type { SnapshotService } from './snapshot-service.ts'
 import type { TerminalService } from './terminal-service.ts'
+import type { UpdateHandlers } from './update-service.ts'
 import type { UsageLimitsHandlers } from './usage-limits-service.ts'
 import type { WorkspaceService } from './workspace-service.ts'
 
@@ -51,6 +52,8 @@ export type DispatcherServices = {
   companions?: CompanionHandlers
   /** Sin él, `settings.*` responde `PROVIDER_UNAVAILABLE`. */
   settings?: SettingsHandlers
+  /** Sin él, `update.*` responde `PROVIDER_UNAVAILABLE`. */
+  updates?: UpdateHandlers
   /** Pide el apagado del daemon; debe volver enseguida (el apagado ocurre después de responder). */
   shutdown: () => void
 }
@@ -112,6 +115,12 @@ export function createHandlers(s: DispatcherServices): Handlers {
     }
     return s.settings
   }
+  const updates = (): UpdateHandlers => {
+    if (s.updates === undefined) {
+      throw new DomainError('PROVIDER_UNAVAILABLE', 'las actualizaciones no están disponibles')
+    }
+    return s.updates
+  }
   return {
     // La autenticación la resuelve quien despacha (daemon) antes de llegar aquí; ya autenticado es un no-op.
     auth: () => ({}),
@@ -168,6 +177,8 @@ export function createHandlers(s: DispatcherServices): Handlers {
     'companion.state': () => companions()['companion.state'](),
     'settings.get': (p) => settings()['settings.get'](p),
     'settings.configure': (p) => settings()['settings.configure'](p),
+    'update.check': (p) => updates()['update.check'](p),
+    'update.apply': (p) => updates()['update.apply'](p),
   }
 }
 

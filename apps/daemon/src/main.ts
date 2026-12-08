@@ -52,6 +52,7 @@ async function main(): Promise<number> {
         },
       },
       ...(env.ptyMode === undefined ? {} : { ptyMode: env.ptyMode }),
+      update: { enabled: env.update.check ?? isBundled(import.meta.url), repo: env.update.repo },
       onShutdownRequested: () => shutdown('daemon.shutdown'),
       server: { maxConnections: env.maxConnections, authTimeoutMs: env.authTimeoutMs },
       ...(env.stateDir === undefined ? {} : { stateDir: env.stateDir }),

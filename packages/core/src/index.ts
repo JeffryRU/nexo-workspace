@@ -92,6 +92,13 @@ export type {
 } from './ports/pty.ts'
 export { PtySpawnError } from './ports/pty.ts'
 export type {
+  UpdateErrorCode,
+  UpdateInstallProgress,
+  UpdateInstallRequest,
+  UpdatePort,
+} from './ports/update.ts'
+export { UpdateError } from './ports/update.ts'
+export type {
   UsageLimitsErrorCode,
   UsageLimitsPort,
   UsageReading,
@@ -104,5 +111,7 @@ export * from './settings-service.ts'
 export * from './snapshot-service.ts'
 export * from './stream-text.ts'
 export * from './terminal-service.ts'
+export * from './update-rules.ts'
+export * from './update-service.ts'
 export * from './usage-limits-service.ts'
 export * from './workspace-service.ts'

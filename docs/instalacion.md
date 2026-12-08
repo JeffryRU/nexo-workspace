@@ -76,7 +76,33 @@ internet, así que verifica antes la suma. Si tu sistema no tiene FUSE 2, extrae
 
 ## Actualizar
 
-No hay actualización automática todavía. Instala la versión nueva **encima** de la anterior:
+### Automáticamente
+
+La app busca versiones nuevas en las **releases publicadas** de GitHub (un minuto después de arrancar y luego cada 6 horas). Si
+hay una, aparece **«Actualización disponible vX.Y.Z»** en la barra de estado; al pulsarlo ves las novedades y, según cómo la
+instalaste:
+
+- **AppImage**: **Actualizar** descarga la AppImage nueva, comprueba su SHA-256, la pone en lugar del archivo actual y reinicia la app.
+- **NSIS (Windows)**: **Actualizar** descarga y comprueba el instalador nuevo, cierra la app y lo abre; sigue sus pasos.
+- **.deb y MSI**: solo te avisa y enlaza la página de la versión; instálala a mano como se explica abajo.
+
+Al actualizar, **se cierran los terminales y agentes abiertos** (la app y su daemon se reinician); la interfaz lo recuerda antes de
+confirmar. Desde el navegador (`nexo open`) solo se informa.
+
+Para quien publica: la app solo ve una release **publicada** (no un borrador ni una prerelease) con la etiqueta `v<versión>`, mayor que
+la instalada, y con el archivo `SHA256SUMS` y los instaladores que deja el workflow `release`. Ese workflow crea un **borrador**: hay
+que publicarlo a mano en GitHub para que llegue a los usuarios.
+
+**Seguridad**: solo se descarga por HTTPS desde GitHub y de la release del repositorio oficial, y la suma SHA-256 es obligatoria. Las
+sumas protegen de descargas corruptas o alteradas por el camino, **pero no sustituyen a una firma de código**: confían en quien puede
+publicar releases en el repositorio.
+
+**Desactivar**: arranca la app con `NEXO_UPDATE_CHECK=0` en el entorno (no busca ni descarga nada). `NEXO_UPDATE_REPO=owner/nombre`
+cambia el repositorio del que se leen las releases (por ejemplo, para una copia propia).
+
+### A mano
+
+Instala la versión nueva **encima** de la anterior:
 
 - **NSIS**: ejecuta el instalador nuevo; detiene el daemon viejo antes de reemplazar los archivos.
 - **MSI / .deb**: instala el paquete nuevo (`apt install ./...`). Si el daemon anterior sigue vivo, detenlo con

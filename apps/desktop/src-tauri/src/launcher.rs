@@ -307,7 +307,7 @@ pub fn spawn_daemon(config: &LaunchConfig) -> Result<(), LaunchError> {
 }
 
 #[cfg(windows)]
-fn detach(command: &mut Command) {
+pub(crate) fn detach(command: &mut Command) {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     const DETACHED_PROCESS: u32 = 0x0000_0008;
@@ -315,7 +315,7 @@ fn detach(command: &mut Command) {
 }
 
 #[cfg(unix)]
-fn detach(command: &mut Command) {
+pub(crate) fn detach(command: &mut Command) {
     use std::os::unix::process::CommandExt;
     // SAFETY: `setsid` es async-signal-safe y no toca memoria del proceso tras el fork.
     unsafe {
