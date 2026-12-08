@@ -26,6 +26,7 @@ async function main(): Promise<number> {
     const daemon = await startDaemon({
       port: env.port,
       dev: env.dev,
+      ...(env.devToken === undefined ? {} : { token: env.devToken }),
       logLevel: env.logLevel,
       agentProviders: env.agentProviders,
       acpAgents: env.acpAgents,

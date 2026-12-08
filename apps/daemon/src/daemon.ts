@@ -97,6 +97,8 @@ export type DaemonOptions = {
   port?: number
   stateDir?: string
   dev?: boolean
+  /** Token fijo en lugar de uno aleatorio; solo se admite con `dev` (recarga del daemon en desarrollo). */
+  token?: string
   logLevel?: LogLevel
   /** Destino de los logs ya redactados (stderr por omisión). */
   logSink?: (line: string) => void
@@ -194,6 +196,9 @@ function childBaseEnv(): Record<string, string | undefined> {
 }
 
 export async function startDaemon(options: DaemonOptions = {}): Promise<RunningDaemon> {
+  if (options.token !== undefined && options.dev !== true) {
+    throw new Error('un token fijo solo se admite en modo desarrollo')
+  }
   const redactor = createRedactor()
   const logger = new JsonLogger({
     redactor,
@@ -215,7 +220,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
     throw new DaemonAlreadyRunningError(lock.holderPid, file?.port)
   }
 
-  const token = generateToken()
+  const token = options.token ?? generateToken()
   redactor.addSecret(token)
   const startedAt = new Date().toISOString()
   const bus = new MemoryEventBus((error) =>
