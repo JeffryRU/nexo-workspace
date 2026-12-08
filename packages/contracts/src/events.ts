@@ -13,6 +13,7 @@ import {
 } from './domain.ts'
 import { LIMITS } from './limits.ts'
 import { DisplayText, lineText } from './text.ts'
+import { UpdateProgress, UpdateStatus } from './update.ts'
 import { ProviderLimits } from './usage-limits.ts'
 
 /** Pestaña resumida (sin distribución ni paneles) para `workspace.changed`. */
@@ -104,6 +105,10 @@ export const events = {
   'limits.updated': ProviderLimits,
   /** El estado de la mascota o el compañero elegido cambió (F5.2). */
   'companion.state': CompanionStateView,
+  /** Se encontró una versión publicada más nueva (una vez por versión), o cambió el estado tras aplicarla. */
+  'update.available': UpdateStatus,
+  /** Avance de `update.apply` (descarga, verificación, instalación); como mucho unos pocos por segundo. */
+  'update.progress': UpdateProgress,
 } as const
 
 export type EventName = keyof typeof events

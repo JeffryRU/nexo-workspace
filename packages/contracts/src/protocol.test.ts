@@ -111,6 +111,8 @@ describe('parseRequest', () => {
       'companion.select': { id: null },
       'companion.asset': { id: 'tiny', path: 'idle.png' },
       'companion.state': {},
+      'update.check': { refresh: true },
+      'update.apply': {},
     }
     expect(Object.keys(samples).sort()).toEqual([...METHOD_NAMES].sort())
     for (const [method, params] of Object.entries(samples)) {
@@ -135,6 +137,8 @@ describe('parseRequest', () => {
         'pane.title',
         'terminal.exit',
         'terminal.output',
+        'update.available',
+        'update.progress',
         'workspace.changed',
       ].sort(),
     )
