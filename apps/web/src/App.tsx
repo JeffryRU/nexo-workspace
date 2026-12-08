@@ -8,8 +8,15 @@ import { es } from './i18n/es.ts'
 import { paneIdsOf } from './layout/tree.ts'
 import { LimitsIndicator } from './limits/LimitsIndicator.tsx'
 import { useMemoryEvents } from './memory/queries.ts'
+import { useSettingsEvents } from './settings/queries.ts'
 import { installShortcuts } from './shortcuts/handler.ts'
-import { CompanionDialog, HelpDialog, HistoryDialog, MemoryDialog } from './ui/lazy-dialogs.tsx'
+import {
+  CompanionDialog,
+  HelpDialog,
+  HistoryDialog,
+  MemoryDialog,
+  SettingsDialog,
+} from './ui/lazy-dialogs.tsx'
 import {
   ConnectionScreen,
   NoDaemonScreen,
@@ -21,7 +28,13 @@ import { NotificationToggle } from './ui/parts.tsx'
 import { SideColumn, type SideMode } from './ui/SideColumn.tsx'
 import { Skeleton } from './ui/Skeleton.tsx'
 import { Stage } from './ui/Stage.tsx'
-import { CompanionToggle, HelpToggle, HistoryToggle, MemoryToggle } from './ui/StatusToggles.tsx'
+import {
+  CompanionToggle,
+  HelpToggle,
+  HistoryToggle,
+  MemoryToggle,
+  SettingsToggle,
+} from './ui/StatusToggles.tsx'
 import { TabBar } from './ui/TabBar.tsx'
 import { createNarrow } from './ui/use-narrow.ts'
 import './styles/app.css'
@@ -62,6 +75,7 @@ function Workbench(props: { model: AppModel }) {
 
   useAttentionEffects(props.model)
   useMemoryEvents()
+  useSettingsEvents()
   const companion = createCompanionModel(props.model)
   // Ventana estrecha: la barra lateral pasa a ser un cajón. Colapsada y con mascota queda un carril; sin ella, nada.
   const narrow = createNarrow()
@@ -128,6 +142,7 @@ function Workbench(props: { model: AppModel }) {
                 <HistoryToggle />
                 <MemoryToggle />
                 <CompanionToggle />
+                <SettingsToggle />
                 <NotificationToggle />
                 <HelpToggle />
                 <Show when={info.data}>
@@ -149,6 +164,9 @@ function Workbench(props: { model: AppModel }) {
           </Show>
           <Show when={ui.companionOpen()}>
             <CompanionDialog />
+          </Show>
+          <Show when={ui.settingsOpen()}>
+            <SettingsDialog />
           </Show>
           <Toast />
         </div>

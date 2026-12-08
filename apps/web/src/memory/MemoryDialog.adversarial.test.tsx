@@ -69,6 +69,7 @@ describe('ventana de memoria: texto hostil (es dato, no marcado ni órdenes)', (
         'memory.list',
         'limits.status',
         'companion.state',
+        'settings.get',
         'terminal.read',
         'events.subscribe',
       ]).toContain(m)

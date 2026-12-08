@@ -1,28 +1,32 @@
 import { type Component, lazy } from 'solid-js'
 
 /**
- * Los diálogos (historial, memoria, mascotas, ayuda) son módulos aparte que se descargan al abrirlos. Para que el
+ * Los diálogos (historial, memoria, mascotas, ajustes, ayuda) son módulos aparte que se descargan al abrirlos. Para que el
  * primer uso no se note se precargan en reposo (`preloadDialogs`) y al apuntar o enfocar su botón (`preload`).
  */
-export type DialogName = 'history' | 'memory' | 'companion' | 'help'
+export type DialogName = 'history' | 'memory' | 'companion' | 'settings' | 'help'
 
 const loaders = {
   history: () => import('../history/HistoryDialog.tsx').then((m) => ({ default: m.HistoryDialog })),
   memory: () => import('../memory/MemoryDialog.tsx').then((m) => ({ default: m.MemoryDialog })),
   companion: () =>
     import('../companion/CompanionDialog.tsx').then((m) => ({ default: m.CompanionDialog })),
+  settings: () =>
+    import('../settings/SettingsDialog.tsx').then((m) => ({ default: m.SettingsDialog })),
   help: () => import('./HelpDialog.tsx').then((m) => ({ default: m.HelpDialog })),
 } satisfies Record<DialogName, () => Promise<{ default: Component }>>
 
 export const HistoryDialog = lazy(loaders.history)
 export const MemoryDialog = lazy(loaders.memory)
 export const CompanionDialog = lazy(loaders.companion)
+export const SettingsDialog = lazy(loaders.settings)
 export const HelpDialog = lazy(loaders.help)
 
 const components = {
   history: HistoryDialog,
   memory: MemoryDialog,
   companion: CompanionDialog,
+  settings: SettingsDialog,
   help: HelpDialog,
 } satisfies Record<DialogName, { preload: () => Promise<unknown> }>
 
@@ -38,7 +42,13 @@ export function preload(name: DialogName): void {
   loadDialog(name).catch(() => {})
 }
 
-export const DIALOG_NAMES: readonly DialogName[] = ['history', 'memory', 'companion', 'help']
+export const DIALOG_NAMES: readonly DialogName[] = [
+  'history',
+  'memory',
+  'companion',
+  'settings',
+  'help',
+]
 
 /** Descarga todos los diálogos de uno en uno, cediendo el hilo entre cada uno. */
 export function preloadDialogs(next: (cb: () => void) => void): void {
