@@ -76,6 +76,11 @@ export type AgentServiceDeps = {
   logger?: LoggerPort
   /** Memoria del proyecto (F3.5.3). Sin ella, o apagada, las sesiones se abren como siempre. */
   memory?: AgentMemorySource
+  /**
+   * Carpeta cuando ni `agent.create` ni el espacio traen una (la carpeta predeterminada de los ajustes, por
+   * omisión la personal del usuario según el sistema). Sin ella, abrir sin carpeta falla con `INVALID_PARAMS`.
+   */
+  defaultCwd?: () => string | undefined
   config?: AgentServiceConfig
 }
 
@@ -356,7 +361,7 @@ export class AgentService {
     ) {
       throw new DomainError('CONFLICT', 'el panel ya tiene una sesión de agente')
     }
-    const cwd = params.cwd ?? context.cwd
+    const cwd = params.cwd ?? context.cwd ?? this.#deps.defaultCwd?.()
     if (cwd === undefined) throw new DomainError('INVALID_PARAMS', 'falta el directorio de trabajo')
     if (this.#sessions.size + this.#opening.size >= this.#maxSessions) {
       throw new DomainError('CONFLICT', 'se alcanzó el máximo de sesiones de agente', {
