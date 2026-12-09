@@ -13,6 +13,7 @@ import {
 import type { BusEvent, Dispatcher, EventBusPort, LoggerPort } from '@nexo/core'
 import { type RawData, type WebSocket, WebSocketServer } from 'ws'
 import { parseSubprotocols, SUBPROTOCOL, tokensEqual } from './auth.ts'
+import { EventFrame } from './event-frame.ts'
 import { isHostAllowed, isOriginAllowed } from './origin.ts'
 import { DAEMON_HEADER } from './probe.ts'
 import { RateLimiter } from './rate-limiter.ts'
@@ -143,7 +144,8 @@ class Connection {
     this.reply(id, { ok: false, error: { code, message } })
   }
 
-  deliver(event: BusEvent): void {
+  /** `frame` lo comparten todas las conexiones para serializar el evento una sola vez. */
+  deliver(event: BusEvent, frame: EventFrame = new EventFrame(event)): void {
     if (!this.authed || this.filter === undefined || !this.filter.has(event.event)) return
     this.seq++
     const buffered = this.ws.bufferedAmount
@@ -160,7 +162,8 @@ class Connection {
       this.#armResync()
       return
     }
-    this.#sendEvent(this.seq, event.event, event.data)
+    if (this.ws.readyState !== this.ws.OPEN) return
+    this.ws.send(frame.encode(this.seq))
   }
 
   #sendEvent(seq: number, name: EventName, data: unknown): void {
@@ -208,9 +211,10 @@ class Connection {
       this.#strike(1003, 'binary frames not supported')
       return
     }
+    // Sin copiar: `Buffer.from` solo hace falta para envolver un ArrayBuffer (no copia sus bytes).
     const text = Array.isArray(data)
       ? Buffer.concat(data).toString('utf8')
-      : Buffer.from(data as Buffer).toString('utf8')
+      : (Buffer.isBuffer(data) ? data : Buffer.from(data)).toString('utf8')
     if (verdict === 'limited') {
       this.fail(guessId(text), 'RATE_LIMITED', 'demasiados mensajes')
       return
@@ -301,7 +305,8 @@ export class DaemonServer {
         const address = this.#http.address()
         this.#port = typeof address === 'object' && address !== null ? address.port : 0
         this.#unsubscribe = this.options.bus.subscribe((event) => {
-          for (const c of this.#connections) c.deliver(event)
+          const frame = new EventFrame(event)
+          for (const c of this.#connections) c.deliver(event, frame)
         })
         resolve(this.#port)
       })
