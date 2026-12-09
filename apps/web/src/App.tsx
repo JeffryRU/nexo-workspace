@@ -136,7 +136,9 @@ function Workbench(props: { model: AppModel }) {
             <SearchBar />
             <footer class="statusbar">
               <div class="statusbar-start">
-                <span class="statusbar-name ellipsis">{es.appName}</span>
+                <span class="statusbar-name ellipsis" title={es.appName}>
+                  {es.appName}
+                </span>
                 <LimitsIndicator />
               </div>
               <div class="statusbar-end">
