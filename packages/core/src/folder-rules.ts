@@ -1,11 +1,11 @@
-import { AbsolutePath } from '@nexo/contracts'
+import { AbsolutePath, FOLDER_ERRORS } from '@nexo/contracts'
 import { DomainError } from './errors.ts'
 
 /** Comprueba en el sistema que una ruta sea un directorio (la da el daemon; core no toca el disco). */
 export type DirectoryCheck = (path: string) => Promise<boolean>
 
-export const FOLDER_NOT_ABSOLUTE = 'la ruta debe ser absoluta'
-export const FOLDER_MISSING = 'la carpeta no existe o no es un directorio'
+export const FOLDER_NOT_ABSOLUTE = FOLDER_ERRORS.notAbsolute
+export const FOLDER_MISSING = FOLDER_ERRORS.missing
 
 /**
  * Regla única de carpetas (ajustes, espacios y agentes): ruta absoluta de Linux o Windows, sin caracteres de control,

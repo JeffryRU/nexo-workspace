@@ -238,6 +238,7 @@ export const es = {
     goToPending: 'Ir al siguiente',
     pendingOf: '{index} de {count}',
     moreOptions: 'Más opciones de la sesión',
+    dismissError: 'Cerrar el aviso',
     chipCwdValue: 'Carpeta: {cwd}',
     composer: 'Redactor',
     options: 'Opciones de la sesión',

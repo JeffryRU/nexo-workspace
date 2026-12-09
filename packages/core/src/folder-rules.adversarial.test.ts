@@ -68,7 +68,9 @@ describe('requireFolder (adversarial y propiedades)', () => {
     )
     expect(results).toEqual(['OK', 'INVALID_PARAMS', 'OK', 'INVALID_PARAMS', 'OK'])
     expect(valid.has(h.workspaces.list().workspaces[0]?.cwd ?? '')).toBe(true)
-    expect(h.bus.events.slice(before).filter((e) => e.event === 'workspace.changed')).toHaveLength(3)
+    expect(h.bus.events.slice(before).filter((e) => e.event === 'workspace.changed')).toHaveLength(
+      3,
+    )
   })
 
   it('cerrar el espacio mientras se comprueba la carpeta da NOT_FOUND sin resucitarlo', async () => {

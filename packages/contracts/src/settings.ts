@@ -26,6 +26,25 @@ export const AbsolutePath = z
   })
 export type AbsolutePath = z.infer<typeof AbsolutePath>
 
+/**
+ * Motivos (con código `INVALID_PARAMS`) con que el daemon rechaza la carpeta de los ajustes, de un espacio o de un
+ * agente. Viven aquí para que la interfaz los reconozca y los muestre junto al campo de la carpeta.
+ */
+export const FOLDER_ERRORS = {
+  notAbsolute: 'la ruta debe ser absoluta',
+  missing: 'la carpeta no existe o no es un directorio',
+} as const
+
+/** ¿Es este error un rechazo de la carpeta? (código `INVALID_PARAMS` y uno de los motivos de `FOLDER_ERRORS`). */
+export function isFolderError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false
+  const { code, message } = error as { code?: unknown; message?: unknown }
+  return (
+    code === 'INVALID_PARAMS' &&
+    (message === FOLDER_ERRORS.notAbsolute || message === FOLDER_ERRORS.missing)
+  )
+}
+
 export const SETTINGS_PLATFORMS = ['linux', 'win32', 'darwin', 'other'] as const
 export const SettingsPlatform = z.enum(SETTINGS_PLATFORMS)
 export type SettingsPlatform = z.infer<typeof SettingsPlatform>

@@ -5,6 +5,7 @@ import { useModel } from '../app/model.tsx'
 import { es, format, plural } from '../i18n/es.ts'
 import { MemoryBar } from '../memory/MemoryBar.tsx'
 import { useSettings } from '../settings/queries.ts'
+import { Icon } from '../ui/Icon.tsx'
 import { useVisible } from '../ui/visibility.ts'
 import { AgentEmpty } from './AgentEmpty.tsx'
 import { AgentModelContext, BlockView, estimateHeight } from './blocks.tsx'
@@ -193,6 +194,23 @@ export function AgentPanel(props: {
             </Show>
             <Show when={!compact()}>
               <MemoryBar model={agent} />
+            </Show>
+            {/* Fallos de las órdenes y de la sesión: dentro del panel, sobre el redactor, hasta que se cierran. */}
+            <Show when={agent.error()}>
+              {(message) => (
+                <div class="agent-banner error agent-error" role="alert">
+                  <span class="agent-error-text">{message()}</span>
+                  <button
+                    type="button"
+                    class="icon-button subtle"
+                    title={es.agent.dismissError}
+                    aria-label={es.agent.dismissError}
+                    onClick={() => agent.dismissError()}
+                  >
+                    <Icon name="x" />
+                  </button>
+                </div>
+              )}
             </Show>
             {/* Sin ningún proveedor listo no hay a dónde enviar: el panel (AgentEmpty) lo explica y el redactor se oculta. */}
             <Show when={!noneReady()}>

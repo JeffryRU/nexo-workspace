@@ -241,12 +241,15 @@ export function Composer(props: {
         })),
       (v) => m.permissionMode.set(v as PermissionMode),
     )
+  const cwdErrorId = createUniqueId()
   const cwdInput = () => (
     <input
       type="text"
       class="chip chip-cwd"
       aria-label={es.agent.chipCwd}
       title={es.agent.chipCwd}
+      aria-invalid={m.cwdError() === undefined ? undefined : 'true'}
+      aria-describedby={m.cwdError() === undefined ? undefined : cwdErrorId}
       placeholder={
         props.defaultCwd ??
         (props.fallbackCwd === undefined
@@ -255,8 +258,21 @@ export function Composer(props: {
       }
       value={m.cwd.get()}
       maxLength={1024}
-      onInput={(e) => m.cwd.set(e.currentTarget.value)}
+      onInput={(e) => {
+        m.cwd.set(e.currentTarget.value)
+        m.clearCwdError()
+      }}
     />
+  )
+  // El motivo va justo detrás del campo (en la misma fila de fichas o en las opciones plegadas).
+  const cwdError = () => (
+    <Show when={m.cwdError()}>
+      {(message) => (
+        <span id={cwdErrorId} class="chip error chip-cwd-error" role="alert">
+          {message()}
+        </span>
+      )}
+    </Show>
   )
 
   // Modo compacto con sesión: una sola fila resumida; el modelo y el esfuerzo van juntos con el proveedor y la
@@ -281,6 +297,10 @@ export function Composer(props: {
     ].join(' · ')
 
   const [more, setMore] = createSignal(false)
+  // Un rechazo de la carpeta abre las opciones plegadas: el motivo se ve junto al campo.
+  createEffect(() => {
+    if (m.cwdError() !== undefined) setMore(true)
+  })
   let moreButton!: HTMLButtonElement
   const closeMore = () => {
     setMore(false)
@@ -370,6 +390,7 @@ export function Composer(props: {
           {effortSelect()}
           {modeSelect()}
           {cwdInput()}
+          {cwdError()}
         </Show>
       </>
     )
@@ -426,6 +447,7 @@ export function Composer(props: {
           <legend class="sr-only">{es.agent.moreOptions}</legend>
           {effortSelect()}
           {cwdInput()}
+          {cwdError()}
           {unavailableNotes()}
         </fieldset>
       </Show>

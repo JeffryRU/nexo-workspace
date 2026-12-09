@@ -77,7 +77,6 @@ export function createAppModel(
         paneId,
         getClient: () => session.agentClient(),
         frame,
-        onError: (message) => session.ui.showError(message),
       }),
   )
   const attention = createAttentionModel({ store: session.store, agents })

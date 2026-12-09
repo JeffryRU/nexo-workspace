@@ -152,7 +152,9 @@ describe('panel de agente: documentos enormes y hostiles', () => {
     const first = h.container.querySelector('.perm-option') as HTMLButtonElement
     fireEvent.click(first)
     await settle()
-    expect(h.appModel.ui.error()).toContain('CONFLICT')
+    expect(h.container.querySelector('.agent-error[role="alert"]')?.textContent).toContain(
+      'CONFLICT',
+    )
     expect(first.disabled).toBe(false)
   })
 

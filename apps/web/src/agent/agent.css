@@ -52,6 +52,15 @@
 .agent-banner.error {
   color: var(--danger);
 }
+/* El aviso de un fallo no se cierra solo: el texto ocupa la fila y la «×» queda al final. */
+.agent-error-text {
+  flex: 1;
+  min-width: 0;
+}
+.chip.chip-cwd-error {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 kbd {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
