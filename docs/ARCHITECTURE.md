@@ -390,7 +390,11 @@ El daemon no persiste el espacio de trabajo, así que «el último uso fue un ag
 upsert por `block.id`; `agent.delta` pasa por `applyBlockDelta` (repetidos ignorados); un hueco de `seq`, un delta
 inválido, un bloque desconocido o un hueco de `index` piden `agent.snapshot` desde el `index` del bloque y se recorren las
 páginas con `nextIndex` hasta `null` (páginas cortas admitidas; un `nextIndex` que no avanza o más de `maxPages` es un
-error); tras cualquier `resync` del cliente (reconexión incluida) se vuelve a sincronizar todo. Cada página del snapshot se
+error); tras cualquier `resync` del cliente (reconexión, hueco de `seq` o contrapresión) se relee desde el primero de: el
+primer hueco de `index`, el primer bloque del último turno conocido y el primer bloque aún abierto (texto o razonamiento sin
+`complete`, acción `pending`/`running`, permiso o pregunta `pending`), no desde el 0; `resync()` a mano sí relee todo. Se
+apoya en este **contrato del daemon**: un bloque de un turno anterior al último solo cambia si sigue abierto (al cerrar el
+turno, `AgentService` completa o da por fallido lo que el proveedor dejó abierto y suelta sus referencias). Cada página del snapshot se
 aplica de forma síncrona al llegar su respuesta (`CallOptions.onResult`), de modo que los eventos anteriores quedan
 reemplazados y los posteriores se aplican encima. El llamador debe haber hecho `client.subscribe()` antes. API:
 `blocks()`, `pending()`, `session`, `subscribe(listener)` (eventos `block`, `delta`, `session`, `status`, `removed`, `synced`,

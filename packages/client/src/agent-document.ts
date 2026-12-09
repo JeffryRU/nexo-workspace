@@ -45,13 +45,29 @@ export type AgentDocumentEvent =
   | { type: 'error'; error: Error }
 
 const DEFAULT_PAGE_SIZE = 100
+
+/** Un bloque que todavía puede cambiar aunque su turno haya terminado. */
+function isOpen(block: Block): boolean {
+  switch (block.type) {
+    case 'text':
+    case 'reasoning':
+      return !block.complete
+    case 'action':
+      return block.status === 'pending' || block.status === 'running'
+    case 'permission':
+    case 'question':
+      return block.state === 'pending'
+    default:
+      return false
+  }
+}
 const DEFAULT_MAX_PAGES = 1000
 
 /**
  * Documento vivo de una sesión de agente en el cliente. Aplica `agent.block` como upsert por `block.id` y
  * `agent.delta` con `applyBlockDelta`; ante un hueco o un delta inválido pide `agent.snapshot` desde el
  * `index` del bloque y recorre las páginas con `nextIndex` hasta `null`; tras una reconexión (o cualquier
- * `resync` del cliente) vuelve a sincronizar todo.
+ * `resync` del cliente) relee desde el primer bloque que aún puede cambiar (ver `#resyncFrom`), no desde el 0.
  *
  * El llamador debe estar suscrito a los eventos `agent.*` (`client.subscribe()`) antes de `open`. Cada página
  * del snapshot se aplica de forma síncrona al llegar su respuesta (`CallOptions.onResult`): los eventos
@@ -179,9 +195,25 @@ export class AgentDocument {
       c.on('agent.status', (data) => this.#onStatus(data)),
       c.on('agent.session', (data) => this.#onSession(data)),
       c.on('resync', () => {
-        if (!this.#removed) void this.#sync(0).catch(() => {})
+        if (!this.#removed) this.#request(this.#resyncFrom())
       }),
     )
+  }
+
+  /**
+   * Desde dónde releer tras un `resync` (reconexión, hueco de `seq` o contrapresión). Por contrato, un bloque de un
+   * turno anterior al último solo cambia si sigue abierto (texto sin completar, acción en curso, permiso o pregunta
+   * pendiente): todo lo anterior al primer bloque abierto, al primero del último turno conocido o al primer hueco ya
+   * está consolidado y no se vuelve a pedir.
+   */
+  #resyncFrom(): number {
+    let from = this.#firstMissing()
+    let lastTurn = -1
+    for (const b of this.#blocks.values()) lastTurn = Math.max(lastTurn, b.turn)
+    for (const b of this.#blocks.values()) {
+      if (b.index < from && (b.turn >= lastTurn || isOpen(b))) from = b.index
+    }
+    return from
   }
 
   /** Primer `index` que falta en el documento (donde empieza lo que no tenemos). */

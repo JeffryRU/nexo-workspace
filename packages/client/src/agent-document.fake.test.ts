@@ -187,6 +187,51 @@ describe('AgentDocument con un cliente mínimo', () => {
     expect(calls.length).toBeGreaterThanOrEqual(2)
   })
 
+  it('tras un resync relee desde el primer bloque que aún puede cambiar, no desde el 0', async () => {
+    const done = (n: number, turn: number) => textBlock(n, `t${n}`, { complete: true, turn })
+    const blocks = [done(0, 1), done(1, 1), done(2, 2), done(3, 2), done(4, 3), done(5, 3)]
+    // el bloque 2 es un permiso pendiente del turno 2: lo de antes (turno 1, cerrado) no se vuelve a pedir
+    blocks[2] = {
+      id: textBlock(2).id,
+      index: 2,
+      turn: 2,
+      seq: 0,
+      createdAt: 1,
+      type: 'permission',
+      tool: 'Bash',
+      title: 'ls',
+      options: [{ id: 'allow', label: 'Permitir', kind: 'allow-once' }],
+      state: 'pending',
+    } as Block
+    const f = fakeClient((from) => ({
+      blocks: blocks.filter((b) => b.index >= from),
+      nextIndex: null,
+    }))
+    await AgentDocument.open(f.client, SID)
+    f.calls.length = 0
+    f.emit('resync', { reason: 'reconnect' })
+    await tick()
+    expect(f.calls).toEqual([2])
+  })
+
+  it('sin bloques abiertos relee desde el primer bloque del último turno', async () => {
+    const blocks = [0, 1, 2, 3].map((n) =>
+      textBlock(n, `t${n}`, { complete: true, turn: n < 2 ? 1 : 2 }),
+    )
+    const f = fakeClient((from) => ({
+      blocks: blocks.filter((b) => b.index >= from),
+      nextIndex: null,
+    }))
+    const doc = await AgentDocument.open(f.client, SID)
+    f.calls.length = 0
+    f.emit('resync', { reason: 'backpressure' })
+    await doc.settled()
+    expect(f.calls).toEqual([2])
+    // resync() a mano sigue siendo completo
+    await doc.resync()
+    expect(f.calls).toEqual([2, 0])
+  })
+
   it('tras removed no se sincroniza más', async () => {
     const f = fakeClient(() => ({ blocks: [], nextIndex: null }))
     const doc = await AgentDocument.open(f.client, SID)
