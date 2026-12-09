@@ -27,6 +27,8 @@ Empaquetado (F6) completo: instaladores sin firma para Windows y Linux, ver [Ins
 pnpm install
 pnpm check       # typecheck + lint + formato + pruebas con cobertura + dependency-cruiser
 pnpm test        # Vitest (con cobertura; umbral 90 % en contracts y core)
+pnpm test:rapido # las mismas pruebas sin medir cobertura (para el día a día)
+pnpm test:cambios # solo las pruebas afectadas por lo que cambió respecto a origin/main
 pnpm typecheck
 pnpm lint
 pnpm format
@@ -42,6 +44,23 @@ navegador se reconectan solas, sin abrir otra URL. Varios guardados seguidos pro
 sintaxis no detiene nada: se muestra y el daemon vuelve a arrancar con el siguiente guardado. **Cada reinicio cierra
 las terminales y los agentes que estuvieran abiertos y vacía los espacios y pestañas** (viven dentro del daemon). `--no-watch` desactiva la recarga
 del daemon (`pnpm dev:web --no-watch`).
+
+**Compilar más rápido (opcional).** `pnpm check` y el CI corren todo; para iterar, `pnpm test:rapido` o
+`pnpm test:cambios`. El perfil `dev` de `apps/desktop/src-tauri` ya guarda poca información de depuración (solo
+líneas en el propio crate, nada en las dependencias). En Linux se puede ir más allá en la configuración personal de
+Cargo (`~/.cargo/config.toml`), sin tocar el repositorio:
+
+```toml
+[build]
+rustc-wrapper = "sccache"          # caché de compilación compartida entre proyectos
+
+[target.x86_64-unknown-linux-gnu]
+linker = "clang"
+rustflags = ["-C", "link-arg=-fuse-ld=mold"]   # mold: enlazado mucho más rápido
+```
+
+Necesita `mold`, `clang` y `sccache` instalados (en Arch: `pacman -S mold clang sccache`). El CI usa mold en el job
+de Rust de Linux; los instaladores se siguen enlazando con el enlazador por omisión.
 
 ## CLI `nexo`
 
