@@ -92,11 +92,22 @@ function EditField(props: {
 }) {
   let input!: HTMLInputElement
   let done = false
-  const finish = (commit: boolean) => {
+  /**
+   * Con el teclado (Intro o Esc) el foco vuelve al botón que se renombró, que ocupa el sitio del campo; sin esto caía
+   * al documento. Al salir con el ratón (blur) se deja donde el usuario lo puso.
+   */
+  const finish = (commit: boolean, restoreFocus = false) => {
     if (done) return
     done = true
+    const parent = input.parentElement
+    const at = parent === null ? -1 : [...parent.children].indexOf(input)
     if (commit) props.onCommit(input.value)
     else props.onCancel()
+    if (!restoreFocus || parent === null || at < 0) return
+    queueMicrotask(() => {
+      const back = parent.children[at]
+      if (back instanceof HTMLElement && back !== input && back.isConnected) back.focus()
+    })
   }
   onMount(() => {
     input.focus()
@@ -113,8 +124,8 @@ function EditField(props: {
       onDblClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         e.stopPropagation()
-        if (e.key === 'Enter') finish(true)
-        else if (e.key === 'Escape') finish(false)
+        if (e.key === 'Enter') finish(true, true)
+        else if (e.key === 'Escape') finish(false, true)
       }}
       onBlur={() => finish(true)}
     />

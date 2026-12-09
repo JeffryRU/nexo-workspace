@@ -225,3 +225,59 @@ test.describe('CLI y ventana sobre el mismo daemon', () => {
     expect(Math.abs(wa + wb - 2 * before)).toBeLessThan(8)
   })
 })
+
+test.describe('el foco del teclado no se pierde', () => {
+  test('cerrar otra pestaña, renombrar con Intro y Esc en Ajustes con el foco en el documento', async ({
+    stack,
+    app,
+  }) => {
+    const a = await stack.newTab('uno', ECHO_SCRIPT)
+    await stack.newTab('dos', ECHO_SCRIPT)
+    await app.goto(stack.url())
+    await app.getByRole('tab', { name: 'uno' }).click()
+    await expectTerminal(app, a.paneId, 'LISTO')
+    const terminalInput = app.locator(`[data-pane-id="${a.paneId}"] textarea.xterm-helper-textarea`)
+
+    // Cerrar la otra pestaña con el ratón: su botón desaparece y el foco vuelve a la terminal a la vista.
+    const other = app.locator('.tab-wrap', { has: app.getByRole('tab', { name: 'dos' }) })
+    await other.hover()
+    await other.locator('.tab-close').click()
+    await expect(app.getByRole('tab', { name: 'dos' })).toHaveCount(0)
+    await expect(terminalInput).toBeFocused()
+
+    // Cerrar un panel con su botón: el foco pasa a la terminal que queda.
+    const split = await stack.json<{ paneId: string }>([
+      'split',
+      a.paneId,
+      '--right',
+      '--',
+      process.execPath,
+      '-e',
+      ECHO_SCRIPT,
+    ])
+    await expectTerminal(app, split.paneId, 'LISTO')
+    await app
+      .locator(`[data-pane-id="${split.paneId}"]`)
+      .getByRole('button', { name: 'Cerrar panel' })
+      .click()
+    await expect(app.locator('section.pane')).toHaveCount(1)
+    await expect(terminalInput).toBeFocused()
+
+    // Renombrar con F2 e Intro deja el foco en la pestaña.
+    const tab = app.getByRole('tab', { name: 'uno' })
+    await tab.focus()
+    await app.keyboard.press('F2')
+    await app.keyboard.type('renombrada')
+    await app.keyboard.press('Enter')
+    await expect(app.getByRole('tab', { name: 'renombrada' })).toBeFocused()
+
+    // Ajustes: Esc cierra aunque el foco haya caído al documento.
+    await app.getByRole('button', { name: 'Ajustes' }).click()
+    const dialog = app.getByRole('dialog', { name: 'Ajustes' })
+    await expect(dialog).toBeVisible()
+    await app.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+    await expect.poll(() => app.evaluate(() => document.activeElement === document.body)).toBe(true)
+    await app.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+  })
+})

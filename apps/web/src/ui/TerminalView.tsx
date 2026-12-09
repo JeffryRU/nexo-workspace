@@ -15,7 +15,7 @@ export function TerminalView(props: {
   exit: ExitInfo | undefined
   focused: boolean
 }) {
-  const { sessions, xtermLoader } = useModel()
+  const { sessions, xtermLoader, ui } = useModel()
   const visible = useVisible()
   let host!: HTMLDivElement
   let session: PaneSession | undefined
@@ -51,6 +51,7 @@ export function TerminalView(props: {
   })
 
   createEffect(() => {
+    ui.paneFocusTick()
     if (props.focused && visible()) session?.focus()
   })
 

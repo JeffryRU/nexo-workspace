@@ -59,6 +59,8 @@ export function Composer(props: {
    * vez por cambio y se aplica en cuanto se puede escribir; no se lo quita a algo que ya lo tenga dentro del panel.
    */
   autoFocus?: boolean
+  /** Al cambiar, se vuelve a pedir el foco si `autoFocus` sigue activo (tras cerrar otra pestaña o panel). */
+  focusTick?: number
 }) {
   const m = props.model
   let area!: HTMLTextAreaElement
@@ -105,13 +107,10 @@ export function Composer(props: {
     area.focus()
   }
   createEffect(
-    on(
-      () => props.autoFocus === true,
-      (wanted) => {
-        focusRequested = wanted
-        applyFocus()
-      },
-    ),
+    on([() => props.autoFocus === true, () => props.focusTick], ([wanted]) => {
+      focusRequested = wanted
+      applyFocus()
+    }),
   )
   createEffect(on(canType, applyFocus, { defer: true }))
   const readyToSend = () => {

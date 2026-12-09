@@ -202,6 +202,7 @@ export function AgentPanel(props: {
                 fallbackCwd={settings.data?.defaultCwd}
                 trailing={compact() ? <MemoryBar model={agent} inline /> : undefined}
                 autoFocus={props.focused && visible()}
+                focusTick={app.ui.paneFocusTick()}
               />
             </Show>
           </div>

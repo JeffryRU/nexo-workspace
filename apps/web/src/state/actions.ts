@@ -156,6 +156,7 @@ export function createActions(deps: {
 
     async closeTab(tabId: TabId): Promise<void> {
       await run((c) => c.call('tab.close', { tabId }))
+      ui.refocusPaneIfLost()
     },
 
     /** Cambio inmediato en local (con la marca `tab-switch`) y aviso al daemon. */
@@ -196,6 +197,7 @@ export function createActions(deps: {
 
     async closePane(paneId: PaneId): Promise<void> {
       await run((c) => c.call('pane.close', { paneId }))
+      ui.refocusPaneIfLost()
     },
 
     /** Mueve el divisor entre los hijos `index` e `index + 1` del split en `path` (delta > 0 agranda el primero). */
