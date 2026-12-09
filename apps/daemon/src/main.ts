@@ -2,6 +2,7 @@ import process from 'node:process'
 import { bundledClaudeExecutable, findClaudeOnPath, isBundled } from './bundle.ts'
 import { parseEnv } from './config.ts'
 import { DaemonAlreadyRunningError, startDaemon } from './daemon.ts'
+import { installFatalHandlers } from './fatal.ts'
 
 async function main(): Promise<number> {
   let env: ReturnType<typeof parseEnv>
@@ -58,6 +59,12 @@ async function main(): Promise<number> {
       ...(env.stateDir === undefined ? {} : { stateDir: env.stateDir }),
     })
     running = daemon
+    installFatalHandlers({
+      proc: process,
+      logger: daemon.logger,
+      stop: () => daemon.stop(),
+      exit: (code) => process.exit(code),
+    })
     // SIGHUP/SIGBREAK cubren el cierre de la consola en Windows.
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK'] as const) {
       process.on(signal, () => shutdown(signal))
