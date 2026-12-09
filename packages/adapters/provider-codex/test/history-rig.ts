@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { afterAll } from 'vitest'
 import { createCodexProvider } from '../src/index.ts'
 import { FAKE } from './helpers.ts'
 
@@ -43,7 +44,11 @@ export function threadFrom(session: {
 }
 
 export const dir = mkdtempSync(join(tmpdir(), 'nexo-codex-history-'))
-process.once('exit', () => rmSync(dir, { recursive: true, force: true }))
+// Los workers de Vitest no siempre emiten 'exit': afterAll borra la carpeta al acabar el archivo que importa el rig, y
+// 'exit' queda de respaldo.
+const removeDir = () => rmSync(dir, { recursive: true, force: true })
+afterAll(removeDir)
+process.once('exit', removeDir)
 
 export function codexRig(env: Record<string, string> = {}) {
   const file = join(dir, `threads-${randomUUID()}.json`)

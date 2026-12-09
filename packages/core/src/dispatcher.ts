@@ -11,6 +11,7 @@ import type { CompanionHandlers } from './companion-service.ts'
 import { DomainError } from './errors.ts'
 import type { FileHandlers } from './file-service.ts'
 import type { HistoryHandlers } from './history-service.ts'
+import type { LoggerPort } from './ports/misc.ts'
 import type { SettingsHandlers } from './settings-service.ts'
 import type { SnapshotService } from './snapshot-service.ts'
 import type { TerminalService } from './terminal-service.ts'
@@ -56,6 +57,8 @@ export type DispatcherServices = {
   updates?: UpdateHandlers
   /** Pide el apagado del daemon; debe volver enseguida (el apagado ocurre después de responder). */
   shutdown: () => void
+  /** Registra los errores inesperados (los que el cliente ve como `INTERNAL`); sin él no quedan en ningún sitio. */
+  logger?: LoggerPort
 }
 
 /** Petición ya validada con zod: unión discriminada por `method`. */
@@ -194,6 +197,33 @@ function toErrorBody(error: unknown): ErrorBody {
   return { code: 'INTERNAL', message: 'error interno' }
 }
 
+/** Tope de lo que se registra de un error inesperado (el registro pasa además por el redactor). */
+const MAX_LOGGED_ERROR = 4000
+
+/** Detalle de un error inesperado para el registro: nombre, mensaje y pila, acotados. Nunca lanza. */
+export function describeUnexpected(error: unknown): { error: string; stack?: string } {
+  try {
+    if (error instanceof Error) {
+      const text = `${error.name}: ${error.message}`.slice(0, MAX_LOGGED_ERROR)
+      const stack =
+        typeof error.stack === 'string' ? error.stack.slice(0, MAX_LOGGED_ERROR) : undefined
+      return stack === undefined ? { error: text } : { error: text, stack }
+    }
+    return { error: String(error).slice(0, MAX_LOGGED_ERROR) }
+  } catch {
+    return { error: 'error ilegible' }
+  }
+}
+
+function logUnexpected(logger: LoggerPort | undefined, method: string, error: unknown): void {
+  if (logger === undefined) return
+  try {
+    logger.error('error inesperado al atender un método', { method, ...describeUnexpected(error) })
+  } catch {
+    // un registro roto no cambia la respuesta
+  }
+}
+
 /**
  * Despachador puro: recibe `{ method, params }` ya validados con zod, llama al caso de uso y
  * devuelve el resultado o un error con código. No lanza nunca.
@@ -216,6 +246,7 @@ export function createDispatcher(services: DispatcherServices) {
       ) => MethodResult<M> | Promise<MethodResult<M>>
       return { ok: true, result: await handler(request.params) }
     } catch (error) {
+      if (!(error instanceof DomainError)) logUnexpected(services.logger, method, error)
       return { ok: false, error: toErrorBody(error) }
     }
   }

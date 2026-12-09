@@ -37,8 +37,21 @@ function cleanEnv(env: Readonly<Record<string, string | undefined>>): Record<str
   return out
 }
 
-/** En Windows `child.kill()` deja vivos a los nietos (los comandos del agente): se termina el árbol. */
+const POSIX_GROUPS = process.platform !== 'win32'
+
+/**
+ * `child.kill()` deja vivos a los nietos (los comandos del agente): en Windows se termina el árbol con `taskkill`; en
+ * POSIX el hijo encabeza su propio grupo de procesos (`detached`) y la señal va al grupo entero.
+ */
 function killTree(child: ChildProcess, signal?: NodeJS.Signals): void {
+  if (POSIX_GROUPS && child.pid !== undefined) {
+    try {
+      process.kill(-child.pid, signal ?? 'SIGTERM')
+      return
+    } catch {
+      // ESRCH: el grupo ya no existe; cae al hijo
+    }
+  }
   if (process.platform === 'win32' && child.pid !== undefined) {
     try {
       spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
@@ -54,6 +67,17 @@ function killTree(child: ChildProcess, signal?: NodeJS.Signals): void {
   child.kill(signal)
 }
 
+/** ¿Queda algún proceso del grupo del hijo? (solo POSIX). */
+function groupAlive(child: ChildProcess): boolean {
+  if (!POSIX_GROUPS || child.pid === undefined) return false
+  try {
+    process.kill(-child.pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** Lanza el proceso de verdad con `spawn(cmd, args[])`, sin shell (AGENTS.md, regla 9). */
 export const spawnAgyProcess: AgyLauncher = ({ command, args, cwd, env }) => {
   const child: ChildProcess = spawn(command.command, [...command.args, ...args], {
@@ -62,6 +86,7 @@ export const spawnAgyProcess: AgyLauncher = ({ command, args, cwd, env }) => {
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
     shell: false,
+    detached: POSIX_GROUPS,
   })
   const exits: ((info: ExitInfo) => void)[] = []
   let exited: ExitInfo | undefined
@@ -83,7 +108,8 @@ export const spawnAgyProcess: AgyLauncher = ({ command, args, cwd, env }) => {
   const forceLater = (graceMs: number) => {
     if (timer !== undefined) return
     timer = setTimeout(() => {
-      if (exited === undefined) killTree(child, 'SIGKILL')
+      // También si el hijo ya salió pero algún nieto ignoró la señal.
+      if (exited === undefined || groupAlive(child)) killTree(child, 'SIGKILL')
     }, graceMs)
     timer.unref()
   }
@@ -107,7 +133,7 @@ export const spawnAgyProcess: AgyLauncher = ({ command, args, cwd, env }) => {
     interrupt(graceMs = 3000) {
       if (exited !== undefined || timer !== undefined) return
       if (process.platform === 'win32') killTree(child)
-      else child.kill('SIGINT')
+      else killTree(child, 'SIGINT')
       forceLater(graceMs)
     },
     kill(graceMs = 2000) {

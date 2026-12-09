@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { manualFrames } from '../test-helpers.ts'
-import { type ReadResult, sliceFromByte, TerminalHub, type TerminalSink } from './hub.ts'
+import { type ReadResult, safeStart, sliceFromByte, TerminalHub, type TerminalSink } from './hub.ts'
 
 class Sink implements TerminalSink {
   out = ''
@@ -19,7 +19,10 @@ class Sink implements TerminalSink {
 }
 
 function setup(
-  read: (id: string, from: number) => Promise<ReadResult> = async () => ({ data: '', offset: 0 }),
+  read: (id: string, from: number | undefined) => Promise<ReadResult> = async () => ({
+    data: '',
+    offset: 0,
+  }),
 ) {
   const frames = manualFrames()
   const reader = vi.fn(read)
@@ -36,6 +39,85 @@ describe('sliceFromByte', () => {
     expect(sliceFromByte('ñab', 2)).toBe('ab')
     expect(sliceFromByte('a😀b', 5)).toBe('b')
     expect(sliceFromByte('abc', 99)).toBe('')
+  })
+})
+
+describe('safeStart', () => {
+  it('empieza tras el primer salto de línea, o en el primer ESC si no hay', () => {
+    expect(safeStart('31mrojo\x1b[0m\nlínea\n')).toBe('línea\n')
+    expect(safeStart('5;1Hxx\x1b[2Jlimpio')).toBe('\x1b[2Jlimpio')
+    expect(safeStart('sin nada especial')).toBe('sin nada especial')
+    expect(safeStart('')).toBe('')
+  })
+})
+
+describe('TerminalHub: terminal oculta que se atrasa demasiado', () => {
+  it('pasado el tope se vacía y al mostrarse relee la cola y repinta desde cero', async () => {
+    const frames = manualFrames()
+    const reads: (number | undefined)[] = []
+    const hub = new TerminalHub({
+      read: async (_id, from) => {
+        reads.push(from)
+        // la cola empieza a media secuencia ANSI: se descarta hasta el primer salto de línea
+        return from === undefined
+          ? { data: '[1;31mresto\nfinal\n', offset: 5000 }
+          : { data: '', offset: from }
+      },
+      frame: frames.frame,
+      hiddenBudget: 0,
+      hiddenPendingChars: 100,
+    })
+    const sink = new Sink()
+    hub.sync(['x1'])
+    await tick()
+    hub.attach('x1', sink)
+    hub.setVisible('x1', false)
+    sink.out = 'pantalla vieja'
+    hub.onOutput('x1', 60, 'a'.repeat(60))
+    expect(hub.pendingCharsOf('x1')).toBe(60)
+    hub.onOutput('x1', 120, 'b'.repeat(60))
+    expect(hub.pendingCharsOf('x1')).toBe(0)
+    // lo que llegue mientras sigue oculta se ignora: se releerá
+    hub.onOutput('x1', 130, 'c'.repeat(10))
+    expect(hub.pendingCharsOf('x1')).toBe(0)
+    reads.length = 0
+    hub.setVisible('x1', true)
+    await tick()
+    frames.flush(5)
+    expect(reads[0]).toBeUndefined()
+    expect(sink.resets).toBe(1)
+    expect(sink.out).toBe('final\n')
+    expect(hub.offsetOf('x1')).toBe(5000)
+    // y sigue con normalidad desde la cola
+    hub.onOutput('x1', 5003, 'xyz')
+    frames.flush()
+    expect(sink.out).toBe('final\nxyz')
+  })
+
+  it('por debajo del tope se conserva lo pendiente (no hay relectura)', async () => {
+    const frames = manualFrames()
+    const read = vi.fn(async (_id: string, from: number | undefined) => ({
+      data: '',
+      offset: from ?? 0,
+    }))
+    const hub = new TerminalHub({
+      read,
+      frame: frames.frame,
+      hiddenBudget: 0,
+      hiddenPendingChars: 100,
+    })
+    const sink = new Sink()
+    hub.sync(['x1'])
+    await tick()
+    hub.attach('x1', sink)
+    hub.onOutput('x1', 90, 'a'.repeat(90))
+    read.mockClear()
+    hub.setVisible('x1', true)
+    await tick()
+    frames.flush()
+    expect(read).not.toHaveBeenCalled()
+    expect(sink.out).toBe('a'.repeat(90))
+    expect(sink.resets).toBe(0)
   })
 })
 
@@ -257,9 +339,11 @@ describe('TerminalHub', () => {
   describe('puesta al día tras una ráfaga', () => {
     /** Historial simulado: el daemon conserva solo los últimos `keep` bytes. */
     function ring(total: () => number, keep = Number.POSITIVE_INFINITY) {
-      return async (_id: string, from: number): Promise<ReadResult> => {
+      return async (_id: string, fromOffset: number | undefined): Promise<ReadResult> => {
         const end = total()
         const oldest = Math.max(0, end - keep)
+        // Sin offset: la cola (los últimos 1000 bytes).
+        const from = fromOffset ?? Math.max(oldest, end - 1000)
         const start = Math.max(from, oldest)
         const len = Math.min(end - start, 1000)
         return {
@@ -331,7 +415,7 @@ describe('TerminalHub', () => {
       let fail = false
       const inner = ring(() => 4000)
       const { hub, frames } = setup(async (id, from) => {
-        if (fail && from >= 2000) throw new Error('sin conexión')
+        if (fail && (from ?? 0) >= 2000) throw new Error('sin conexión')
         return inner(id, from)
       })
       const sink = new Sink()

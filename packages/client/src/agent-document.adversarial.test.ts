@@ -111,6 +111,48 @@ describe('AgentDocument: servidor y red hostiles', () => {
     expect(doc.blocks()).toHaveLength(4)
   })
 
+  it('una ráfaga de huecos de seq en un documento largo no lo relee entero', async () => {
+    seq = 0
+    const server = new FakeServer()
+    const all = Array.from({ length: 500 }, (_, n) =>
+      textBlock(n, `x${n}`, { complete: true, turn: n < 495 ? 1 : 2 }),
+    )
+    const reqs = snapshotServer(server, () => all, 200)
+    const doc = await AgentDocument.open(await connect(server), SID)
+    reqs.length = 0
+    // 50 saltos de seq (como los terminal.output descartados): cada uno es un resync del cliente
+    for (let i = 0; i < 50; i++) {
+      seq += 3
+      ev(server, 'agent.status', { sessionId: SID, status: 'working', updatedAt: i })
+    }
+    await new Promise((r) => setTimeout(r, 20))
+    await doc.settled()
+    const froms = reqs.map((r) => (r.params as { fromIndex?: number }).fromIndex)
+    expect(froms.length).toBeGreaterThan(0)
+    expect(froms.every((from) => from === 495)).toBe(true)
+    expect(doc.blocks()).toHaveLength(500)
+  })
+
+  it('un hueco de índices anterior al último turno manda sobre todo lo demás', async () => {
+    seq = 0
+    const server = new FakeServer()
+    const all = Array.from({ length: 10 }, (_, n) =>
+      textBlock(n, `x${n}`, { complete: true, turn: n < 8 ? 1 : 2 }),
+    )
+    let served = all.filter((b) => b.index !== 3)
+    const reqs = snapshotServer(server, () => served, 50)
+    const doc = await AgentDocument.open(await connect(server), SID)
+    expect(doc.blocks()).toHaveLength(9)
+    served = all
+    reqs.length = 0
+    seq += 5
+    ev(server, 'agent.status', { sessionId: SID, status: 'idle', updatedAt: 1 })
+    await new Promise((r) => setTimeout(r, 20))
+    await doc.settled()
+    expect((reqs[0]?.params as { fromIndex?: number } | undefined)?.fromIndex).toBe(3)
+    expect(doc.blocks()).toHaveLength(10)
+  })
+
   it('deltas repetidos, adelantados y de bloque cerrado nunca corrompen el texto', async () => {
     seq = 0
     const server = new FakeServer()

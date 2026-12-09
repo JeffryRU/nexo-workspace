@@ -551,6 +551,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
     bus,
     createDispatcher: (hooks) =>
       createDispatcher({
+        logger,
         workspaces,
         terminals,
         ...(agentService === undefined ? {} : { agents: agentService.handlers }),

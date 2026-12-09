@@ -1,5 +1,5 @@
 import { ERROR_CODES, METHOD_NAMES, type MethodName, methods, type PaneId } from '@nexo/contracts'
-import { bootHarness, createHarness } from '@nexo/testkit'
+import { bootHarness, createHarness, FakeLogger } from '@nexo/testkit'
 import { describe, expect, it } from 'vitest'
 import { createDispatcher, createHandlers } from './dispatcher.ts'
 import { DomainError } from './errors.ts'
@@ -94,6 +94,31 @@ describe('createDispatcher', () => {
     })
     const out = await dispatch({ method: 'events.subscribe', params: {} })
     expect(out).toEqual({ ok: false, error: { code: 'INTERNAL', message: 'error interno' } })
+  })
+
+  it('un error inesperado se registra con el método; uno de dominio no', async () => {
+    const h = createHarness()
+    const logger = new FakeLogger()
+    const dispatch = createDispatcher({
+      workspaces: h.workspaces,
+      terminals: h.terminals,
+      snapshot: h.snapshot,
+      subscribe: () => {
+        throw new TypeError('se rompió algo')
+      },
+      shutdown: () => {
+        throw new DomainError('CONFLICT', 'esperado')
+      },
+      logger,
+    })
+    await dispatch({ method: 'events.subscribe', params: {} })
+    await dispatch({ method: 'daemon.shutdown', params: {} })
+    expect(logger.entries).toHaveLength(1)
+    expect(logger.entries[0]).toMatchObject({
+      level: 'error',
+      fields: { method: 'events.subscribe', error: 'TypeError: se rompió algo' },
+    })
+    expect(String(logger.entries[0]?.fields?.stack)).toContain('se rompió algo')
   })
 
   it('un error de dominio de un manejador conserva código y datos', async () => {

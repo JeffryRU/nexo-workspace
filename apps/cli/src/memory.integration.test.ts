@@ -11,11 +11,10 @@ import {
 } from './schemas.ts'
 import { Sandbox, waitUntil } from './test-helpers.ts'
 
-let sandbox: Sandbox | undefined
 const dirs: string[] = []
 afterEach(async () => {
-  await sandbox?.cleanup()
-  sandbox = undefined
+  // Todos los de la prueba, aunque haya fallado o creado más de uno.
+  await Sandbox.cleanupAll()
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 
@@ -30,7 +29,6 @@ const MEMORY_ON = {
 describe('nexo memory contra el daemon real (proveedor y resumidor falsos)', () => {
   it('con la memoria activada, una sesión genera observaciones que se ven con nexo memory ls', async () => {
     const sb = await Sandbox.create()
-    sandbox = sb
     await sb.startDaemon(MEMORY_ON)
     const cwd = mkdtempSync(join(tmpdir(), 'nexo-cli-mem-'))
     dirs.push(cwd)
@@ -87,7 +85,6 @@ describe('nexo memory contra el daemon real (proveedor y resumidor falsos)', () 
 
   it('apagada por omisión: status lo dice y ls no muestra nada', async () => {
     const sb = await Sandbox.create()
-    sandbox = sb
     await sb.startDaemon({ NEXO_AGENT_PROVIDERS: 'fake' })
     const status = MemoryStatusOutput.parse(await sb.json(['memory', 'status']))
     expect(status.enabled).toBe(false)

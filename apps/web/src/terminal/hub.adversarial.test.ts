@@ -118,7 +118,9 @@ describe('hub: ráfagas y datos hostiles', () => {
       gapRecoveryMs: 5,
       // Mientras dura la ráfaga el daemon no ofrece nada nuevo; luego devuelve todo lo que falta.
       read: async (_id, from) =>
-        calmed ? { data: total.slice(from), offset: total.length } : { data: '', offset: from },
+        calmed
+          ? { data: total.slice(from ?? 0), offset: total.length }
+          : { data: '', offset: from ?? 0 },
     })
     const sink = {
       out: '',
@@ -252,5 +254,104 @@ describe('hub: avisos en espera (whenIdle)', () => {
     hub.onOutput('x1', 2, 'b')
     frames.flush()
     expect(sink.total).toBe(2)
+  })
+})
+
+describe('hub: terminal oculta desbordada (adversarial)', () => {
+  it('una inundación oculta sin xterm no pasa del tope y un resync relee solo la cola', async () => {
+    const frames = manualFrames()
+    let total = 0
+    const reads: (number | undefined)[] = []
+    const hub = new TerminalHub({
+      frame: frames.frame,
+      hiddenPendingChars: 1000,
+      read: async (_id, from) => {
+        reads.push(from)
+        if (from !== undefined) return { data: '', offset: Math.max(from, 0) }
+        return { data: `\u001b]0;títu\nlo\n${'z'.repeat(200)}`, offset: total }
+      },
+    })
+    hub.sync(['x1'])
+    await tick()
+    let peak = 0
+    for (let i = 0; i < 2000; i++) {
+      total += 100
+      hub.onOutput('x1', total, 'y'.repeat(100))
+      peak = Math.max(peak, hub.pendingCharsOf('x1'))
+    }
+    expect(peak).toBeLessThanOrEqual(1000)
+    reads.length = 0
+    await hub.resync()
+    expect(reads[0]).toBeUndefined()
+    expect(hub.offsetOf('x1')).toBe(total)
+    expect(hub.pendingCharsOf('x1')).toBe(3 + 200)
+  })
+
+  it('si la relectura de la cola falla, se reintenta al volver a mostrarla y no se pierde la marca', async () => {
+    const frames = manualFrames()
+    let down = true
+    const hub = new TerminalHub({
+      frame: frames.frame,
+      hiddenBudget: 0,
+      hiddenPendingChars: 10,
+      read: async (_id, from) => {
+        if (from === undefined && down) throw new Error('sin conexión')
+        return from === undefined ? { data: 'cola', offset: 500 } : { data: '', offset: from }
+      },
+    })
+    const writes: string[] = []
+    let resets = 0
+    hub.sync(['x1'])
+    await tick()
+    hub.attach('x1', {
+      write: (d, done) => {
+        writes.push(d)
+        done()
+      },
+      reset: () => resets++,
+    })
+    hub.onOutput('x1', 50, 'q'.repeat(50))
+    hub.setVisible('x1', true)
+    await tick()
+    frames.flush()
+    expect(writes).toEqual([])
+    hub.setVisible('x1', false)
+    down = false
+    // un evento con hueco estando oculta vuelve a marcarla; al mostrarla se relee la cola
+    hub.onOutput('x1', 600, 'w')
+    hub.setVisible('x1', true)
+    await tick()
+    frames.flush()
+    expect(resets).toBe(1)
+    expect(writes.join('')).toBe('cola')
+  })
+
+  it('la terminal desaparece mientras se relee la cola: no escribe nada ni revive', async () => {
+    const frames = manualFrames()
+    let release!: (r: { data: string; offset: number }) => void
+    const hub = new TerminalHub({
+      frame: frames.frame,
+      hiddenBudget: 0,
+      hiddenPendingChars: 10,
+      read: (_id, from) =>
+        from === undefined
+          ? new Promise((r) => {
+              release = r
+            })
+          : Promise.resolve({ data: '', offset: from }),
+    })
+    const sink = new CountingSink()
+    hub.sync(['x1'])
+    await tick()
+    hub.attach('x1', sink)
+    hub.onOutput('x1', 50, 'q'.repeat(50))
+    hub.setVisible('x1', true)
+    await tick()
+    hub.sync([])
+    release({ data: 'tarde', offset: 99 })
+    await tick()
+    frames.flush()
+    expect(hub.has('x1')).toBe(false)
+    expect(sink.total).toBe(0)
   })
 })
