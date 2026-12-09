@@ -133,7 +133,7 @@ export function createDaemonSession(deps: SessionDeps) {
       // Lecturas de 256 KiB: una de 1 MiB (el máximo) son tareas largas en la página al validar y trocear.
       return c.call('terminal.read', {
         terminalId: TerminalId.parse(terminalId),
-        fromOffset,
+        ...(fromOffset === undefined ? {} : { fromOffset }),
         maxBytes: READ_CHUNK_BYTES,
       })
     },
