@@ -1,14 +1,57 @@
 import { z } from 'zod'
 import { LIMITS } from './limits.ts'
 
-/** Longitud en bytes UTF-8 sin depender de `TextEncoder`. Los sustitutos sueltos cuentan 3. */
+/** Primera unidad UTF-16 que no es ASCII. */
+const NON_ASCII = /[\u0080-\uffff]/
+
+/** Lo mínimo de `TextEncoder` (está en Node y en los navegadores; contracts no carga sus tipos). */
+type Utf8Encoder = {
+  encodeInto(source: string, into: Uint8Array): { read: number; written: number }
+}
+const NativeEncoder = (globalThis as { TextEncoder?: new () => Utf8Encoder }).TextEncoder
+const encoder = typeof NativeEncoder === 'function' ? new NativeEncoder() : undefined
+/** Unidades UTF-16 por llamada a `encodeInto`: el búfer (3 bytes por unidad) se reserva una sola vez. */
+const ENCODE_UNITS = 16 * 1024
+let scratch: Uint8Array | undefined
+
+/**
+ * Longitud en bytes UTF-8. Los sustitutos sueltos cuentan 3 (los codifica como U+FFFD). Es el camino caliente de la
+ * salida de las terminales: el prefijo ASCII (casi siempre todo el texto) lo encuentra el motor de expresiones
+ * regulares y el resto lo cuenta `TextEncoder.encodeInto` por tramos; los dos son varias veces más rápidos que un
+ * bucle en JavaScript. Sin `TextEncoder`, se cuenta con el bucle.
+ */
 export function utf8ByteLength(value: string): number {
-  let bytes = 0
-  for (let i = 0; i < value.length; i++) {
+  const first = value.search(NON_ASCII)
+  if (first === -1) return value.length
+  return encoder === undefined ? countFrom(value, first) : encodedLength(value, first)
+}
+
+function encodedLength(value: string, from: number): number {
+  scratch ??= new Uint8Array(ENCODE_UNITS * 3)
+  let bytes = from
+  let start = from
+  while (start < value.length) {
+    let end = Math.min(value.length, start + ENCODE_UNITS)
+    // Nunca se corta entre las dos mitades de un par: cada una contaría como un sustituto suelto.
+    if (end < value.length && isHighSurrogate(value.charCodeAt(end - 1))) end--
+    bytes += (encoder as Utf8Encoder).encodeInto(value.slice(start, end), scratch).written
+    start = end
+  }
+  return bytes
+}
+
+function isHighSurrogate(c: number): boolean {
+  return c >= 0xd800 && c <= 0xdbff
+}
+
+/** Bytes desde `from` (lo anterior es ASCII) contados carácter a carácter. Exportada solo para las pruebas. */
+export function countFrom(value: string, from: number): number {
+  let bytes = from
+  for (let i = from; i < value.length; i++) {
     const c = value.charCodeAt(i)
     if (c < 0x80) bytes += 1
     else if (c < 0x800) bytes += 2
-    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < value.length) {
+    else if (isHighSurrogate(c) && i + 1 < value.length) {
       const next = value.charCodeAt(i + 1)
       if (next >= 0xdc00 && next <= 0xdfff) {
         bytes += 4
@@ -19,12 +62,22 @@ export function utf8ByteLength(value: string): number {
   return bytes
 }
 
+/**
+ * ¿Cabe `value` en `maxBytes` bytes UTF-8? Sin recorrer el texto cuando la longitud ya lo decide: cada unidad UTF-16
+ * ocupa entre 1 y 3 bytes (un par sustituto, 4 por 2 unidades).
+ */
+export function fitsUtf8Bytes(value: string, maxBytes: number): boolean {
+  if (value.length > maxBytes) return false
+  if (value.length * 3 <= maxBytes) return true
+  return utf8ByteLength(value) <= maxBytes
+}
+
 /** Cadena con tope en bytes UTF-8 (además del tope barato en unidades UTF-16). */
 export function boundedBytes(maxBytes: number) {
   return z
     .string()
     .max(maxBytes)
-    .refine((s) => utf8ByteLength(s) <= maxBytes, { message: `máximo ${maxBytes} bytes` })
+    .refine((s) => fitsUtf8Bytes(s, maxBytes), { message: `máximo ${maxBytes} bytes` })
 }
 
 function hasControlChars(value: string): boolean {
@@ -79,7 +132,7 @@ export function sanitizeBodyText(value: string): string {
 
 /** Recorta a `maxBytes` UTF-8 sin partir un carácter. Asume texto bien formado. */
 export function truncateUtf8(value: string, maxBytes: number): string {
-  if (value.length <= maxBytes && utf8ByteLength(value) <= maxBytes) return value
+  if (fitsUtf8Bytes(value, maxBytes)) return value
   let bytes = 0
   let end = 0
   for (const ch of value) {

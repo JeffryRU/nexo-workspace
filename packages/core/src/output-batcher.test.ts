@@ -100,4 +100,38 @@ describe('OutputBatcher', () => {
       ),
     )
   })
+
+  it('propiedad: cada emisión declara su tamaño exacto, aunque un par sustituto llegue partido en dos empujes', () => {
+    const unit = fc.oneof(
+      fc.constantFrom('a', 'ñ', '€', '😀', '\ud83d', '\ude00', '\ud800'),
+      fc.string({ unit: 'grapheme', maxLength: 10 }),
+    )
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.array(unit, { maxLength: 6 }).map((u) => u.join('')),
+          { maxLength: 40 },
+        ),
+        fc.integer({ min: 4, max: 40 }),
+        fc.array(fc.nat(10), { maxLength: 40 }),
+        (parts, maxBytes, waits) => {
+          const clock = new FakeClock()
+          const out: { data: string; bytes: number }[] = []
+          const batcher = new OutputBatcher({
+            clock,
+            maxBytes,
+            emit: (data, bytes) => out.push({ data, bytes }),
+          })
+          parts.forEach((p, i) => {
+            batcher.push(p)
+            clock.advance(waits[i] ?? 0)
+          })
+          batcher.flush()
+          expect(out.map((o) => o.data).join('')).toBe(parts.join(''))
+          for (const o of out) expect(o.bytes).toBe(utf8ByteLength(o.data))
+        },
+      ),
+      { numRuns: 300 },
+    )
+  })
 })

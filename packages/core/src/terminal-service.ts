@@ -1,4 +1,5 @@
 import {
+  fitsUtf8Bytes,
   LIMITS,
   type MethodParams,
   type MethodResult,
@@ -194,7 +195,7 @@ export class TerminalService {
 
   write(params: MethodParams<'terminal.write'>): MethodResult<'terminal.write'> {
     const entry = this.#get(params.terminalId)
-    if (utf8ByteLength(params.data) > LIMITS.maxWriteBytes) {
+    if (!fitsUtf8Bytes(params.data, LIMITS.maxWriteBytes)) {
       throw new DomainError(
         'PAYLOAD_TOO_LARGE',
         `máximo ${LIMITS.maxWriteBytes} bytes por escritura`,
@@ -325,8 +326,8 @@ export class TerminalService {
       clock: this.#deps.clock,
       flushMs: this.#config.batchMs,
       maxBytes: this.#config.batchBytes,
-      emit: (data) => {
-        entry.emitted += utf8ByteLength(data)
+      emit: (data, bytes) => {
+        entry.emitted += bytes
         this.#deps.bus.publish({
           event: 'terminal.output',
           data: { terminalId: id, offset: entry.emitted, data },
@@ -348,8 +349,10 @@ export class TerminalService {
 
   #ingest(entry: Entry, text: string): void {
     if (text.length === 0) return
-    entry.ring.write(text)
-    entry.batcher.push(text)
+    // Los bytes se cuentan una sola vez por trozo: es el camino caliente de toda la salida.
+    const bytes = utf8ByteLength(text)
+    entry.ring.write(text, bytes)
+    entry.batcher.push(text, bytes)
     const titles = entry.osc.feed(text)
     const title = titles[titles.length - 1]
     if (title !== undefined && title !== entry.title) {

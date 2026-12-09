@@ -332,7 +332,10 @@ emitirlos (memoria y tráfico acotados). Por tanto el cliente que aplica `agent.
 
 **Tamaño.** Todo bloque que se publica o guarda cabe en `maxMessageBytes` menos 8 KiB de sobre: si su JSON no cabe se
 recortan, sin partir caracteres, los campos de texto más grandes y el bloque (`text`, `reasoning`, `action`) queda
-`truncated`. Un delta que haría pasar de ese tamaño a una acción se sustituye por un `agent.block` recortado. Un `plan`
+`truncated`. Un delta que haría pasar de ese tamaño a una acción se sustituye por un `agent.block` recortado. Para no
+recontar el texto ni serializar la acción entera en cada delta, el servicio acumula los bytes del campo (los devuelve
+`applyBlockDelta` y se le pasan al siguiente) y una cota superior del JSON (6 bytes por unidad UTF-16 más una holgura);
+solo cuando la cota pasa del tamaño se serializa el bloque para decidir. Un `plan`
 con `markdown` y entradas enormes se recorta sin marca (el tipo no la tiene). `agent.snapshot` empaqueta bloques hasta
 ese presupuesto, así que puede devolver menos que `limit`, pero siempre al menos uno.
 
@@ -1879,6 +1882,12 @@ Presupuestos (los mide una prueba de rendimiento en CI, con margen):
   continua saturaban el hilo principal (cambio de pestaña p50 26 ms → 5 ms al evitarlo).
 - **Salida de PTY agrupada** en el daemon: se envía cada ~8 ms o cada 64 KiB, lo que ocurra antes. En la
   web, las escrituras a xterm y las actualizaciones del documento se agrupan por `requestAnimationFrame`.
+- **Bytes UTF-8 sin recorrer carácter a carácter:** `utf8ByteLength` salta el prefijo ASCII con una expresión regular y
+  cuenta el resto con `TextEncoder.encodeInto` por tramos (con bucle de respaldo); `fitsUtf8Bytes` decide por la longitud
+  cuando basta (`length * 3 <= max`), así que validar el tamaño de un mensaje casi nunca cuenta. `TerminalService` cuenta
+  cada trozo de salida una vez y pasa el tamaño al anillo y al `OutputBatcher`, que emite cada lote con sus bytes. El
+  daemon serializa cada evento una vez para todas las conexiones (`EventFrame`). `node tools/perf/terminal-ingest.mjs
+  [--mb 64] [--reps 5]` mide la ingesta de `TerminalService` con el arnés de testkit (MB/s, ASCII y no ASCII).
 - **Documento virtualizado:** conversaciones largas solo dibujan los bloques visibles.
 - **Agente (F2.6), medido en `pnpm perf`:** latencia del primer delta en pantalla desde el Intro (p95 < 500 ms en local), recorrido
   completo de un documento de 5 000 bloques sin tareas largas por encima del umbral existente (150 ms en local, 500 en CI) ni

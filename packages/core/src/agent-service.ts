@@ -135,6 +135,11 @@ type Entry = {
   turnUsage?: Extract<ProviderEvent, { type: 'usage' }>['usage']
   batcher: OutputBatcher
   target?: { blockId: BlockId; field: 'text' | 'output' }
+  /**
+   * Tamaños del bloque que recibe los deltas, acumulados delta a delta para no recontar su texto ni serializarlo
+   * entero cada vez: `field` son los bytes exactos del campo y `json` una cota superior del bloque serializado.
+   */
+  deltaSizes?: { blockId: BlockId; field: number; json: number } | undefined
   watchdog?: Unsubscribe
   offEvents?: Unsubscribe
   stats: AgentStats
@@ -192,6 +197,14 @@ function mapProviderError(error: unknown): DomainError {
 }
 
 const jsonBytes = (value: unknown): number => utf8ByteLength(JSON.stringify(value))
+
+/**
+ * Lo que un delta puede añadir al bloque serializado además de su texto: un dígito más en `seq`,
+ * `,"truncated":true` y `,"output":""` si la acción aún no tenía salida. Cada unidad UTF-16 del texto ocupa como
+ * mucho 6 bytes en JSON (`\uXXXX`).
+ */
+const DELTA_JSON_SLACK = 64
+const JSON_BYTES_PER_UNIT = 6
 
 type Cut = { size: number; apply: (bytes: number) => Block }
 
@@ -724,6 +737,7 @@ export class AgentService {
 
   /** Sustituye el bloque (misma identidad) y emite el reemplazo. */
   #replace(e: Entry, block: Block): Block {
+    if (e.deltaSizes?.blockId === block.id) e.deltaSizes = undefined
     const fitted = fitBlock(block, this.#blockLimit)
     e.blocks[fitted.index] = fitted
     this.#publishBlock(e, fitted)
@@ -743,23 +757,30 @@ export class AgentService {
       e.stats.droppedDeltas++
       return
     }
-    const outcome = applyBlockDelta(block, {
-      sessionId: e.id,
-      blockId: block.id,
-      field: target.field,
-      seq: block.seq + 1,
-      text,
-    })
+    const known = e.deltaSizes?.blockId === block.id ? e.deltaSizes : undefined
+    const outcome = applyBlockDelta(
+      block,
+      { sessionId: e.id, blockId: block.id, field: target.field, seq: block.seq + 1, text },
+      known?.field,
+    )
     if (outcome.status !== 'applied') {
       e.stats.droppedDeltas++
       return
     }
     const next = outcome.block
-    if (next.type === 'action' && jsonBytes(next) > this.#blockLimit) {
-      // El documento no cabe en un mensaje: se envía el bloque recortado en vez del delta.
-      this.#replace(e, fitBlock(next, this.#blockLimit))
-      return
+    let json = 0
+    if (next.type === 'action') {
+      // Solo se serializa la acción entera cuando la cota acumulada ya no basta para saber que cabe.
+      json =
+        (known?.json ?? jsonBytes(block)) + JSON_BYTES_PER_UNIT * text.length + DELTA_JSON_SLACK
+      if (json > this.#blockLimit) json = jsonBytes(next)
+      if (json > this.#blockLimit) {
+        // El documento no cabe en un mensaje: se envía el bloque recortado en vez del delta.
+        this.#replace(e, fitBlock(next, this.#blockLimit))
+        return
+      }
     }
+    e.deltaSizes = { blockId: next.id, field: outcome.bytes, json }
     e.blocks[next.index] = next
     e.updatedAt = this.#deps.clock.now()
     this.#deps.bus.publish({
