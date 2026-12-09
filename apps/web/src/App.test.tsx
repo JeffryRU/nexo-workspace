@@ -360,6 +360,35 @@ describe('terminales (xterm)', () => {
     expect(xterms.get(0)?.notices[0]).toContain('código 1')
   })
 
+  it('una terminal que ya terminó según el snapshot avisa aunque xterm termine de cargar después', async () => {
+    const tab = mkTab('t1', ['p1'])
+    const ws = mkWorkspace('w1', [{ ...tab, panes: [mkPane('p1', { terminalId: xid('x1') })] }])
+    let finish: () => void = () => {}
+    let ready = false
+    const { xterms, client } = await mountApp(
+      { ...snapshotOf([ws]), exits: [{ terminalId: xid('x1'), exitCode: 4, signal: null }] },
+      undefined,
+      {},
+      (factory) => ({
+        ready: () => ready,
+        load: () =>
+          new Promise<void>((r) => {
+            finish = () => {
+              ready = true
+              r()
+            }
+          }),
+        factory,
+      }),
+    )
+    expect(xterms.size).toBe(0)
+    finish()
+    await vi.waitFor(() => expect(xterms.get(0)?.notices[0]).toContain('código 4'))
+    // Teclear no se envía a una terminal terminada; Intro la reinicia.
+    xterms.get(0)?.type('x')
+    expect(client.callsOf('terminal.write')).toHaveLength(0)
+  })
+
   it('al cerrarse un panel se libera su terminal', async () => {
     const { xterms, client } = await mountApp(twoWorkspaces())
     const next = mkTab('t1', ['p1'])
