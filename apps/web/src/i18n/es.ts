@@ -55,6 +55,7 @@ export const es = {
     workspace:
       'Agentes trabajando o esperando tu respuesta en este espacio: {count}. Si lo cierras, se detienen.',
     confirm: 'Cerrar de todos modos',
+    dismiss: 'Volver sin cerrar',
     cancel: 'Cancelar',
   },
   welcome: {

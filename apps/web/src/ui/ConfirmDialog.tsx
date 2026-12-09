@@ -27,7 +27,7 @@ function ConfirmBody(props: {
   return (
     <Dialog
       label={props.request.title}
-      closeLabel={es.closeConfirm.cancel}
+      closeLabel={es.closeConfirm.dismiss}
       onClose={no}
       class="confirm-dialog"
     >
