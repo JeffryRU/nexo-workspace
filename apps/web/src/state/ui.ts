@@ -3,6 +3,10 @@ import { DEFAULT_KEYMAP, type KeyMap } from '../shortcuts/keymap.ts'
 
 export type MemoryJump = { sessionId: string; from: number; to: number }
 
+/** Pregunta de confirmación (p. ej. antes de cerrar un panel con un agente trabajando). */
+export type ConfirmRequest = { title: string; message: string; confirmLabel: string }
+export type PendingConfirm = ConfirmRequest & { answer: (ok: boolean) => void }
+
 /** Estado de interfaz local (no viaja al daemon). */
 export function createUiState(keymap: KeyMap = DEFAULT_KEYMAP) {
   const [activeWorkspaceId, setActiveWorkspaceId] = createSignal<string | undefined>()
@@ -23,6 +27,7 @@ export function createUiState(keymap: KeyMap = DEFAULT_KEYMAP) {
   const [editing, setEditing] = createSignal<string | undefined>()
   const [windowFocused, setWindowFocused] = createSignal(true)
   const [paneFocusTick, setPaneFocusTick] = createSignal(0)
+  const [confirming, setConfirming] = createSignal<PendingConfirm | undefined>()
   let errorTimer: ReturnType<typeof setTimeout> | undefined
 
   return {
@@ -67,6 +72,24 @@ export function createUiState(keymap: KeyMap = DEFAULT_KEYMAP) {
       if (active === null || active === document.body || !active.isConnected) {
         setPaneFocusTick((n) => n + 1)
       }
+    },
+    /** Pregunta abierta (la pinta `ConfirmDialog`). */
+    confirming,
+    /** Pide confirmación; una pregunta nueva responde «no» a la que hubiera abierta. */
+    confirm(request: ConfirmRequest): Promise<boolean> {
+      confirming()?.answer(false)
+      return new Promise<boolean>((resolve) => {
+        let done = false
+        setConfirming({
+          ...request,
+          answer: (ok) => {
+            if (done) return
+            done = true
+            setConfirming(undefined)
+            resolve(ok)
+          },
+        })
+      })
     },
     showError(message: string): void {
       setError(message.slice(0, 300))

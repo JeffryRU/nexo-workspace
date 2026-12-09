@@ -48,6 +48,15 @@ export function chunkText(data: string, maxChars: number): string[] {
 /** `terminal.write` admite 64 KiB UTF-8: 16 000 unidades UTF-16 caben siempre (≤ 4 bytes cada par). */
 const WRITE_CHUNK_CHARS = 16_000
 
+/** Agentes que se detendrían al cerrar estos paneles (trabajando o esperando respuesta). */
+export function activeAgentCount(
+  panes: readonly { kind?: string | undefined; attention?: string | undefined }[],
+): number {
+  return panes.filter(
+    (p) => p.kind === 'agent' && (p.attention === 'working' || p.attention === 'needs-input'),
+  ).length
+}
+
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
@@ -83,6 +92,23 @@ export function createActions(deps: {
       ui.showError(format(es.errors.generic, { message }))
       return undefined
     }
+  }
+
+  /**
+   * Cerrar un panel de agente que trabaja o espera respuesta lo detiene: se pregunta antes. Las terminales no
+   * preguntan: el daemon no sabe si la shell tiene un proceso hijo vivo y no se inventa.
+   */
+  async function confirmClose(
+    panes: readonly { kind?: string | undefined; attention?: string | undefined }[],
+    message: string,
+  ): Promise<boolean> {
+    const active = activeAgentCount(panes)
+    if (active === 0) return true
+    return ui.confirm({
+      title: es.closeConfirm.title,
+      message: format(message, { count: active }),
+      confirmLabel: es.closeConfirm.confirm,
+    })
   }
 
   function currentWorkspaceId(): WorkspaceId | undefined {
@@ -160,6 +186,9 @@ export function createActions(deps: {
     },
 
     async closeWorkspace(workspaceId: WorkspaceId): Promise<void> {
+      const workspace = findWorkspace(store.snapshot(), workspaceId)
+      const panes = workspace?.tabs.flatMap((t) => t.panes) ?? []
+      if (!(await confirmClose(panes, es.closeConfirm.workspace))) return
       await run((c) => c.call('workspace.close', { workspaceId }))
     },
 
@@ -197,6 +226,11 @@ export function createActions(deps: {
     },
 
     async closeTab(tabId: TabId): Promise<void> {
+      const tab = store
+        .snapshot()
+        .workspaces.flatMap((w) => w.tabs)
+        .find((t) => t.id === tabId)
+      if (!(await confirmClose(tab?.panes ?? [], es.closeConfirm.tab))) return
       await run((c) => c.call('tab.close', { tabId }))
       ui.refocusPaneIfLost()
     },
@@ -238,6 +272,9 @@ export function createActions(deps: {
     },
 
     async closePane(paneId: PaneId): Promise<void> {
+      const found = findPaneTab(store.snapshot(), paneId)
+      const pane = found?.tab.panes.find((p) => p.id === paneId)
+      if (!(await confirmClose(pane === undefined ? [] : [pane], es.closeConfirm.pane))) return
       await run((c) => c.call('pane.close', { paneId }))
       ui.refocusPaneIfLost()
     },

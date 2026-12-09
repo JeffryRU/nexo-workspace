@@ -10,6 +10,7 @@ import { LimitsIndicator } from './limits/LimitsIndicator.tsx'
 import { useMemoryEvents } from './memory/queries.ts'
 import { useSettingsEvents } from './settings/queries.ts'
 import { installShortcuts } from './shortcuts/handler.ts'
+import { ConfirmDialog } from './ui/ConfirmDialog.tsx'
 import {
   CompanionDialog,
   HelpDialog,
@@ -174,6 +175,7 @@ function Workbench(props: { model: AppModel }) {
           <Show when={ui.settingsOpen()}>
             <SettingsDialog />
           </Show>
+          <ConfirmDialog />
           <Toast />
         </div>
       </CompanionProvider>

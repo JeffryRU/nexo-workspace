@@ -48,6 +48,15 @@ export const es = {
     folderCancel: 'Cancelar',
   },
   stage: { label: 'Área de trabajo' },
+  closeConfirm: {
+    title: 'Hay agentes en marcha',
+    pane: 'El agente de este panel está trabajando o espera tu respuesta. Si lo cierras, se detiene.',
+    tab: 'Agentes trabajando o esperando tu respuesta en esta pestaña: {count}. Si la cierras, se detienen.',
+    workspace:
+      'Agentes trabajando o esperando tu respuesta en este espacio: {count}. Si lo cierras, se detienen.',
+    confirm: 'Cerrar de todos modos',
+    cancel: 'Cancelar',
+  },
   welcome: {
     title: 'Bienvenido a Nexo Workspace',
     hint: 'Un espacio reúne pestañas con terminales y agentes de código. Crea uno para empezar.',

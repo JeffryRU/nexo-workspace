@@ -50,6 +50,21 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.confirm-message {
+  margin: 0 0 var(--space-5);
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+.text-button.danger {
+  color: var(--danger);
+  border-color: var(--danger);
+}
 .shortcut-list {
   display: grid;
   grid-template-columns: 1fr auto;
