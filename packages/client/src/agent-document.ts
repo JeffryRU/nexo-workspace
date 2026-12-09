@@ -66,6 +66,8 @@ export class AgentDocument {
   /** Índices presentes y el primero que falta, mantenidos al guardar cada bloque (sin recorrer el documento). */
   readonly #indices = new Set<number>()
   #firstGap = 0
+  /** Bytes del campo del último bloque que recibió un delta, para no recontar su texto en el siguiente. */
+  #deltaBytes: { blockId: BlockId; bytes: number } | undefined
   readonly #listeners = new Set<(event: AgentDocumentEvent) => void>()
   readonly #offs: (() => void)[] = []
   #session: AgentSession | undefined
@@ -196,6 +198,7 @@ export class AgentDocument {
   #store(block: Block): void {
     const previous = this.#blocks.get(block.id)
     this.#blocks.set(block.id, block)
+    if (this.#deltaBytes?.blockId === block.id) this.#deltaBytes = undefined
     if (previous !== undefined && previous.index === block.index) return
     if (previous !== undefined) {
       // El mismo bloque con otro índice (el servidor no debería hacerlo): el viejo deja de contar.
@@ -225,10 +228,12 @@ export class AgentDocument {
       if (!this.#syncing) this.#request(this.#firstMissing())
       return
     }
-    const outcome = applyBlockDelta(block, delta)
+    const known = this.#deltaBytes?.blockId === block.id ? this.#deltaBytes.bytes : undefined
+    const outcome = applyBlockDelta(block, delta, known)
     if (outcome.status === 'duplicate') return
     if (outcome.status === 'applied') {
       this.#store(outcome.block)
+      this.#deltaBytes = { blockId: block.id, bytes: outcome.bytes }
       this.#emit({ type: 'delta', block: outcome.block, field: delta.field, text: delta.text })
       return
     }

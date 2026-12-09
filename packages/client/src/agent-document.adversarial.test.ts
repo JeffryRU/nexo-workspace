@@ -212,4 +212,21 @@ describe('AgentDocument: servidor y red hostiles', () => {
     await doc.settled()
     expect(reqs.map((r) => (r.params as { fromIndex: number }).fromIndex)).toEqual([1])
   })
+
+  it('un agent.block que reemplaza el texto descarta el tamaño acumulado por los deltas', async () => {
+    seq = 0
+    const server = new FakeServer()
+    snapshotServer(server, () => [])
+    const doc = await AgentDocument.open(await connect(server), SID)
+    const big = textBlock(0, 'a'.repeat(LIMITS.maxBlockTextBytes - 10))
+    ev(server, 'agent.block', { sessionId: SID, block: big })
+    const delta = (s: number, text: string) =>
+      ev(server, 'agent.delta', { sessionId: SID, blockId: big.id, field: 'text', seq: s, text })
+    delta(1, 'b')
+    // El mismo bloque vuelve corto: si siguiera valiendo el tamaño de antes, el delta siguiente se recortaría.
+    ev(server, 'agent.block', { sessionId: SID, block: { ...big, text: 'corto', seq: 1 } })
+    delta(2, 'x'.repeat(20))
+    expect(doc.blocks()[0]).toMatchObject({ text: `corto${'x'.repeat(20)}`, seq: 2 })
+    expect(doc.blocks()[0]).not.toHaveProperty('truncated')
+  })
 })
