@@ -357,7 +357,7 @@ describe('terminales (xterm)', () => {
     const ws = mkWorkspace('w1', [{ ...tab, panes: [mkPane('p1', { terminalId: xid('x1') })] }])
     const { xterms, client } = await mountApp(snapshotOf([ws]))
     client.emit('terminal.exit', { terminalId: xid('x1'), exitCode: 1, signal: null }, 5)
-    expect(xterms.get(0)?.notices[0]).toContain('código 1')
+    await vi.waitFor(() => expect(xterms.get(0)?.notices[0]).toContain('código 1'))
   })
 
   it('una terminal que ya terminó según el snapshot avisa aunque xterm termine de cargar después', async () => {
