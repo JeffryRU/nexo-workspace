@@ -263,8 +263,8 @@ describe('Markdown: trozos y reutilización', () => {
   it('con caché el análisis de cada prefijo es idéntico al análisis sin caché (streaming)', () => {
     const para = fc.constantFrom(
       'texto *énfasis* y **negrita**',
-      '- uno' + LF + '- [ ] tarea',
-      '```js' + LF + 'a' + LF + LF + 'b' + LF + '```',
+      lines('- uno', '- [ ] tarea'),
+      lines('```js', 'a', '', 'b', '```'),
       '> cita [enlace](https://x.y)',
       '*a'.repeat(5000),
       '# Título',

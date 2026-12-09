@@ -1,7 +1,8 @@
-import { createEffect, Show } from 'solid-js'
+import { createEffect, createSignal, onCleanup, Show } from 'solid-js'
 import { useModel } from '../app/model.tsx'
 import type { InfoFailure } from '../daemon/info.ts'
-import { es } from '../i18n/es.ts'
+import { es, format } from '../i18n/es.ts'
+import { SEARCH_HIGHLIGHT_LIMIT, type SearchResults } from '../terminal/search.ts'
 import { Icon } from './Icon.tsx'
 import { useCurrentTab } from './parts.tsx'
 import './EmptyState.css'
@@ -121,8 +122,48 @@ export function SearchBar() {
     const id = tab()?.focusedPaneId
     return id === null || id === undefined ? undefined : sessions.get(id)
   }
+  // Estado de la búsqueda: sin texto, sin coincidencias o el recuento que da xterm (si lo da).
+  const [status, setStatus] = createSignal<'idle' | 'none' | SearchResults>('idle')
+  createEffect(() => {
+    if (!ui.searchOpen()) return
+    const s = session()
+    if (s === undefined) return
+    const off = s.onSearchResults((r) => {
+      if (!(r.count > 0)) return setStatus('none')
+      // Una posición fuera de rango no se muestra: solo el total.
+      const valid = Number.isInteger(r.index) && r.index >= 0 && r.index < r.count
+      setStatus({ index: valid ? r.index : -1, count: r.count })
+    })
+    onCleanup(off)
+  })
+  const find = (query: string, direction: 'next' | 'prev') => {
+    const s = session()
+    if (query === '' || s === undefined) {
+      s?.clearSearch()
+      setStatus('idle')
+      return
+    }
+    const found = s.find(query, direction)
+    if (!found) setStatus('none')
+    else setStatus((prev) => (prev === 'none' || prev === 'idle' ? { index: -1, count: 0 } : prev))
+  }
+  const statusText = (): string => {
+    const st = status()
+    if (st === 'idle') return ''
+    if (st === 'none') return es.search.noMatches
+    if (st.count >= SEARCH_HIGHLIGHT_LIMIT) {
+      return format(es.search.many, { count: SEARCH_HIGHLIGHT_LIMIT.toLocaleString('es') })
+    }
+    if (st.count === 0) return ''
+    if (st.index < 0) return format(es.search.count, { count: st.count.toLocaleString('es') })
+    return format(es.search.position, {
+      index: (st.index + 1).toLocaleString('es'),
+      count: st.count.toLocaleString('es'),
+    })
+  }
   const close = () => {
     session()?.clearSearch()
+    setStatus('idle')
     ui.setSearchOpen(false)
     session()?.focus()
   }
@@ -134,21 +175,29 @@ export function SearchBar() {
           type="search"
           placeholder={es.search.placeholder}
           aria-label={es.search.label}
-          onInput={(e) => session()?.find(e.currentTarget.value, 'next')}
+          aria-invalid={status() === 'none' ? 'true' : undefined}
+          onInput={(e) => find(e.currentTarget.value, 'next')}
           onKeyDown={(e) => {
             e.stopPropagation()
             if (e.key === 'Escape') close()
             else if (e.key === 'Enter') {
-              session()?.find(e.currentTarget.value, e.shiftKey ? 'prev' : 'next')
+              find(e.currentTarget.value, e.shiftKey ? 'prev' : 'next')
             }
           }}
         />
+        <output
+          class="searchbar-status"
+          classList={{ none: status() === 'none' }}
+          aria-live="polite"
+        >
+          {statusText()}
+        </output>
         <button
           type="button"
           class="icon-button subtle"
           aria-label={es.search.previous}
           title={es.search.previous}
-          onClick={() => session()?.find(input.value, 'prev')}
+          onClick={() => find(input.value, 'prev')}
         >
           <Icon name="arrow-up" />
         </button>
@@ -157,7 +206,7 @@ export function SearchBar() {
           class="icon-button subtle"
           aria-label={es.search.next}
           title={es.search.next}
-          onClick={() => session()?.find(input.value, 'next')}
+          onClick={() => find(input.value, 'next')}
         >
           <Icon name="arrow-down" />
         </button>

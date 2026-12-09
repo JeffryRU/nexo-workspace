@@ -5,8 +5,10 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
+import { es } from '../i18n/es.ts'
 import type { TerminalSink } from './hub.ts'
 import { watchDevicePixelRatio, watchFonts } from './metrics.ts'
+import { SEARCH_HIGHLIGHT_LIMIT, type SearchResults } from './search.ts'
 import { terminalTheme, withSymbolsFallback } from './theme.ts'
 
 /** Lo que el resto de la interfaz necesita de una terminal; xterm queda detrás de esta interfaz. */
@@ -26,6 +28,11 @@ export interface XtermHandle extends TerminalSink {
   readonly webglActive: boolean
   focus(): void
   find(query: string, direction: 'next' | 'prev'): boolean
+  /**
+   * Avisa del recuento de la última búsqueda: `index` es la coincidencia activa (desde 0, o -1 si hay más de las que
+   * se resaltan) y `count` cuántas hay. Devuelve la función que deja de avisar.
+   */
+  onSearchResults(cb: (results: SearchResults) => void): () => void
   clearSearch(): void
   /** Texto propio de la interfaz (no viene del proceso). */
   notice(text: string): void
@@ -55,6 +62,9 @@ function cssVar(name: string, fallback: string): string {
 }
 
 export function createXtermHandle(): XtermHandle {
+  // Textos que xterm da a los lectores de pantalla (el área de entrada y el aviso de exceso de salida), en español.
+  Terminal.strings.promptLabel = es.pane.terminalInput
+  Terminal.strings.tooMuchOutput = es.pane.terminalTooMuchOutput
   const term = new Terminal({
     allowProposedApi: true,
     scrollback: SCROLLBACK,
@@ -65,7 +75,14 @@ export function createXtermHandle(): XtermHandle {
     macOptionIsMeta: true,
   })
   const fit = new FitAddon()
-  const search = new SearchAddon()
+  const search = new SearchAddon({ highlightLimit: SEARCH_HIGHLIGHT_LIMIT })
+  // Las decoraciones activan el recuento (`onDidChangeResults`); los colores salen del tema.
+  const decorations = {
+    matchBackground: terminalTheme.selectionBackground,
+    matchOverviewRuler: cssVar('--fg-muted', '#888888'),
+    activeMatchBackground: cssVar('--accent', '#61afef'),
+    activeMatchColorOverviewRuler: cssVar('--accent', '#61afef'),
+  }
   term.loadAddon(fit)
   term.loadAddon(search)
   term.loadAddon(new Unicode11Addon())
@@ -194,7 +211,16 @@ export function createXtermHandle(): XtermHandle {
     },
     find(query, direction) {
       if (query === '') return false
-      return direction === 'next' ? search.findNext(query) : search.findPrevious(query)
+      const options = { decorations }
+      return direction === 'next'
+        ? search.findNext(query, options)
+        : search.findPrevious(query, options)
+    },
+    onSearchResults(cb) {
+      const sub = search.onDidChangeResults((r) =>
+        cb({ index: r.resultIndex, count: r.resultCount }),
+      )
+      return () => sub.dispose()
     },
     clearSearch() {
       search.clearDecorations()
