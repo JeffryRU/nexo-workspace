@@ -1,7 +1,7 @@
 import { FOLDER_ERRORS } from '@nexo/contracts'
 import { fireEvent } from '@solidjs/testing-library'
 import { describe, expect, it } from 'vitest'
-import { mountAgent, settle } from './test-helpers.ts'
+import { mountAgent } from './test-helpers.ts'
 
 class RpcError extends Error {
   constructor(
