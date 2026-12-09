@@ -1,4 +1,4 @@
-import { createEffect, type JSX, on, onCleanup, onMount } from 'solid-js'
+import { createEffect, createMemo, type JSX, on, onCleanup, onMount } from 'solid-js'
 import { trapTab } from './focus-trap.ts'
 import { Icon } from './Icon.tsx'
 import { watchScroll } from './scroll-region.ts'
@@ -57,10 +57,11 @@ export function Dialog(props: {
 }): JSX.Element {
   let box!: HTMLDivElement
   let previous: Element | null = null
-  const escape = () => {
-    if (props.onEscape === undefined) props.onClose()
-    else props.onEscape()
-  }
+  // Los manejadores se leen en eventos, fuera de un ámbito reactivo: con memos propios, una prop condicional
+  // (`onEscape={paso ? a : b}`) no crea un memo sin dueño en cada pulsación.
+  const onEscape = createMemo(() => props.onEscape)
+  const onClose = createMemo(() => props.onClose)
+  const escape = () => (onEscape() ?? onClose())()
   // Si el foco se sale de la caja (cae al documento al deshabilitarse el botón que lo tenía, o se pulsa fuera), el
   // teclado debe seguir funcionando: Esc cierra y Tab vuelve a la caja.
   const onWindowKey = (e: KeyboardEvent) => {
@@ -115,7 +116,7 @@ export function Dialog(props: {
         <DialogHeader
           title={props.label}
           closeLabel={props.closeLabel}
-          onClose={props.onClose}
+          onClose={() => onClose()()}
           actions={props.actions}
         />
         {/* Región con desplazamiento: si el contenido no cabe (ventanas bajas) se llega a ella con teclado (WCAG 2.1.1,

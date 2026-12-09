@@ -271,3 +271,46 @@ describe('VirtualList', () => {
     expect(m.container.querySelector('.vlist-end')).toBeNull()
   })
 })
+
+describe('VirtualList: sin computaciones sin dueño', () => {
+  it('props con expresiones leídas en fotogramas, medidas y scroll no crean memos sueltos', () => {
+    const warnings: string[] = []
+    const original = console.warn
+    console.warn = (...args: unknown[]) => {
+      warnings.push(args.map(String).join(' '))
+    }
+    try {
+      const frames = manualFrames()
+      const [ready, setReady] = createSignal(true)
+      const [working, setWorking] = createSignal(false)
+      const view = render(() => (
+        <VirtualList
+          ids={ids(40)}
+          label="Documento"
+          estimate={() => 50}
+          frame={frames.frame}
+          // Expresiones: el compilador las envuelve en memos al pasarlas como props.
+          focusable={ready() && !working()}
+          follow={ready() ? !working() : false}
+          renderItem={(id) => <span>{id}</span>}
+        />
+      ))
+      const scroller = view.container.querySelector('.vlist') as HTMLElement
+      for (let i = 0; i < 20; i++) {
+        for (const o of observers) {
+          for (const el of o.targets)
+            o.cb([{ target: el } as ResizeObserverEntry], {} as ResizeObserver)
+        }
+        frames.flush()
+        userScroll(scroller, 100 + i)
+        setWorking(i % 2 === 0)
+        setReady(i % 3 !== 0)
+        frames.flush()
+      }
+      view.unmount()
+    } finally {
+      console.warn = original
+    }
+    expect(warnings.filter((w) => w.includes('computations created outside'))).toEqual([])
+  })
+})

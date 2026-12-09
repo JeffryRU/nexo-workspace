@@ -95,6 +95,7 @@ export function AgentPanel(props: {
     )
   }
   const pending = () => agent.pendingIds()
+  const listFocusable = createMemo(() => agent.preludeCount > 0 && agent.status() !== 'working')
   const hasSession = () => props.sessionId !== undefined || agent.sessionId !== undefined
 
   const focusPending = (step: 1 | -1) => {
@@ -160,7 +161,7 @@ export function AgentPanel(props: {
                   label={es.agent.document}
                   busy={agent.syncing() || agent.docState() === 'opening' || agent.preludeLoading()}
                   onNearStart={() => agent.loadOlder()}
-                  focusable={agent.preludeCount > 0 && agent.status() !== 'working'}
+                  focusable={listFocusable()}
                   estimate={(id) => untrack(() => estimateHeight(agent.block(id)()))}
                   renderItem={(id) => <BlockView id={id} />}
                   frame={app.frame}
