@@ -15,7 +15,9 @@ async function collect(text: string, chunkMs = 1) {
   const events: ProviderEvent[] = []
   session.onEvent((e) => events.push(e))
   await session.send(text)
-  for (let i = 0; i < 400 && !events.some((e) => e.type === 'turn-end'); i++) {
+  // Plazo por reloj, no por vueltas: en Windows cada temporizador tarda ~15 ms y 400 vueltas no bastan para 1 000 trozos.
+  const deadline = Date.now() + 20_000
+  while (!events.some((e) => e.type === 'turn-end') && Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 5))
   }
   return { events, session, provider }
@@ -52,6 +54,17 @@ describe('ScriptedAgentProvider', () => {
     expect(events.filter((e) => e.type === 'block-end')).toHaveLength(250)
     const huge = await collect('bloques 99999999')
     expect(huge.events.filter((e) => e.type === 'block-end')).toHaveLength(9000)
+  })
+
+  it('markdown n emite un único bloque de Markdown en n trozos, acotado a 1 000', async () => {
+    const { events } = await collect('markdown 12')
+    expect(events.filter((e) => e.type === 'block-delta')).toHaveLength(12)
+    const end = events.find((e) => e.type === 'block-end') as { block: { text: string } }
+    expect(end.block.text).toContain('**negrita**')
+    expect(end.block.text).toContain('- [ ] tarea 0')
+    expect(end.block.text).toContain('```ts')
+    const huge = await collect('markdown 99999999', 0)
+    expect(huge.events.filter((e) => e.type === 'block-delta')).toHaveLength(1000)
   })
 
   it('charla n emite n párrafos de 10 trozos', async () => {

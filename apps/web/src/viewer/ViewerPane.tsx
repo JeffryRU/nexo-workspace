@@ -5,14 +5,17 @@ import {
   createMemo,
   createResource,
   createSignal,
+  For,
   Match,
   onCleanup,
   Show,
   Switch,
 } from 'solid-js'
-import { Markdown, type MarkdownEnv } from '../agent/markdown.tsx'
+import type { MarkdownEnv } from '../agent/markdown-env.ts'
 import { useModel } from '../app/model.tsx'
 import { es, format } from '../i18n/es.ts'
+import { formatBytes } from '../i18n/numbers.ts'
+import { Markdown } from '../ui/lazy-panels.tsx'
 import {
   decodeText,
   imageBlobType,
@@ -24,16 +27,13 @@ import {
 import { PdfView } from './PdfView.tsx'
 import { basename, dirname } from './paths.ts'
 import type { PdfLoader } from './pdf.ts'
+import { chunkLines } from './text-chunks.ts'
 import './viewer.css'
 
 /** Imágenes de un Markdown: más grandes que esto no se cargan dentro del texto. */
 const MAX_INLINE_IMAGE_BYTES = 8 * 1024 * 1024
 
-function humanSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`
-  return `${(bytes / 1024 / 1024).toFixed(1)} MiB`
-}
+const humanSize = formatBytes
 
 /**
  * Panel `viewer` (F4.2): lee el archivo por `fs.read` (dentro del sandbox del daemon) y lo muestra según su tipo.
@@ -240,7 +240,13 @@ function TextView(props: { text: string }) {
         <p class="viewer-notice">{format(es.viewer.textTruncated, { max: MAX_TEXT_CHARS })}</p>
       </Show>
       <pre class="viewer-text" data-testid="viewer-text">
-        {shown()}
+        <For each={chunkLines(shown())}>
+          {(chunk) => (
+            <span class="viewer-text-chunk" style={{ '--lines': String(chunk.lines) }}>
+              {chunk.text}
+            </span>
+          )}
+        </For>
       </pre>
     </>
   )

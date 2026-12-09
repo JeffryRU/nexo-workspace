@@ -697,10 +697,45 @@ select.chip {
   margin: var(--space-2) 0;
   padding-left: var(--space-6);
 }
+.md-h1 {
+  font-size: var(--text-lg);
+  padding-bottom: var(--space-1);
+  border-bottom: 1px solid var(--border);
+}
+.md-h2 {
+  font-size: var(--text-lg);
+}
+.md-h3 {
+  font-size: var(--text-md);
+}
+.md-h4,
+.md-h5,
+.md-h6 {
+  font-size: var(--text-sm);
+}
 .md li.task {
   list-style: none;
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
   /* Casilla (13 px) y su hueco: la tarea queda alineada con el texto de los demás elementos. */
   margin-left: -18px;
+}
+.md li.task > input {
+  flex: none;
+  margin: 0;
+  /* La casilla se alinea con la primera línea del texto aunque este empiece con un párrafo. */
+  transform: translateY(2px);
+}
+.md-task-body {
+  min-width: 0;
+  flex: 1;
+}
+.md-task-body > :first-child {
+  margin-top: 0;
+}
+.md-task-body > :last-child {
+  margin-bottom: 0;
 }
 .md blockquote {
   margin: var(--space-3) 0;

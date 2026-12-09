@@ -819,9 +819,9 @@ test.describe('proveedor Antigravity (agy falso)', () => {
       ])
       await expect(app.getByLabel('Esfuerzo').locator('option')).toHaveText([
         'Esfuerzo predeterminado',
-        'low',
-        'medium',
-        'high',
+        'Bajo',
+        'Medio',
+        'Alto',
       ])
       await say(app, 'tool')
       await expect(app.locator('.blk-action')).toHaveCount(3)

@@ -16,6 +16,7 @@ import {
   snapshotOf,
 } from '../test-helpers.ts'
 import { DIALOG_NAMES, preload, preloadDialogs } from './lazy-dialogs.tsx'
+import { AgentPanel, loadPanels, Markdown, preloadPanels } from './lazy-panels.tsx'
 
 const tick = () => new Promise((r) => setTimeout(r, 0))
 
@@ -115,5 +116,27 @@ describe('diálogos diferidos', () => {
         preload(name)
       }
     }).not.toThrow()
+  })
+})
+
+describe('panel de agente y Markdown diferidos', () => {
+  it('preloadPanels no pide nada hasta que se cede el hilo', async () => {
+    const turns: (() => void)[] = []
+    preloadPanels((cb) => turns.push(cb))
+    expect(turns).toHaveLength(1)
+    turns.shift()?.()
+    await expect(loadPanels()).resolves.toBeDefined()
+  })
+
+  it('una vez descargados, el Markdown diferido se monta en el acto y precargar de nuevo no lanza', async () => {
+    await loadPanels()
+    expect(() => {
+      AgentPanel.preload()
+      Markdown.preload()
+      preloadPanels((cb) => cb())
+    }).not.toThrow()
+    const view = render(() => <Markdown text={'# Hola\n\n- [x] hecho'} />)
+    expect(view.container.textContent).toContain('Hola')
+    expect(view.container.querySelector('input[type="checkbox"]')).not.toBeNull()
   })
 })

@@ -1,5 +1,5 @@
 import { type JSX, Show, useContext } from 'solid-js'
-import { MarkdownEnvContext } from '../agent/markdown.tsx'
+import { MarkdownEnvContext } from '../agent/markdown-env.ts'
 import { es } from '../i18n/es.ts'
 import { resolveLocalPath } from './paths.ts'
 

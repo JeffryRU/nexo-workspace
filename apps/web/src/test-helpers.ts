@@ -259,9 +259,19 @@ export class FakeXterm implements XtermHandle {
   focus(): void {
     this.focused++
   }
+  /** Respuesta de `find`; la prueba la cambia para simular búsquedas sin coincidencias. */
+  findResult = true
+  searchListeners = new Set<(r: { index: number; count: number }) => void>()
   find(query: string, direction: 'next' | 'prev'): boolean {
     this.searches.push(`${direction}:${query}`)
-    return true
+    return this.findResult
+  }
+  onSearchResults(cb: (r: { index: number; count: number }) => void): () => void {
+    this.searchListeners.add(cb)
+    return () => this.searchListeners.delete(cb)
+  }
+  emitSearchResults(r: { index: number; count: number }): void {
+    for (const cb of this.searchListeners) cb(r)
   }
   clearSearch(): void {}
   notice(text: string): void {

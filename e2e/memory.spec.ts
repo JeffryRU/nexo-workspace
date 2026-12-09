@@ -114,7 +114,7 @@ test.describe('memoria observacional', () => {
       // Renovación manual en la misma pestaña: cambia la sesión del proveedor, no el panel.
       await expect(panel.getByRole('button', { name: 'Renovar sesión' })).toBeEnabled()
       await panel.getByRole('button', { name: 'Renovar sesión' }).click()
-      await expect(panel.getByTestId('memory-badge')).toContainText('1 renovación(es)')
+      await expect(panel.getByTestId('memory-badge')).toContainText('1 renovación')
       await expect(app.getByRole('tab', { name: 'segunda' })).toBeVisible()
       await composer.fill('memoria')
       await composer.press('Enter')

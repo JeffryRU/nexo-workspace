@@ -1,6 +1,7 @@
 import { es, format } from '../i18n/es.ts'
 import type { ExitInfo } from '../state/model.ts'
 import type { TerminalHub } from './hub.ts'
+import type { SearchResults } from './search.ts'
 import type { XtermHandle } from './xterm-adapter.ts'
 
 export type PaneIo = {
@@ -179,6 +180,10 @@ export class PaneSession {
 
   find(query: string, direction: 'next' | 'prev'): boolean {
     return this.xterm.find(query, direction)
+  }
+
+  onSearchResults(cb: (results: SearchResults) => void): () => void {
+    return this.xterm.onSearchResults(cb)
   }
 
   clearSearch(): void {

@@ -66,6 +66,8 @@ export const es = {
     swapCancel: 'Cancelar intercambio',
     resizeSeparator: 'Redimensionar paneles',
     terminalLabel: 'Terminal',
+    terminalInput: 'Entrada de la terminal',
+    terminalTooMuchOutput: 'Hay demasiada salida para leerla; muévete por las líneas para leerla.',
     exited: 'El proceso terminó',
     exitedWithCode: 'El proceso terminó con código {code}',
     exitedWithSignal: 'El proceso terminó por la señal {signal}',
@@ -79,7 +81,7 @@ export const es = {
     'needs-input': 'Necesita tu respuesta',
     done: 'Terminado',
     error: 'Con error',
-    pendingCount: '{count} pendiente(s)',
+    pendingCount: { one: '{count} pendiente', other: '{count} pendientes' },
     documentTitle: '({count}) Nexo Workspace',
   },
   notifications: {
@@ -100,6 +102,10 @@ export const es = {
     next: 'Siguiente',
     previous: 'Anterior',
     close: 'Cerrar búsqueda',
+    noMatches: 'Sin coincidencias',
+    position: '{index} de {count}',
+    many: 'Más de {count} coincidencias',
+    count: '{count} coincidencias',
   },
   help: {
     open: 'Ayuda',
@@ -214,7 +220,11 @@ export const es = {
       error: 'Terminó con error',
       other: 'Terminado',
     },
-    pendingCount: '{count} pendiente(s) de tu respuesta',
+    pendingCount: {
+      one: '{count} pendiente de tu respuesta',
+      other: '{count} pendientes de tu respuesta',
+    },
+    goToPendingKeys: 'Alt+Mayús+↓',
     goToPending: 'Ir al siguiente',
     pendingOf: '{index} de {count}',
     moreOptions: 'Más opciones de la sesión',
@@ -248,7 +258,17 @@ export const es = {
     noProviders: 'No hay proveedores disponibles.',
     providerUnavailable: '{name} (no disponible)',
     providerUnavailableNoReason: 'no disponible',
-    effortNames: { think: 'Razonar', 'no-think': 'Sin razonar' },
+    effortNames: {
+      none: 'Ninguno',
+      minimal: 'Mínimo',
+      low: 'Bajo',
+      medium: 'Medio',
+      high: 'Alto',
+      xhigh: 'Muy alto',
+      max: 'Máximo',
+      think: 'Razonar',
+      'no-think': 'Sin razonar',
+    },
     code: 'código',
     copy: 'Copiar',
     image: 'Imagen',
@@ -313,7 +333,7 @@ export const es = {
     sourceEmpty: 'Sin texto en ese rango.',
     badge: 'Memoria recibida',
     badgeTitle: 'Esta sesión recibió memoria del proyecto (~{tokens} tokens)',
-    badgeRenewals: '{count} renovación(es)',
+    badgeRenewals: { one: '{count} renovación', other: '{count} renovaciones' },
     renewing: 'Renovando…',
     renew: 'Renovar sesión',
     renewTitle:
@@ -335,7 +355,7 @@ export const es = {
     retry: 'Reintentar',
     noFolder: 'Sin carpeta',
     untitled: 'Sesión sin título',
-    messages: '{count} mensaje(s)',
+    messages: { one: '{count} mensaje', other: '{count} mensajes' },
     view: 'Ver',
     viewTitle: 'Leer la sesión (solo lectura)',
     resume: 'Reanudar en una pestaña',
@@ -528,6 +548,13 @@ export const es = {
 export type Dictionary = typeof es
 
 /** Sustituye `{nombre}` por los valores dados; el resultado es texto, nunca HTML. */
+/** Singular o plural según `count` (reglas del español de `Intl.PluralRules`), con `{count}` ya sustituido. */
+export function plural(forms: { one: string; other: string }, count: number): string {
+  const form = pluralRules.select(count) === 'one' ? forms.one : forms.other
+  return format(form, { count })
+}
+const pluralRules = new Intl.PluralRules('es')
+
 export function format(template: string, values: Record<string, string | number>): string {
   return template.replace(/\{(\w+)\}/g, (match, key: string) =>
     key in values ? String(values[key]) : match,

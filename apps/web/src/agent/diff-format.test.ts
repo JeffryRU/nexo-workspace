@@ -55,9 +55,9 @@ describe('formato de métricas', () => {
     expect(formatTokens(950)).toBe('950')
     expect(formatTokens(1234)).toBe('1,2 k')
     expect(formatTokens(2_500_000)).toBe('2,5 M')
-    expect(formatCost(0)).toBe('$0')
-    expect(formatCost(0.00456)).toBe('$0.0046')
-    expect(formatCost(1.234)).toBe('$1.23')
+    expect(formatCost(0)).toBe('0,00\u00a0$')
+    expect(formatCost(0.00456)).toBe('0,0046\u00a0$')
+    expect(formatCost(1.234)).toBe('1,23\u00a0$')
     expect(formatDuration(850)).toBe('850 ms')
     expect(formatDuration(2500)).toBe('2,5 s')
     expect(formatDuration(125_000)).toBe('2 min 5 s')
@@ -77,6 +77,6 @@ describe('formato de métricas', () => {
         },
         labels,
       ),
-    ).toEqual(['in 10', 'out 2 k', 'caché 1 k', '$0.50'])
+    ).toEqual(['in 10', 'out 2 k', 'caché 1 k', '0,50\u00a0$'])
   })
 })

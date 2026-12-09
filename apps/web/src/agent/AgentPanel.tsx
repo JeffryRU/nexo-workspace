@@ -2,7 +2,7 @@ import { agentApi } from '@nexo/client'
 import { useQuery } from '@tanstack/solid-query'
 import { createEffect, createMemo, Show, untrack } from 'solid-js'
 import { useModel } from '../app/model.tsx'
-import { es, format } from '../i18n/es.ts'
+import { es, format, plural } from '../i18n/es.ts'
 import { MemoryBar } from '../memory/MemoryBar.tsx'
 import { useSettings } from '../settings/queries.ts'
 import { useVisible } from '../ui/visibility.ts'
@@ -178,16 +178,16 @@ export function AgentPanel(props: {
                   // Compacto: el contador y «Ir al siguiente» viven en la cabecera de cada tarjeta pendiente; aquí queda
                   // solo el aviso para lectores de pantalla.
                   <div class="sr-only" role="status">
-                    {format(es.agent.pendingCount, { count: pending().length })}
+                    {plural(es.agent.pendingCount, pending().length)}
                   </div>
                 }
               >
                 <div class="agent-banner pending" role="status">
-                  <span>{format(es.agent.pendingCount, { count: pending().length })}</span>
+                  <span>{plural(es.agent.pendingCount, pending().length)}</span>
                   <button type="button" class="text-button" onClick={() => focusPending(1)}>
                     {es.agent.goToPending}
                   </button>
-                  <kbd>Alt+Shift+ArrowDown</kbd>
+                  <kbd>{es.agent.goToPendingKeys}</kbd>
                 </div>
               </Show>
             </Show>

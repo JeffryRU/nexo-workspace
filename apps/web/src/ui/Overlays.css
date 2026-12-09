@@ -89,6 +89,21 @@ kbd {
   border-radius: var(--radius);
   z-index: 15;
 }
+.searchbar-status {
+  font-size: var(--text-xs);
+  color: var(--fg-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.searchbar-status:empty {
+  display: none;
+}
+.searchbar-status.none {
+  color: var(--danger);
+}
+.searchbar input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
 .searchbar input {
   font: inherit;
   color: var(--fg-strong);

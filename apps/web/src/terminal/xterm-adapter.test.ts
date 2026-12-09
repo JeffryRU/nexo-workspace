@@ -5,10 +5,12 @@ const state = vi.hoisted(() => ({
   webglInstances: [] as { dispose: ReturnType<typeof vi.fn>; lose: () => void }[],
   terminals: [] as Record<string, unknown>[],
   fits: 0,
+  searchListeners: new Set<(r: { resultIndex: number; resultCount: number }) => void>(),
 }))
 
 vi.mock('@xterm/xterm', () => ({
   Terminal: class {
+    static strings = { promptLabel: 'Terminal input', tooMuchOutput: 'Too much output' }
     cols = 80
     rows = 24
     unicode = { activeVersion: '' }
@@ -54,6 +56,10 @@ vi.mock('@xterm/addon-search', () => ({
       return q === 'si'
     }
     clearDecorations() {}
+    onDidChangeResults(cb: (r: { resultIndex: number; resultCount: number }) => void) {
+      state.searchListeners.add(cb)
+      return { dispose: () => state.searchListeners.delete(cb) }
+    }
   },
 }))
 vi.mock('@xterm/addon-unicode11', () => ({ Unicode11Addon: class {} }))
@@ -73,6 +79,7 @@ vi.mock('@xterm/addon-webgl', () => ({
 }))
 
 const { createXtermHandle } = await import('./xterm-adapter.ts')
+const { Terminal } = await import('@xterm/xterm')
 
 beforeEach(() => {
   state.webglThrows = false
@@ -82,6 +89,24 @@ beforeEach(() => {
 })
 
 describe('createXtermHandle', () => {
+  it('pone en español los textos de xterm para lectores de pantalla', () => {
+    createXtermHandle().dispose()
+    expect(Terminal.strings.promptLabel).toBe('Entrada de la terminal')
+    expect(Terminal.strings.tooMuchOutput).toMatch(/demasiada salida/)
+  })
+
+  it('reenvía el recuento de la búsqueda y deja de hacerlo al darse de baja', () => {
+    const h = createXtermHandle()
+    const got: { index: number; count: number }[] = []
+    const off = h.onSearchResults((r) => got.push(r))
+    for (const cb of state.searchListeners) cb({ resultIndex: 2, resultCount: 7 })
+    off()
+    for (const cb of state.searchListeners) cb({ resultIndex: 3, resultCount: 7 })
+    expect(got).toEqual([{ index: 2, count: 7 }])
+    expect(state.searchListeners.size).toBe(0)
+    h.dispose()
+  })
+
   it('solo con __NEXO_E2E__ expone el texto del búfer, y lo retira al liberar', () => {
     const quiet = createXtermHandle()
     expect(globalThis.__NEXO_E2E_TERMS__).toBeUndefined()

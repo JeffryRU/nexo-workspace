@@ -46,7 +46,7 @@ describe('historial: lista', () => {
     ])
     const first = all(historyDialog(h), '.history-session')[0] as HTMLElement
     expect(first.textContent).toContain('Proveedor falso')
-    expect(first.textContent).toContain('1 mensaje(s)')
+    expect(first.textContent).toContain('1 mensaje')
   })
 
   it('el filtro de proveedor lo pide al daemon', async () => {

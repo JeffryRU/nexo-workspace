@@ -46,7 +46,7 @@ describe('atención visible', () => {
     const wsBadges = container.querySelectorAll('.ws-row .attention-count')
     expect(wsBadges).toHaveLength(1)
     expect(container.querySelector('.tab-row .attention-count')?.getAttribute('aria-label')).toBe(
-      '1 pendiente(s)',
+      '1 pendiente',
     )
   })
 

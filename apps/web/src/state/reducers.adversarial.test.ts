@@ -12,9 +12,12 @@ import {
   tid,
   wid,
   workspaceEvent,
+  xid,
 } from '../test-helpers.ts'
 import { emptyState, fromSnapshot, reduce } from './reducers.ts'
 import { createAppStore } from './store.ts'
+
+const SCALE = Math.max(1, Number(process.env.NEXO_TEST_TIMEOUT_SCALE ?? '1') || 1)
 
 describe('reductor: entradas hostiles', () => {
   it('seq repetidos o desordenados no corrompen el estado', () => {
@@ -95,5 +98,42 @@ describe('reductor: entradas hostiles', () => {
     }
     expect(store.state.workspaces.length).toBeGreaterThan(0)
     expect(tid('t1')).toBe('t1')
+  })
+})
+
+describe('store: ráfagas de eventos sin cambios', () => {
+  it('20 000 atenciones y salidas repetidas no crean ramas nuevas ni tardan', () => {
+    const term = { ...mkTab('t1'), panes: [mkPane('t1-p1', { terminalId: xid('x1') })] }
+    const store = createAppStore()
+    store.applySnapshot(snapshotOf([mkWorkspace('w1', [term])], 1))
+    store.applyEvent({
+      event: 'terminal.exit',
+      seq: 2,
+      data: { terminalId: xid('x1'), exitCode: 0, signal: null },
+    })
+    const branches = { workspaces: store.snapshot().workspaces, exits: store.snapshot().exits }
+    const t = performance.now()
+    for (let seq = 3; seq < 20_003; seq++) {
+      store.applyEvent(
+        seq % 2 === 0
+          ? attentionEvent('t1-p1', 'idle', seq)
+          : {
+              event: 'terminal.exit',
+              seq,
+              data: { terminalId: xid('x1'), exitCode: 0, signal: null },
+            },
+      )
+    }
+    expect(performance.now() - t).toBeLessThan(2000 * SCALE)
+    expect(store.snapshot().workspaces).toBe(branches.workspaces)
+    expect(store.snapshot().exits).toBe(branches.exits)
+    expect(store.state.seq).toBe(20_002)
+    // Una salida distinta sí se refleja.
+    store.applyEvent({
+      event: 'terminal.exit',
+      seq: 20_003,
+      data: { terminalId: xid('x1'), exitCode: 1, signal: 'SIGTERM' },
+    })
+    expect(store.state.exits.x1).toEqual({ exitCode: 1, signal: 'SIGTERM' })
   })
 })

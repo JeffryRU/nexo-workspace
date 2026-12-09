@@ -129,7 +129,7 @@ describe('modo compacto: panel de agente', () => {
     const live = [...h.container.querySelectorAll('[role="status"].sr-only')].map(
       (e) => e.textContent,
     )
-    expect(live).toContain('2 pendiente(s) de tu respuesta')
+    expect(live).toContain('2 pendientes de tu respuesta')
     const counters = [...h.container.querySelectorAll('.pending-nav .pending-count')].map(
       (e) => e.textContent,
     )
@@ -189,7 +189,7 @@ describe('modo compacto: panel de agente', () => {
     await settle(8)
     expect(h.container.querySelector('.memory-bar')).toBeNull()
     const badge = h.container.querySelector('.chips [data-testid="memory-badge"]')
-    expect(badge?.textContent).toBe('Memoria recibida · 2 renovación(es)')
+    expect(badge?.textContent).toBe('Memoria recibida · 2 renovaciones')
     expect(badge?.getAttribute('title')).toContain('1,5 k')
     const renew = h.container.querySelector<HTMLButtonElement>('.chips .memory-renew-button')
     expect(renew?.getAttribute('aria-label')).toBe('Renovar sesión')
@@ -201,7 +201,7 @@ describe('modo compacto: panel de agente', () => {
     resizePanel(300)
     await settle()
     const summary = h.container.querySelector('.chip-summary')
-    expect(summary?.textContent).toBe('Proveedor falso · Modelo uno · low')
+    expect(summary?.textContent).toBe('Proveedor falso · Modelo uno · Bajo')
     expect(summary?.getAttribute('title')).toContain('Modelo: Modelo uno')
     const folder = h.container.querySelector('.chip-icon[role="img"]')
     expect(folder?.getAttribute('aria-label')).toBe('Carpeta: /work/proyecto')

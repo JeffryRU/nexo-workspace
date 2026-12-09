@@ -2,7 +2,13 @@ import { render } from '@solidjs/testing-library'
 import * as fc from 'fast-check'
 import { createSignal } from 'solid-js'
 import { describe, expect, it } from 'vitest'
-import { Markdown, splitChunks } from './markdown.tsx'
+import {
+  type ChunkCache,
+  FULL_PARSE_CHARS,
+  Markdown,
+  parseMarkdown,
+  splitChunks,
+} from './markdown.tsx'
 
 const SCALE = Math.max(1, Number(process.env.NEXO_TEST_TIMEOUT_SCALE ?? '1') || 1)
 const mount = (text: string) => render(() => <Markdown text={text} />).container
@@ -63,6 +69,36 @@ const PAYLOADS = [
 ]
 
 describe('Markdown hostil', () => {
+  it('una tarea con bloques dentro (código, cita, sublista) los guarda en su cuerpo, sin casillas ajenas', () => {
+    const c = mount(
+      [
+        '- [ ] **tarea**',
+        '',
+        '  ```',
+        '  - [x] no es casilla',
+        '  ```',
+        '',
+        '  > cita',
+        '',
+        '  - [x] sub',
+      ].join(String.fromCharCode(10)),
+    )
+    const tasks = c.querySelectorAll('li.task')
+    expect(tasks).toHaveLength(2)
+    for (const li of tasks) {
+      expect([...li.children].map((e) => e.tagName)).toEqual(['INPUT', 'DIV'])
+    }
+    expect(c.querySelectorAll('input[type="checkbox"]')).toHaveLength(2)
+    expect(c.querySelector('.md-task-body pre')?.textContent).toContain('- [x] no es casilla')
+  })
+
+  it('los títulos con marcas de más no inventan niveles fuera de h1-h6', () => {
+    const c = mount(['####### siete', '#nada', '# ok #####'].join(String.fromCharCode(10)))
+    for (const h of c.querySelectorAll('.md-heading')) {
+      expect(h.className).toMatch(/^md-heading md-h[1-6]$/)
+    }
+  })
+
   it.each(PAYLOADS)('payload inerte: %j', (payload) => {
     const c = mount(payload)
     expectInert(c)
@@ -222,5 +258,54 @@ describe('Markdown: trozos y reutilización', () => {
     setText(lines('# Título', '', 'primero', '', 'segundo y más'))
     expect(view.container.querySelector('p')).toBe(first)
     expect(view.container.textContent).toContain('segundo y más')
+  })
+
+  it('con caché el análisis de cada prefijo es idéntico al análisis sin caché (streaming)', () => {
+    const para = fc.constantFrom(
+      'texto *énfasis* y **negrita**',
+      lines('- uno', '- [ ] tarea'),
+      lines('```js', 'a', '', 'b', '```'),
+      '> cita [enlace](https://x.y)',
+      '*a'.repeat(5000),
+      '# Título',
+      '',
+    )
+    fc.assert(
+      fc.property(
+        fc.array(para, { minLength: 1, maxLength: 30 }),
+        fc.integer({ min: 600, max: 4000 }),
+        (parts, step) => {
+          const text = 'x'.repeat(FULL_PARSE_CHARS) + LF + LF + parts.join(LF + LF)
+          const cache: ChunkCache = new Map()
+          for (let n = FULL_PARSE_CHARS - step; n <= text.length + step; n += step) {
+            const prefix = text.slice(0, Math.min(n, text.length))
+            expect(parseMarkdown(prefix, cache)).toEqual(parseMarkdown(prefix))
+            // Solo se guardan los trozos del último análisis: la caché no crece con el streaming.
+            expect(cache.size).toBeLessThanOrEqual(splitChunks(prefix).length)
+          }
+        },
+      ),
+      { numRuns: 20 },
+    )
+  })
+
+  it('con caché, los trozos que no cambian no se vuelven a analizar', () => {
+    const head = Array.from({ length: 800 }, (_, i) => `párrafo ${i} con **negrita**`).join(LF + LF)
+    const cache: ChunkCache = new Map()
+    const before = parseMarkdown(`${head}${LF}${LF}final`, cache)
+    const after = parseMarkdown(`${head}${LF}${LF}final que sigue`, cache)
+    expect(before.failed || after.failed).toBe(false)
+    // Mismas fichas (misma identidad) para todo lo que no es el último trozo.
+    expect(after.tokens.slice(0, -1)).toEqual(before.tokens.slice(0, -1))
+    after.tokens.slice(0, -2).forEach((t, i) => {
+      expect(t).toBe(before.tokens[i])
+    })
+  })
+
+  it('un fallo de análisis vacía la caché y no la deja a medias', () => {
+    const cache: ChunkCache = new Map([['pbasura', []]])
+    expect(parseMarkdown('x'.repeat(300_000), cache).failed).toBe(true)
+    parseMarkdown('corto', cache)
+    expect(cache.size).toBe(0)
   })
 })

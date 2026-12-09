@@ -33,7 +33,7 @@ describe('panel de agente: documento', () => {
     expect(h.container.querySelector('.blk-plan li[data-status="in-progress"]')).not.toBeNull()
     expect(h.container.querySelector('.blk-error')?.getAttribute('role')).toBeNull()
     expect(h.container.querySelector('.err')?.getAttribute('role')).toBe('alert')
-    expect(text(h.container.querySelector('.usage'))).toContain('$0.01')
+    expect(text(h.container.querySelector('.usage'))).toContain('0,01\u00a0$')
   })
 
   it('el razonamiento y las acciones se despliegan con el teclado y conservan su estado', async () => {
@@ -370,7 +370,7 @@ describe('panel de agente: redactor', () => {
       session: { model: 'm1', effort: 'high', permissionMode: 'plan', cwd: '/proyecto' },
     })
     const chips = [...h.container.querySelectorAll('.chip.fixed')].map((c) => c.textContent)
-    expect(chips).toEqual(['Proveedor falso', 'Modelo uno', 'high', 'Solo planificar', '/proyecto'])
+    expect(chips).toEqual(['Proveedor falso', 'Modelo uno', 'Alto', 'Solo planificar', '/proyecto'])
     expect(h.container.querySelectorAll('select.chip')).toHaveLength(0)
   })
 
