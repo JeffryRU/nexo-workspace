@@ -34,6 +34,9 @@ export function DialogHeader(props: {
   )
 }
 
+/** Diálogos abiertos, el último encima: solo ese atiende un Esc que no salió de ninguno. */
+const openDialogs: HTMLElement[] = []
+
 /**
  * Diálogo modal: fondo, caja con `role="dialog"`, cabecera común y cuerpo con desplazamiento interno. Enfoca la
  * caja al abrir, atrapa Tab, cierra con Esc (o `onEscape`, que puede, por ejemplo, volver un paso atrás) y al
@@ -54,8 +57,30 @@ export function Dialog(props: {
 }): JSX.Element {
   let box!: HTMLDivElement
   let previous: Element | null = null
+  const escape = () => {
+    if (props.onEscape === undefined) props.onClose()
+    else props.onEscape()
+  }
+  // Si el foco se sale de la caja (cae al documento al deshabilitarse el botón que lo tenía, o se pulsa fuera), el
+  // teclado debe seguir funcionando: Esc cierra y Tab vuelve a la caja.
+  const onWindowKey = (e: KeyboardEvent) => {
+    if (openDialogs[openDialogs.length - 1] !== box || e.defaultPrevented) return
+    const target = e.target
+    if (target instanceof Node && box.contains(target)) return
+    if (target instanceof Element && target.closest('[role="dialog"]') !== null) return
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      escape()
+    } else if (e.key === 'Tab') {
+      e.preventDefault()
+      box.focus()
+    }
+  }
   onMount(() => {
     previous = document.activeElement
+    openDialogs.push(box)
+    window.addEventListener('keydown', onWindowKey, true)
     box.focus()
   })
   createEffect(
@@ -66,6 +91,9 @@ export function Dialog(props: {
     ),
   )
   onCleanup(() => {
+    window.removeEventListener('keydown', onWindowKey, true)
+    const at = openDialogs.indexOf(box)
+    if (at >= 0) openDialogs.splice(at, 1)
     if (previous instanceof HTMLElement && previous.isConnected) previous.focus()
   })
   return (
@@ -80,8 +108,7 @@ export function Dialog(props: {
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
             e.stopPropagation()
-            if (props.onEscape === undefined) props.onClose()
-            else props.onEscape()
+            escape()
           } else trapTab(box, e)
         }}
       >
