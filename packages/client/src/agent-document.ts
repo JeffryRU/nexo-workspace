@@ -63,6 +63,9 @@ export class AgentDocument {
   readonly #pageSize: number
   readonly #maxPages: number
   readonly #blocks = new Map<BlockId, Block>()
+  /** Índices presentes y el primero que falta, mantenidos al guardar cada bloque (sin recorrer el documento). */
+  readonly #indices = new Set<number>()
+  #firstGap = 0
   readonly #listeners = new Set<(event: AgentDocumentEvent) => void>()
   readonly #offs: (() => void)[] = []
   #session: AgentSession | undefined
@@ -186,17 +189,27 @@ export class AgentDocument {
 
   /** Primer `index` que falta en el documento (donde empieza lo que no tenemos). */
   #firstMissing(): number {
-    const seen = new Set<number>()
-    for (const b of this.#blocks.values()) seen.add(b.index)
-    let i = 0
-    while (seen.has(i)) i++
-    return i
+    return this.#firstGap
+  }
+
+  /** Guarda un bloque y mantiene `#indices` y `#firstGap`. */
+  #store(block: Block): void {
+    const previous = this.#blocks.get(block.id)
+    this.#blocks.set(block.id, block)
+    if (previous !== undefined && previous.index === block.index) return
+    if (previous !== undefined) {
+      // El mismo bloque con otro índice (el servidor no debería hacerlo): el viejo deja de contar.
+      this.#indices.delete(previous.index)
+      if (previous.index < this.#firstGap) this.#firstGap = previous.index
+    }
+    this.#indices.add(block.index)
+    while (this.#indices.has(this.#firstGap)) this.#firstGap++
   }
 
   #onBlock(data: EventData<'agent.block'>): void {
     if (data.sessionId !== this.sessionId || this.#removed) return
     const block = data.block
-    this.#blocks.set(block.id, block)
+    this.#store(block)
     this.#emit({ type: 'block', block })
     // Un hueco en los índices significa que se perdió un `agent.block`.
     if (!this.#syncing && block.index > this.#firstMissing()) {
@@ -215,7 +228,7 @@ export class AgentDocument {
     const outcome = applyBlockDelta(block, delta)
     if (outcome.status === 'duplicate') return
     if (outcome.status === 'applied') {
-      this.#blocks.set(block.id, outcome.block)
+      this.#store(outcome.block)
       this.#emit({ type: 'delta', block: outcome.block, field: delta.field, text: delta.text })
       return
     }
@@ -332,7 +345,7 @@ export class AgentDocument {
         throw new NexoClientError('INVALID_RESPONSE', 'agent.snapshot con bloques desordenados')
       }
       previous = block.index
-      this.#blocks.set(block.id, block)
+      this.#store(block)
       this.#emit({ type: 'block', block })
     }
     const next = result.nextIndex

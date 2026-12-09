@@ -1,3 +1,4 @@
+import { LIMITS } from '@nexo/contracts'
 import { afterEach, describe, expect, it } from 'vitest'
 import { AgentDocument } from './agent-document.ts'
 import { NexoClient } from './client.ts'
@@ -160,5 +161,55 @@ describe('AgentDocument: servidor y red hostiles', () => {
     ev(server, 'agent.block', { sessionId: SID, block: textBlock(0) })
     expect(n).toBe(0)
     expect(doc.blocks()).toHaveLength(0)
+  })
+
+  it('los 10 000 agent.block que admite una sesión, en orden, no piden snapshot y se aplican en tiempo lineal', async () => {
+    seq = 0
+    const server = new FakeServer()
+    const reqs = snapshotServer(server, () => [])
+    const doc = await AgentDocument.open(await connect(server), SID)
+    reqs.length = 0
+    const started = performance.now()
+    for (let n = 0; n < LIMITS.maxBlocksPerSession; n++) {
+      ev(server, 'agent.block', { sessionId: SID, block: textBlock(n, 'x', { complete: true }) })
+    }
+    // Recorrer el documento entero en cada bloque (cuadrático) son 5·10⁷ consultas a un Set.
+    expect(performance.now() - started).toBeLessThan(5000)
+    await doc.settled()
+    expect(reqs).toHaveLength(0)
+    expect(doc.blocks()).toHaveLength(LIMITS.maxBlocksPerSession)
+  })
+
+  it('un hueco se pide desde el primer índice que falta aunque el prefijo llegue desordenado', async () => {
+    seq = 0
+    const server = new FakeServer()
+    let truth: ReturnType<typeof textBlock>[] = []
+    const reqs = snapshotServer(server, () => truth, 50)
+    const doc = await AgentDocument.open(await connect(server), SID)
+    reqs.length = 0
+    truth = [0, 1, 2, 3, 4, 5].map((n) => textBlock(n, `t${n}`, { complete: true }))
+    for (const n of [0, 1, 2, 4, 5]) {
+      ev(server, 'agent.block', { sessionId: SID, block: truth[n] })
+    }
+    await doc.settled()
+    expect(reqs.map((r) => (r.params as { fromIndex: number }).fromIndex)).toEqual([3])
+    expect(doc.blocks().map((b) => b.index)).toEqual([0, 1, 2, 3, 4, 5])
+    reqs.length = 0
+    ev(server, 'agent.block', { sessionId: SID, block: textBlock(6, 'fin', { complete: true }) })
+    await doc.settled()
+    expect(reqs).toHaveLength(0)
+  })
+
+  it('un bloque que cambia de índice libera el viejo y el hueco se detecta', async () => {
+    seq = 0
+    const server = new FakeServer()
+    const truth = [0, 1, 2].map((n) => textBlock(n, `t${n}`, { complete: true }))
+    const reqs = snapshotServer(server, () => truth, 50)
+    const doc = await AgentDocument.open(await connect(server), SID)
+    reqs.length = 0
+    // El servidor (hostil) mueve el bloque 1 al índice 7: falta el 1 y el siguiente bloque lo delata.
+    ev(server, 'agent.block', { sessionId: SID, block: { ...truth[1], index: 7 } })
+    await doc.settled()
+    expect(reqs.map((r) => (r.params as { fromIndex: number }).fromIndex)).toEqual([1])
   })
 })
