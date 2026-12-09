@@ -399,6 +399,22 @@ describe('reconexión tras reiniciar el daemon (issue #23)', () => {
     expect(session.failure()).toBeUndefined()
   })
 
+  it('navegador: un daemon reiniciado con el mismo puerto y token (recarga en desarrollo) se recupera solo', async () => {
+    const source = sourceOf(false, () => ({ ok: true, info }))
+    let alive = false
+    const { session, client, captured } = boot(source, async () => alive)
+    await session.start()
+    client.setState('reconnecting')
+    // Mientras el vigilante lo reinicia no responde nadie: no se da el token por viejo.
+    for (let i = 0; i < 5; i++) expect(await tokenOf(captured)).toBe(info.token)
+    alive = true
+    expect(await tokenOf(captured)).toBe(info.token) // el nuevo acepta el mismo token
+    client.setState('open')
+    expect(session.status()).toBe('open')
+    expect(session.failure()).toBeUndefined()
+    expect(source.calls).toBe(0)
+  })
+
   it('navegador: una conexión que se abre reinicia la cuenta de intentos', async () => {
     const source = sourceOf(false, () => ({ ok: true, info }))
     const { session, client, captured } = boot(source, async () => true)

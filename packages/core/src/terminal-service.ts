@@ -41,6 +41,8 @@ export type TerminalServiceDeps = {
   clock: ClockPort
   ids: IdPort
   panes: PaneDirectory
+  /** Carpeta cuando ni la petición ni el espacio traen una (por omisión la personal del usuario). */
+  defaultCwd?: () => string | undefined
   config?: TerminalServiceConfig
 }
 
@@ -158,7 +160,7 @@ export class TerminalService {
     this.#byPane.set(paneId, entry)
     this.#deps.panes.attachTerminal(paneId, id)
 
-    const cwd = params.cwd ?? context.cwd
+    const cwd = params.cwd ?? context.cwd ?? this.#deps.defaultCwd?.()
     const options: PtySpawnOptions = {
       cmd,
       args: args ?? [],

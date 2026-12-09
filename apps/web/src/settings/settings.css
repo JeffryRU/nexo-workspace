@@ -1,0 +1,53 @@
+.modal.settings-dialog {
+  width: min(640px, 100%);
+}
+.settings-section {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border);
+}
+.settings-section:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.settings-section h3 {
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--fg-strong);
+}
+.settings-section p {
+  margin: 0;
+}
+.settings-current {
+  color: var(--fg-strong);
+}
+.settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.settings-input {
+  flex: 1 1 16rem;
+  min-width: 0;
+  height: var(--hit);
+  padding: 0 var(--space-3);
+  font: inherit;
+  color: var(--fg-strong);
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.settings-providers {
+  margin: 0;
+  padding-left: var(--space-4);
+  display: grid;
+  gap: var(--space-1);
+}
+.settings-providers li[data-available="no"] {
+  color: var(--warn);
+}
+.settings-error {
+  color: var(--danger);
+}

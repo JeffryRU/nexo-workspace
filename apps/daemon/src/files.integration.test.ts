@@ -16,8 +16,11 @@ afterEach(async () => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
-async function boot() {
-  const daemon = await startTestDaemon({ agentProviders: [] })
+async function boot(homeDir?: string) {
+  const daemon = await startTestDaemon({
+    agentProviders: [],
+    ...(homeDir === undefined ? {} : { homeDir }),
+  })
   daemons.push(daemon)
   const client = new NexoClient({
     transport: () =>
@@ -93,11 +96,15 @@ describe('fs.* en el daemon', () => {
     expect(await code(client.call('fs.stat', { path: join(root, 'LEEME.md') }))).toBe('FORBIDDEN')
   })
 
-  it('un espacio sin carpeta no abre nada', async () => {
-    const client = await boot()
+  it('un espacio sin carpeta solo abre la carpeta predeterminada', async () => {
+    // La carpeta personal se fija aparte: en Windows el temporal cuelga de la carpeta personal real.
+    const home = project()
     const root = project()
+    const client = await boot(home)
     await client.call('workspace.create', { name: 'sin carpeta' })
     expect(await code(client.call('fs.stat', { path: join(root, 'LEEME.md') }))).toBe('FORBIDDEN')
+    expect((await client.call('fs.stat', { path: join(home, 'LEEME.md') })).size).toBeGreaterThan(0)
+    expect(await code(client.call('fs.stat', { path: join(home, '.env') }))).toBe('FORBIDDEN')
   })
 
   it('un archivo grande se lee por trozos y cada respuesta cabe en un mensaje', async () => {

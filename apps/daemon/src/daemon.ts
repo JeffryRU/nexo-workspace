@@ -34,9 +34,13 @@ import {
   type MemoryThresholds,
   ProviderSummarizer,
   type PtyPort,
+  SettingsService,
   type SummarizerPort,
   TerminalService,
   type TerminalServiceConfig,
+  type UpdatePort,
+  UpdateService,
+  type UpdateServiceConfig,
   type UsageLimitsConfig,
   UsageLimitsService,
   WorkspaceService,
@@ -49,13 +53,21 @@ import { SystemClock } from './adapters/system-clock.ts'
 import { UuidIds } from './adapters/uuid-ids.ts'
 import { createWorkspaceWarmer, WarmingSnapshotService, watchAgentPanes } from './agent-warmup.ts'
 import { generateToken } from './auth.ts'
-import { defaultWebRoot } from './bundle.ts'
+import { defaultWebRoot, isBundled } from './bundle.ts'
 import { fileCompanionSelection } from './companion-settings.ts'
-import type { AgentProviderName, MemorySummarizerSpec } from './config.ts'
+import { type AgentProviderName, DEFAULT_UPDATE_REPO, type MemorySummarizerSpec } from './config.ts'
 import { loadMemorySettings, saveMemorySettings } from './memory-settings.ts'
 import { probeDaemon } from './probe.ts'
 import { createRedactor } from './redact.ts'
 import { DaemonServer, type ServerOptions, type ServerStats } from './server.ts'
+import {
+  createCredentialStore,
+  isDirectory,
+  loadSettings,
+  saveSettings,
+  settingsPlatform,
+  systemDefaultCwd,
+} from './settings-file.ts'
 import { resolveDefaultShell } from './shell.ts'
 import {
   acquireLock,
@@ -68,6 +80,8 @@ import {
   statePaths,
   writeDiscovery,
 } from './state-dir.ts'
+import { GithubUpdatePort } from './update/github-update-port.ts'
+import { detectInstallation, type Installation, installerDir } from './update/installation.ts'
 import { DAEMON_VERSION } from './version.ts'
 
 export class DaemonAlreadyRunningError extends Error {
@@ -97,6 +111,8 @@ export type DaemonOptions = {
   port?: number
   stateDir?: string
   dev?: boolean
+  /** Token fijo en lugar de uno aleatorio; solo se admite con `dev` (recarga del daemon en desarrollo). */
+  token?: string
   logLevel?: LogLevel
   /** Destino de los logs ya redactados (stderr por omisión). */
   logSink?: (line: string) => void
@@ -116,6 +132,13 @@ export type DaemonOptions = {
   agentProviders?: readonly (AgentProviderName | AgentProviderPort)[]
   /** Ejecutable de Claude Code (por omisión, el del SDK). */
   claudeExecutable?: string
+  /**
+   * Sin `claudeExecutable`: busca el ejecutable de Claude en cada comprobación de disponibilidad (paquete instalado:
+   * el `claude` del PATH), así instalarlo con el daemon vivo basta con volver a detectar los proveedores.
+   */
+  resolveClaudeExecutable?: () => string | undefined
+  /** Carpeta personal del usuario (pruebas); por omisión `os.homedir()`. */
+  homeDir?: string
   /** Ejecutable de Codex (por omisión, `codex` en el PATH). */
   codexExecutable?: string
   /** Ejecutable de Antigravity (por omisión, `agy` en el PATH). */
@@ -154,6 +177,17 @@ export type DaemonOptions = {
      * guardados con `memory.configure` (F3.5.4) mandan sobre `enabled` y esto.
      */
     renewAtTokens?: number
+  }
+  /**
+   * Actualizaciones automáticas. Apagadas por omisión (las pruebas no salen a la red): `main.ts` las enciende en el
+   * paquete salvo `NEXO_UPDATE_CHECK=0`. `port` e `installation` se inyectan en las pruebas.
+   */
+  update?: {
+    enabled?: boolean
+    repo?: string
+    port?: UpdatePort
+    installation?: Installation
+    config?: UpdateServiceConfig
   }
   /** Se llama (tras responder) cuando un cliente pide `daemon.shutdown`; por omisión detiene el daemon. */
   onShutdownRequested?: (stop: () => Promise<void>) => void
@@ -194,6 +228,9 @@ function childBaseEnv(): Record<string, string | undefined> {
 }
 
 export async function startDaemon(options: DaemonOptions = {}): Promise<RunningDaemon> {
+  if (options.token !== undefined && options.dev !== true) {
+    throw new Error('un token fijo solo se admite en modo desarrollo')
+  }
   const redactor = createRedactor()
   const logger = new JsonLogger({
     redactor,
@@ -215,8 +252,9 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
     throw new DaemonAlreadyRunningError(lock.holderPid, file?.port)
   }
 
-  const token = generateToken()
+  const token = options.token ?? generateToken()
   redactor.addSecret(token)
+  const credentials = createCredentialStore((secret) => redactor.addSecret(secret))
   const startedAt = new Date().toISOString()
   const bus = new MemoryEventBus((error) =>
     logger.error('fallo en un suscriptor del bus', { error }),
@@ -224,6 +262,8 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
   const ids = new UuidIds()
   const clock = new SystemClock()
   const layout = new LayoutService({ ids, bus })
+  const settings = await createSettings()
+  const defaultCwd = () => settings.defaultCwd()
   const shell = resolveDefaultShell({ env: process.env, platform: process.platform })
   if (shell.warning !== undefined) logger.warn(shell.warning)
   const ptyMode = options.ptyMode ?? (process.platform === 'win32' ? 'host' : 'direct')
@@ -239,6 +279,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
     clock,
     ids,
     panes: layout,
+    defaultCwd,
     config: { defaultCommand: { cmd: shell.cmd }, ...options.terminal },
   })
   const acpAgents = new Map(
@@ -261,6 +302,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
           ids,
           panes: layout,
           logger,
+          defaultCwd,
           // La memoria se crea después (necesita las sesiones): se resuelve al usarla.
           memory: {
             newSession: (cwd) => memory.newSession(cwd),
@@ -288,6 +330,33 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
           logger,
           ...(options.limits === undefined ? {} : { config: options.limits }),
         })
+  const installation =
+    options.update?.installation ??
+    detectInstallation({
+      platform: process.platform,
+      env: process.env,
+      execPath: process.execPath,
+      bundled: isBundled(import.meta.url),
+    })
+  const updates = new UpdateService({
+    port:
+      options.update?.port ??
+      new GithubUpdatePort({
+        userAgent: `nexo-workspace/${DAEMON_VERSION}`,
+        installerDir: installerDir(paths.dir),
+        ...(installation.appImagePath === undefined
+          ? {}
+          : { appImagePath: installation.appImagePath }),
+      }),
+    bus,
+    clock,
+    logger,
+    enabled: options.update?.enabled ?? false,
+    repo: options.update?.repo ?? DEFAULT_UPDATE_REPO,
+    currentVersion: DAEMON_VERSION,
+    install: installation.kind,
+    ...(options.update?.config === undefined ? {} : { config: options.update.config }),
+  })
   const companions = new CompanionService({
     port: createFsCompanionPort({ dir: options.companionsDir ?? join(paths.dir, 'companions') }),
     store: fileCompanionSelection(paths.dir, (reason) =>
@@ -299,24 +368,59 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
     ...(options.companionTiming === undefined ? {} : { timing: options.companionTiming }),
   })
   const memory = await createMemory()
-  const stopWarmup = watchAgentPanes({ bus, panes: layout, provider: providers[0], logger })
-  const warmLoaded = createWorkspaceWarmer({ layout, provider: providers[0], logger })
+  const stopWarmup = watchAgentPanes({
+    bus,
+    panes: layout,
+    provider: providers[0],
+    logger,
+    defaultCwd,
+  })
+  const warmLoaded = createWorkspaceWarmer({ layout, provider: providers[0], logger, defaultCwd })
   const workspaces = new WorkspaceService({
     layout,
     terminals,
     ...(agentService === undefined ? {} : { agents: agentService }),
   })
-  // Raíces del sandbox de archivos: las carpetas de los espacios de trabajo abiertos, leídas en cada llamada.
+  // Raíces del sandbox de archivos: las carpetas de los espacios de trabajo abiertos, leídas en cada llamada. Un
+  // espacio sin carpeta trabaja en la predeterminada, que entonces también cuenta.
   const files = new FileService(
     options.files ??
       new FsSandbox({
-        roots: () => layout.snapshot().flatMap((w) => (w.cwd === undefined ? [] : [w.cwd])),
+        roots: () => layout.snapshot().map((w) => w.cwd ?? defaultCwd()),
       }),
   )
   const identity = { version: DAEMON_VERSION, pid: process.pid, startedAt }
 
   const webRoot =
     options.webRoot === null ? undefined : (options.webRoot ?? defaultWebRoot(import.meta.url))
+
+  async function createSettings(): Promise<SettingsService> {
+    const system = systemDefaultCwd(
+      options.homeDir === undefined ? undefined : () => options.homeDir as string,
+    )
+    const saved = await loadSettings(paths.dir, (reason) =>
+      logger.warn('settings.json ignorado', { reason }),
+    )
+    let savedDefaultCwd = saved?.defaultCwd
+    if (savedDefaultCwd !== undefined && !(await isDirectory(savedDefaultCwd))) {
+      logger.warn('la carpeta predeterminada guardada ya no existe; se usa la del sistema')
+      savedDefaultCwd = undefined
+    }
+    return new SettingsService({
+      bus,
+      platform: settingsPlatform(),
+      systemDefaultCwd: system,
+      ...(savedDefaultCwd === undefined ? {} : { savedDefaultCwd }),
+      isDirectory,
+      onSaveDefaultCwd: (cwd) => saveSettings(paths.dir, { defaultCwd: cwd }),
+      onCredentials: (changes) => {
+        credentials.apply(changes)
+        // Solo los nombres: el valor nunca se registra.
+        logger.info('credenciales en memoria actualizadas', { names: Object.keys(changes) })
+      },
+      logger,
+    })
+  }
 
   async function createMemory(): Promise<MemoryService> {
     const m = options.memory ?? {}
@@ -426,10 +530,14 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
     if (name !== 'claude') throw new Error(`proveedor de agente desconocido: ${name}`)
     return createClaudeProvider({
       env: childBaseEnv(),
+      credentials: credentials.current,
       log: (entry) => logger[entry.level](`claude: ${entry.message}`),
       ...(options.claudeExecutable === undefined
         ? {}
         : { pathToClaudeCodeExecutable: options.claudeExecutable }),
+      ...(options.claudeExecutable === undefined && options.resolveClaudeExecutable !== undefined
+        ? { resolveExecutable: options.resolveClaudeExecutable }
+        : {}),
     })
   }
 
@@ -451,6 +559,8 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
         ...(history === undefined ? {} : { history: history.handlers }),
         ...(limits === undefined ? {} : { limits: limits.handlers }),
         companions: companions.handlers,
+        settings: settings.handlers,
+        updates: updates.handlers,
         snapshot: new WarmingSnapshotService(
           { layout, identity, currentSeq: hooks.currentSeq },
           warmLoaded,
@@ -474,6 +584,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
       stopWarmup()
       history?.close()
       limits?.close()
+      updates.close()
       companions.close()
       terminals.shutdown()
       await memory
@@ -511,6 +622,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
       startedAt,
     })
     logger.info('daemon escuchando', { port, stateDir: paths.dir })
+    updates.start()
     return {
       port,
       token,
@@ -525,6 +637,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
     stopWarmup()
     history?.close()
     limits?.close()
+    updates.close()
     companions.close()
     terminals.shutdown()
     await memory.stop().catch(() => {})

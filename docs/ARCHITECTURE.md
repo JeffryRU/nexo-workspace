@@ -128,7 +128,8 @@ Todo en `packages/core`, sin I/O; el daemon (F1.3) solo los conecta con adaptado
 `@nexo/adapter-pty-node`, `@nexo/adapter-pty-host` y adaptadores propios en `apps/daemon/src/adapters/` (reloj real, `UuidIds` con
 `crypto.randomUUID`, bus en memoria, logger JSON con redactor de secretos).
 
-- **Entorno** (validado con zod al arrancar): `NEXO_PORT` (4317; 0 = efímero), `NEXO_DEV`, `NEXO_STATE_DIR`,
+- **Entorno** (validado con zod al arrancar): `NEXO_PORT` (4317; 0 = efímero), `NEXO_DEV`, `NEXO_DEV_TOKEN` (token fijo de 32 a 512
+  caracteres `[A-Za-z0-9_-]`, **solo con `NEXO_DEV=1`**; lo usa la recarga en desarrollo, ver «Interfaz (apps/web)»), `NEXO_STATE_DIR`,
   `NEXO_LOG_LEVEL`, `NEXO_MAX_CONNECTIONS` (128), `NEXO_AUTH_TIMEOUT_MS` (5000), `NEXO_PTY_MODE` (`host` | `direct`; por omisión
   `host` en Windows y `direct` en Linux/macOS), `NEXO_AGENT_PROVIDERS`, `NEXO_ACP_AGENTS`, `NEXO_CLAUDE_EXECUTABLE`, `NEXO_CODEX_EXECUTABLE`, `NEXO_AGY_EXECUTABLE` y `NEXO_OLLAMA_URL` (ver «Agentes en el daemon (F2.4)»,
   «Proveedor Ollama (F3.1)» y «Proveedor ACP (F3.3)»).
@@ -374,12 +375,12 @@ E2E) tiene que poder usarlo y producción no importa `testkit`. **No se activa p
 por nombre y el daemon avisa en el log (`proveedor de agente de prueba activo`). Cumple `runAgentProviderConformance`.
 
 **Precalentamiento.** Sin método nuevo en el protocolo: `watchAgentPanes` (`agent-warmup.ts`) escucha `layout.changed` y,
-la primera vez que ve un panel `agent` sin sesión y con carpeta, llama `provider.warmUp?.({ cwd })` del proveedor por
+la primera vez que ve un panel `agent` sin sesión, llama `provider.warmUp?.({ cwd })` del proveedor por
 omisión (el primero), en segundo plano; un fallo solo se registra. Así `agent.create` y el primer mensaje reclaman un
-proceso ya listo. Otros proveedores no se precalientan.
+proceso ya listo. La carpeta es la del espacio o, si no tiene, la predeterminada de los ajustes. Otros proveedores no se precalientan.
 
 Desde el issue #103 el daemon también precalienta **al abrirse una interfaz**: `WarmingSnapshotService` (un `SnapshotService` que avisa en cada `snapshot`)
-llama a `createWorkspaceWarmer`, que recorre los espacios con carpeta y precalienta una vez por carpeta distinta (la pestaña activa primero, como mucho
+llama a `createWorkspaceWarmer`, que recorre los espacios (los que no tienen carpeta, con la predeterminada) y precalienta una vez por carpeta distinta (la pestaña activa primero, como mucho
 `MAX_LOAD_WARM` = 4 carpetas por apertura) las que tienen un panel `agent` sin sesión. Cubre la recarga de la interfaz y el precalentado caducado
 (TTL). Es de mejor esfuerzo: un fallo solo se registra y nunca rompe la lectura del estado. Un espacio solo con terminales no precalienta nada.
 El daemon no persiste el espacio de trabajo, así que «el último uso fue un agente» no se guarda: al volver a abrir la interfaz el `snapshot` ya lo ve.
@@ -1336,7 +1337,8 @@ petición de un cliente.
    superíndices `COM¹²³`/`LPT¹²³`), con o sin extensión. Las reglas de cada plataforma se aplican según la del daemon; con
    reglas POSIX una ruta de Windows ni siquiera es absoluta.
 2. **Raíces.** Las carpetas (`cwd`) de los espacios de trabajo abiertos, leídas en cada llamada: cerrar el espacio revoca el
-   acceso y un espacio sin carpeta no abre nada. Cada raíz se resuelve con `realpath`; se ignoran las relativas, las
+   acceso. Un espacio sin carpeta trabaja en la carpeta predeterminada de los ajustes (ver «Ajustes en caliente»), que entonces
+   también es raíz. Cada raíz se resuelve con `realpath`; se ignoran las relativas, las
    inexistentes, la raíz de una unidad o del sistema y las que son una carpeta sensible.
 3. **`realpath`.** La ruta pedida se resuelve (en Windows con `realpath.native`, que expande nombres cortos 8.3 y uniones) y el
    destino real debe seguir dentro de una raíz (comparando segmentos, nunca prefijos de texto; sin distinguir mayúsculas en
@@ -1445,7 +1447,7 @@ archivos de su texto (el panel de agente da un `MarkdownEnv` con la carpeta del 
 
 ### Daemon y pruebas
 
-`startDaemon` compone `FsSandbox` con `roots = () => carpetas de los espacios abiertos` y `FileService`; `DaemonOptions.files` permite
+`startDaemon` compone `FsSandbox` con `roots = () => carpetas de los espacios abiertos (la predeterminada para los que no tienen)` y `FileService`; `DaemonOptions.files` permite
 inyectar otro puerto (pruebas). El adaptador se prueba con la suite de conformidad `runFileSystemConformance` (el falso
 `FakeFileSystem` y `FsSandbox`) y con pruebas adversariales: enlaces simbólicos que salen de la raíz o en bucle, cambiar un archivo por
 un enlace mientras se lee, FIFO y dispositivos (Linux), archivos dispersos de 200 MiB, rutas hostiles de Windows y, solo en Windows,
@@ -1725,6 +1727,68 @@ añadir por arriba sin saltos), del panel de un agente reanudado (`prelude.test.
 480×360) y una prueba de rendimiento con 2 000 sesiones (`e2e/perf.spec.ts`, límites `NEXO_PERF_HISTORY_FIRST_MS` y `NEXO_PERF_HISTORY_RESUME_MS`). Capturas: `docs/capturas/f4-5-*.png`
 (`NEXO_CAPTURAS=1 pnpm e2e -g capturas`).
 
+## Ajustes en caliente
+
+Lo que antes pedía reiniciar el daemon se cambia con él vivo, y todas las ventanas (y la CLI) se enteran a la vez.
+
+**Carpeta predeterminada.** Un agente (`agent.create`) o una terminal (`terminal.spawn`) sin `cwd` en un espacio sin carpeta ya no
+fallan con «falta el directorio de trabajo» ni caen en la carpeta de trabajo del proceso del daemon: usan la carpeta predeterminada.
+Por omisión es la **carpeta personal del usuario según el sistema** (`os.homedir()`: `/home/<u>` en Linux, `C:\Users\<u>` en
+Windows); si esa ruta no es absoluta (entorno roto), la carpeta de trabajo del daemon. El usuario puede elegir otra. Orden: `cwd` de la
+petición, carpeta del espacio, carpeta predeterminada. Core la recibe inyectada como función (`AgentServiceDeps.defaultCwd`,
+`TerminalServiceDeps.defaultCwd`): se lee en cada apertura, así que un cambio vale para lo siguiente que se abra sin tocar lo abierto.
+El precalentamiento y las raíces del sandbox de archivos usan la misma regla.
+
+**Contrato** (`packages/contracts/src/settings.ts`):
+
+- `settings.get {}` → `SettingsView { defaultCwd, defaultCwdSource: 'system'|'user', systemDefaultCwd, platform: 'linux'|'win32'|'darwin'|'other',
+  credentials: { claudeOAuthToken: boolean, anthropicApiKey: boolean } }`. De las credenciales solo se dice **si hay** una en memoria.
+- `settings.configure { defaultCwd?: AbsolutePath | null, credentials?: { claudeOAuthToken?: Secret | null, anthropicApiKey?: Secret | null } }`
+  (al menos uno) → la vista. `AbsolutePath`: POSIX (`/…`), unidad de Windows (`C:\…`, `C:/…`) o UNC, sin caracteres de control, hasta
+  `maxPathLength`. `Secret`: ASCII imprimible sin espacios, de 8 a `maxCredentialLength` (4096). `null` en la carpeta vuelve a la del
+  sistema; en una credencial, la quita de la memoria (vuelve a mandar el entorno con el que arrancó el daemon).
+- Evento `settings.changed` con la vista (nunca secretos), tras cada `configure` que se aplica.
+
+**Servicio** (`SettingsService`, core): las llamadas a `configure` se encolan (una a la vez). Se valida todo antes de tocar nada
+(`isDirectory` inyectado: carpeta inexistente o que no es directorio → `INVALID_PARAMS`; un `isDirectory` que lanza cuenta como «no»;
+credenciales sin aplicador → `PROVIDER_UNAVAILABLE`), se guarda la carpeta (fallo → `INTERNAL`, sin aplicar nada) y después se aplican
+carpeta y credenciales juntas y se publica el evento.
+
+**Daemon** (`apps/daemon/src/settings-file.ts`). La carpeta elegida se guarda en `<estado>/settings.json` (`{ version: 1, defaultCwd? }`,
+escritura atómica, permisos 600). Un archivo enorme (> 16 KiB), corrupto, con otra versión o con campos de más se ignora con un aviso en el
+log; una carpeta guardada que ya no existe vuelve a la del sistema al arrancar (con aviso). Las credenciales **nunca llegan a disco**: viven en
+un almacén en memoria (`createCredentialStore`) que entrega un objeto congelado nuevo tras cada cambio; cada valor nuevo se registra en el
+redactor del daemon y el log solo dice qué nombres cambiaron. El proveedor Claude las recibe como `credentials: () => …`: se leen al arrancar
+cada proceso (`CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY` por encima del entorno heredado), el redactor del adaptador aprende sus valores y
+un proceso precalentado que arrancó con otras credenciales se descarta en vez de reclamarse. Valen para las sesiones que se abran después; las
+abiertas siguen con las suyas.
+
+**Proveedores sin reiniciar.** `agent.providers` ya pregunta `isAvailable()` en cada llamada; con el ejecutable de Claude buscado en el `PATH`
+(paquete instalado) la búsqueda se repite en cada comprobación (ver «Instaladores y release (F6.2)»). La interfaz tiene «Volver a detectar
+proveedores», que vuelve a pedir `agent.providers`.
+
+**Cliente, CLI e interfaz.** `settingsApi(client)` (`get`, `configure`, `onChanged`). `nexo settings [show]`, `nexo settings default-cwd <ruta>`
+(relativa a la carpeta actual) `| --system` y `nexo settings credential claude-oauth-token|anthropic-api-key --stdin | --clear`: el secreto
+**solo** por la entrada estándar (hasta 16 KiB, se recorta el salto de línea final y se valida antes de mandarlo); como argumento se rechaza
+sin repetirlo, porque quedaría en el historial y en la lista de procesos. En la web, el campo «Carpeta» del redactor de un agente sin sesión
+muestra «Carpeta predeterminada: <ruta>» y se actualiza con `settings.changed` (la consulta `['settings']` se sustituye con el evento y se
+relee al reconectar); un agente sin carpeta escrita se crea sin `cwd` y el daemon pone la que tenga en ese momento. El botón «Ajustes» de
+la barra de estado abre `SettingsDialog` (diferido como los demás): carpeta actual y su origen, campo para cambiarla (Intro o «Guardar»),
+«Usar la del sistema», «Volver a detectar proveedores» con la lista resultante, y qué credenciales hay en memoria.
+
+**Pruebas.** Contratos: propiedades de `AbsolutePath` y `CredentialSecret` y vista estricta (`settings.property.test.ts`). Core:
+`settings-service.test.ts` (vista, cambio, `null`, sin cambios no guarda, carpeta inexistente, credenciales solo como banderas, fallo al
+guardar sin efectos, despachador; carpeta predeterminada en agentes y terminales y su orden) y `settings-service.adversarial.test.ts` (rutas y
+credenciales hostiles en el esquema, `isDirectory` que lanza, llamadas a la vez en orden, un fallo en medio de la cola, nada de secretos en la
+vista ni en el bus). Adaptador Claude: credenciales por encima del entorno y releídas, precalentado con credenciales viejas descartado,
+`resolveExecutable` repetido y el fijo manda; redactor que aprende en caliente. Daemon: `settings-file*.test.ts` (ida y vuelta con
+propiedades, permisos, archivos hostiles, escrituras a la vez) y `settings.integration.test.ts` con el daemon real (agente y terminal de un
+espacio sin carpeta en la carpeta personal, `fs.stat` dentro de ella, cambio en caliente con aviso a otro cliente, persistencia tras reiniciar,
+carpeta guardada que desapareció, credenciales fuera del disco, de los logs y de la respuesta). CLI: `settings.test.ts` y
+`settings.adversarial.test.ts` (secreto como argumento, entradas inválidas, entrada enorme, errores del daemon sin el secreto). Web:
+`SettingsDialog.test.tsx` y `SettingsDialog.adversarial.test.tsx` (marcador del redactor en vivo, guardar, volver a la del sistema, volver a
+detectar, Esc; texto hostil, error al guardar, campo vacío, ráfaga de eventos, `settings.get` que falla).
+
 ## Protocolo (v1)
 
 Todo mensaje que cruza un límite de proceso se valida con zod **al recibirlo** (el daemon valida lo que
@@ -1891,8 +1955,26 @@ Implementación de la F1.6 (`apps/web/src`):
   `aria-valuenow` es la posición del divisor dentro de su split. No hay estado optimista: el árbol que se pinta es
   siempre el del daemon, así que si se pierde la conexión a mitad de un arrastre se suelta y, al reconectar, el
   resync restaura el estado del daemon.
-- **Desarrollo:** `pnpm dev:web` arranca el daemon (`NEXO_DEV=1`, puerto efímero, estado en un directorio temporal)
-  y Vite en 5173, e imprime la URL con el token.
+- **Desarrollo:** `pnpm dev:web` arranca el daemon (`NEXO_DEV=1`, estado en un directorio temporal) y Vite en 5173, e
+  imprime la URL con el token.
+- **Recarga en desarrollo** (`tools/dev/daemon-watch.mjs`, lo usan `pnpm dev:web` y `pnpm dev:desktop`; `--no-watch` la
+  quita). Vite ya recarga la web en caliente (HMR); esto cubre el daemon. Se elige un puerto libre y un token aleatorio
+  **al principio** y se pasan al daemon con `NEXO_PORT` y `NEXO_DEV_TOKEN`. Se vigila (`fs.watch` recursivo, una raíz por
+  carpeta para no recorrer `node_modules`) `apps/daemon/src` y el `src` de cada paquete y adaptador; `isWatchedFile`
+  descarta pruebas (`*.test.*`, `test-helpers.ts`), `node_modules`, ocultos (swap de editores, `.git`), temporales (`~`),
+  `..`, NUL y lo que no sea código (`.ts/.mts/.cts/.js/.mjs/.cjs/.json`). Una ráfaga de guardados se agrupa (antirrebote
+  de 200 ms tras el último) en **un** reinicio: SIGTERM, espera a que termine (SIGKILL a los 5 s) y vuelve a lanzar
+  `apps/daemon/src/main.ts` con el **mismo puerto y token**; los avisos que llegan durante un reinicio se agrupan en uno
+  solo posterior. Como el token no cambia, el navegador (que no puede redescubrirlo) se reconecta solo con su backoff y
+  el `resync` reconstruye la interfaz; el aviso «El daemon se reinició…» no aparece porque la conexión se acepta. Si el
+  daemon cae al arrancar (p. ej. un error de sintaxis), el proceso de desarrollo **no** termina: avisa y espera al
+  siguiente guardado. Sin vigilancia, que el daemon termine sigue cerrando `dev:web`, como antes.
+  **Qué se pierde en cada reinicio:** todo lo que vive en el proceso del daemon. Las terminales (sus shells y su
+  salida) y las sesiones de agente abiertas **mueren**, y los espacios, pestañas y paneles también (el diseño vive solo
+  en memoria). Lo persistido en el directorio de estado (ajustes de la memoria, mascota elegida) se conserva mientras
+  dure la sesión de desarrollo.
+  `pnpm dev:desktop` hace lo mismo con un estado de desarrollo propio (`NEXO_STATE_DIR` si se da, que se conserva; si
+  no, uno temporal) y lanza `tauri dev` con ese `NEXO_STATE_DIR` y `NEXO_DAEMON_EXTERNAL=1` (ver «Shell de escritorio»).
 
 ### Panel de agente (F2.5)
 
@@ -2011,6 +2093,13 @@ pequeños y probados con `cargo test` (`apps/desktop/src-tauri/src`):
   `setsid`) con `node apps/daemon/src/main.ts` (`NEXO_NODE`, `NEXO_DAEMON_ENTRY`, `NEXO_START_TIMEOUT_MS`), salida a
   `daemon.log`, y espera a `/health`. En debug pone `NEXO_DEV=1` para aceptar el Origin de Vite. En release usa el
   Node y el daemon **empaquetados** (F6.1, «Empaquetado»); en debug, el `node` del PATH y `apps/daemon/src/main.ts`.
+- **Daemon externo en desarrollo:** con `NEXO_DAEMON_EXTERNAL=1` (solo en debug: `external_daemon(dev, valor)` exige
+  `dev` y el valor exacto `1`) `ensure_daemon` nunca lanza un daemon: solo espera, con el plazo de siempre, a que el
+  descubrimiento responda, y si no, falla con «el daemon de desarrollo no respondió… lo arranca `pnpm dev:desktop`».
+  Lo pone `pnpm dev:desktop`, cuyo vigilante reinicia el daemon al guardar: sin esto, la interfaz (que llama a
+  `daemon_info` antes de cada reintento) haría que el shell lanzara en el hueco del reinicio un segundo daemon sin
+  vigilar, que se quedaría el cerrojo y dejaría al vigilante fuera. Tras el reinicio `daemon_info` redescubre el mismo
+  puerto y token y la ventana se reconecta sola.
 - `navigation`: solo la interfaz propia navega; `http(s)` externo va al navegador del sistema; el resto se bloquea.
 - `settings`: `NEXO_SHORTCUT` (atajo global, por omisión `Ctrl+Alt+Space`; `none` lo desactiva) y
   `NEXO_CLOSE_TO_TRAY=0` (cerrar la ventana la cierra de verdad).
@@ -2096,6 +2185,9 @@ Guía de usuario en [docs/instalacion.md](instalacion.md). Sobre el paquete de F
   del `PATH` del usuario y después `~/.local/bin/claude`. Solo hace `stat`/`access` y luego el SDK lo lanza con `spawn`: nunca lee `~/.claude` ni
   credenciales. Descarta entradas de `PATH` vacías, relativas, con NUL o enormes (máx. 256), los directorios llamados `claude` y, en Windows, todo lo que no sea
   `claude.exe`. Si no hay ninguno, el proveedor queda «no disponible» y el mensaje explica cómo instalarlo o apuntar `NEXO_CLAUDE_EXECUTABLE`.
+  Lo fijo (`NEXO_CLAUDE_EXECUTABLE`, `vendor/claude`) se resuelve una vez; la búsqueda en el `PATH` se repite en cada comprobación de
+  disponibilidad (`resolveExecutable` del proveedor), así que instalar Claude Code con el daemon vivo basta con volver a detectar los
+  proveedores (ver «Ajustes en caliente»).
 - **Versión única**: `version` de `package.json` (raíz). `tools/version/sync-version.mjs` (`--write`, `--set <x.y.z>`) la copia a todos los `package.json` del
   espacio de trabajo, `Cargo.toml`, `Cargo.lock` (solo `nexo-desktop`), `tauri.conf.json` y las constantes `DAEMON_VERSION` y `CLI_VERSION`; la prueba
   `tools/test/version.test.ts` (parte de `pnpm check`) falla si algo no coincide.
@@ -2114,7 +2206,66 @@ Guía de usuario en [docs/instalacion.md](instalacion.md). Sobre el paquete de F
   - Hallazgo del smoke: mientras la app esté abierta, la interfaz vuelve a lanzar el daemon si cae; por eso la prueba cierra la app antes de detenerlo.
 - **Pruebas**: `tools/test/installers.test.ts` (nombres, sumas, `collect`), `tools/test/version.test.ts`, `apps/daemon/src/claude-path.test.ts` (PATH vacío,
   entradas hostiles, directorio llamado `claude`, archivos reales) y, en Rust, `launcher::tests::los_instaladores_estan_activos_y_sus_archivos_existen`.
-- **Fuera de F6.2**: firma de código (SmartScreen y AppImage avisan), actualizaciones automáticas, macOS, arm64, Flatpak/Snap/RPM y publicar el release (siempre manual).
+- **Fuera de F6.2**: firma de código (SmartScreen y AppImage avisan), macOS, arm64, Flatpak/Snap/RPM y publicar el release (siempre manual). Las actualizaciones automáticas llegaron después: ver «Actualizaciones automáticas».
+
+## Actualizaciones automáticas
+
+La app se actualiza sola desde las **releases publicadas** (no borradores ni prereleases) de GitHub. El daemon busca y descarga;
+la app de escritorio solo relanza; la web informa y pide confirmación.
+
+- **Origen**: `GET https://api.github.com/repos/<repo>/releases/latest`, con `<repo>` = `JeffryRU/nexo-workspace` o `NEXO_UPDATE_REPO`
+  (`owner/nombre`, validado con `UpdateRepo`). La etiqueta debe ser `v<versión>` (SemVer); solo cuenta si es **mayor** que `DAEMON_VERSION`
+  (precedencia SemVer, `compareVersions`). Sin token ni datos del usuario: `User-Agent: nexo-workspace/<versión>`.
+- **Activación**: `NEXO_UPDATE_CHECK` (`0`/`false` apaga, `1`/`true` fuerza). Por omisión solo el daemon **empaquetado** busca; en desarrollo
+  queda apagado y `update.check` responde `enabled: false` sin salir a la red. Primera búsqueda a los 60 s del arranque y luego cada 6 h;
+  `update.check` usa una caché de 10 min salvo con `refresh: true`, y las búsquedas simultáneas comparten una sola petición.
+- **Instalación detectada** (`apps/daemon/src/update/installation.ts`): `appimage` (`APPIMAGE` y `APPDIR` absolutos, el Node dentro de `APPDIR`
+  y `APPIMAGE` un archivo), `deb` (bajo `/usr/lib/`), `nsis` (hay `uninstall.exe` en la raíz de la instalación), `msi` (Windows sin él), `dev`
+  y `unknown`. Modo de aplicación: AppImage → `replace`, NSIS → `installer`, el resto → `manual` (solo avisa y enlaza la release).
+- **Capas**: contratos en `packages/contracts/src/update.ts`; reglas puras en `packages/core/src/update-rules.ts` (versiones, nombres de
+  recursos, `SHA256SUMS`, URL permitidas, interpretación de la release); `UpdateService` en `packages/core/src/update-service.ts` con el puerto
+  `UpdatePort` (`latestRelease`, `fetchText`, `install`); adaptador `GithubUpdatePort` (`apps/daemon/src/update/github-update-port.ts`); falso
+  `FakeUpdatePort` y suite de conformidad en `packages/testkit`.
+
+### Métodos y eventos
+
+- `update.check { refresh? }` → `UpdateStatus` (`enabled`, `current`, `latest?`, `available`, `install`, `apply`, `releaseUrl?`, `publishedAt?`,
+  `notes?` (texto plano saneado, ≤ 16 KiB), `checkedAt?`, `phase`, `progress?`, `ready?`, `reason?`). Un fallo de red no es un error del método:
+  queda en `reason`.
+- `update.apply {}` → `{ ready: 'relaunch' | 'run-installer', version }`. `CONFLICT` si está apagado, ya se está aplicando, el modo es `manual` o
+  no hay versión nueva; `FORBIDDEN` si falta `SHA256SUMS` o la suma no coincide; `PAYLOAD_TOO_LARGE` si el recurso pasa de 1 GiB.
+- Eventos: `update.available` (`UpdateStatus`; una vez por versión nueva y al quedar lista) y `update.progress` (`{ phase, receivedBytes, totalBytes? }`,
+  como mucho cada 250 ms y monótono dentro de cada fase).
+
+### Seguridad de la descarga
+
+- Solo HTTPS al puerto 443 de `api.github.com`, `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` y
+  `github-releases.githubusercontent.com`, sin credenciales en la URL; las redirecciones se siguen a mano (máx. 5) y **cada salto** se vuelve a comprobar.
+- El recurso debe estar en `https://github.com/<repo>/releases/download/<etiqueta>/<nombre exacto>` del mismo repositorio, sin consulta ni fragmento.
+- Topes: respuesta de la API 1 MiB, `SHA256SUMS` 64 KiB, recurso 1 GiB (y exactamente el tamaño que declara la release o `content-length`); plazo
+  de 20 s por búsqueda y 15 min por instalación.
+- **`SHA256SUMS` es obligatorio** (formato `sha256sum`, estricto: una línea mal formada o duplicada en conflicto lo invalida). La suma se calcula
+  mientras se descarga a un temporal `.<nombre>.update-<aleatorio>` (`wx`, 0600) **junto al destino**; si no coincide, se borra y nada cambia.
+- AppImage: `chmod 755` y `rename` atómico sobre la ruta real (`realpath`) de `$APPIMAGE`. NSIS: el instalador queda en `<estado>/updates/`
+  (0700, un solo instalador pendiente con nombre validado). Las sumas detectan corrupción y cambios en tránsito, **no sustituyen a una firma**: quien
+  pueda publicar una release en el repositorio puede publicar una actualización.
+
+### Relanzar (Tauri)
+
+- Comando `relaunch_after_update` (sin argumentos: la página no pasa rutas). La capability no cambia: sigue sin permisos de proceso, shell ni
+  `updater` (`relaunch::tests::la_capability_no_concede_proceso_ni_shell`).
+- Linux (AppImage): detiene el daemon viejo con SIGTERM al pid de `daemon.json` (espera hasta 5 s), lanza **`$APPIMAGE`** (no el binario del montaje
+  viejo) desacoplado y con el entorno sin `APPDIR`, `APPIMAGE`, `ARGV0`, `OWD` ni variables que apunten al montaje viejo, más `NEXO_WAIT_PID=<pid>`, y sale.
+  Mientras tanto `daemon_info` se niega para que la interfaz no vuelva a lanzar el daemon.
+- La app nueva, al arrancar y **antes de la instancia única**, espera (máx. 15 s) a que termine el pid de `NEXO_WAIT_PID` y borra la variable.
+- Windows (NSIS): ejecuta el único instalador pendiente de `<estado>/updates/` (interactivo, no `/S`) y sale; el gancho del instalador detiene el daemon.
+- La interfaz avisa antes de confirmar que **se cerrarán los terminales y agentes abiertos** (el daemon se detiene).
+
+### Interfaz
+
+`apps/web/src/update/UpdateIndicator.tsx`: aviso en la barra de estado «Actualización disponible vX.Y.Z» (solo si hay versión nueva) y un diálogo
+con las notas (texto plano), el botón **Actualizar** con confirmación, barra de progreso (`role="progressbar"`) y errores (`role="alert"`). Con el modo
+`manual` o fuera de Tauri (navegador) solo informa y enlaza la release. Si ya hay una versión descargada (`ready`), ofrece **Reiniciar ahora**.
 
 ## Servidor MCP (F5.1)
 
@@ -2521,7 +2672,9 @@ anchos de pestaña entre 96 y 200 px, fundido y rueda con ocho pestañas más, u
 
 ## Seguridad
 
-- Solo `127.0.0.1`; token aleatorio de 32 bytes; `Origin` permitido: `tauri://localhost`,
+- Solo `127.0.0.1`; token aleatorio de 32 bytes (solo en desarrollo puede fijarse con `NEXO_DEV_TOKEN`, y nunca sin
+  `NEXO_DEV=1`: `parseEnv` y `startDaemon` lo rechazan; el token fijo pasa por el redactor como el aleatorio y las
+  terminales no lo heredan, igual que el resto de `NEXO_*`); `Origin` permitido: `tauri://localhost`,
   `http://tauri.localhost` (Windows), y el origen de Vite solo con `NEXO_DEV=1` (detalle en "Servidor del daemon").
 - Procesos siempre con `spawn(cmd, args[])`, **nunca** con una cadena de shell.
 - Rutas: el visor y cualquier lectura de archivos pasan por `fs-sandbox` (resuelve enlaces simbólicos,

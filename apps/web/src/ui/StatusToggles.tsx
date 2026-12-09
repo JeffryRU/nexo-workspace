@@ -72,6 +72,24 @@ export function CompanionToggle() {
   )
 }
 
+/** Botón de la barra de estado que abre los ajustes en caliente (carpeta predeterminada y proveedores). */
+export function SettingsToggle() {
+  const app = useModel()
+  return (
+    <button
+      type="button"
+      class="status-toggle settings-toggle"
+      title={es.settings.openHint}
+      aria-haspopup="dialog"
+      onClick={() => app.ui.setSettingsOpen(true)}
+      {...warm('settings')}
+    >
+      <Icon name="sliders" />
+      <span class="status-label">{es.settings.open}</span>
+    </button>
+  )
+}
+
 /** Botón de la barra de estado que abre la ayuda: los atajos se descubren sin tener que adivinar «?». */
 export function HelpToggle() {
   const { ui } = useModel()

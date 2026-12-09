@@ -76,7 +76,33 @@ internet, así que verifica antes la suma. Si tu sistema no tiene FUSE 2, extrae
 
 ## Actualizar
 
-No hay actualización automática todavía. Instala la versión nueva **encima** de la anterior:
+### Automáticamente
+
+La app busca versiones nuevas en las **releases publicadas** de GitHub (un minuto después de arrancar y luego cada 6 horas). Si
+hay una, aparece **«Actualización disponible vX.Y.Z»** en la barra de estado; al pulsarlo ves las novedades y, según cómo la
+instalaste:
+
+- **AppImage**: **Actualizar** descarga la AppImage nueva, comprueba su SHA-256, la pone en lugar del archivo actual y reinicia la app.
+- **NSIS (Windows)**: **Actualizar** descarga y comprueba el instalador nuevo, cierra la app y lo abre; sigue sus pasos.
+- **.deb y MSI**: solo te avisa y enlaza la página de la versión; instálala a mano como se explica abajo.
+
+Al actualizar, **se cierran los terminales y agentes abiertos** (la app y su daemon se reinician); la interfaz lo recuerda antes de
+confirmar. Desde el navegador (`nexo open`) solo se informa.
+
+Para quien publica: la app solo ve una release **publicada** (no un borrador ni una prerelease) con la etiqueta `v<versión>`, mayor que
+la instalada, y con el archivo `SHA256SUMS` y los instaladores que deja el workflow `release`. Ese workflow crea un **borrador**: hay
+que publicarlo a mano en GitHub para que llegue a los usuarios.
+
+**Seguridad**: solo se descarga por HTTPS desde GitHub y de la release del repositorio oficial, y la suma SHA-256 es obligatoria. Las
+sumas protegen de descargas corruptas o alteradas por el camino, **pero no sustituyen a una firma de código**: confían en quien puede
+publicar releases en el repositorio.
+
+**Desactivar**: arranca la app con `NEXO_UPDATE_CHECK=0` en el entorno (no busca ni descarga nada). `NEXO_UPDATE_REPO=owner/nombre`
+cambia el repositorio del que se leen las releases (por ejemplo, para una copia propia).
+
+### A mano
+
+Instala la versión nueva **encima** de la anterior:
 
 - **NSIS**: ejecuta el instalador nuevo; detiene el daemon viejo antes de reemplazar los archivos.
 - **MSI / .deb**: instala el paquete nuevo (`apt install ./...`). Si el daemon anterior sigue vivo, detenlo con
@@ -121,7 +147,10 @@ hijo y este lee su propia sesión.
   construyó con `--with-claude`); el `claude` ejecutable de tu `PATH`; y `~/.local/bin/claude` (`%USERPROFILE%\.local\bin\claude.exe`
   en Windows). Solo comprueba que el archivo exista y se pueda ejecutar. En Windows hace falta `claude.exe` (los `.cmd` de npm
   no se pueden lanzar sin shell). Si no lo encuentra, el proveedor aparece «no disponible» con el motivo y la forma de
-  arreglarlo; reinicia Nexo (`nexo daemon stop` y abre la app) después de instalarlo.
+  arreglarlo. Después de instalarlo **no hace falta reiniciar Nexo**: pulsa «Ajustes» en la barra de estado y luego «Volver
+  a detectar proveedores» (Nexo vuelve a buscarlo en cada comprobación). Solo si lo instalaste en una carpeta que añadiste al
+  `PATH` después de abrir Nexo, el daemon no ve ese `PATH` nuevo: reinicia Nexo (`nexo daemon stop` y abre la app) o apunta
+  `NEXO_CLAUDE_EXECUTABLE`.
 - **Codex, Gemini/ACP, Antigravity (`agy`)**: instálalos e inicia sesión con su propia herramienta; Nexo los busca en el `PATH` o
   por sus variables (`NEXO_CODEX_EXECUTABLE`, etc.).
 - **Ollama**: local, en `http://127.0.0.1:11434` (o `NEXO_OLLAMA_URL`).

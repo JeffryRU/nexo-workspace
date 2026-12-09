@@ -396,3 +396,68 @@ describe('isAvailable', () => {
     expect(await missing.isAvailable()).toBe(false)
   })
 })
+
+describe('ajustes en caliente', () => {
+  it('las credenciales en memoria mandan sobre el entorno y se leen en cada arranque', async () => {
+    const { api, queries } = fakeSdk()
+    let creds: Readonly<Record<string, string | undefined>> = {}
+    const t = make(api, {
+      env: { ANTHROPIC_API_KEY: 'k', CLAUDE_CODE_OAUTH_TOKEN: 'viejo' },
+      credentials: () => creds,
+    })
+    await t.start(start('/work'))
+    expect(queries[0]?.options.env).toMatchObject({ CLAUDE_CODE_OAUTH_TOKEN: 'viejo' })
+    creds = { CLAUDE_CODE_OAUTH_TOKEN: 'nuevo', ANTHROPIC_API_KEY: undefined }
+    await t.start(start('/work'))
+    // `undefined` no borra la heredada: solo un valor la sustituye.
+    expect(queries[1]?.options.env).toMatchObject({
+      CLAUDE_CODE_OAUTH_TOKEN: 'nuevo',
+      ANTHROPIC_API_KEY: 'k',
+    })
+  })
+
+  it('un precalentado con credenciales viejas se descarta y no se reclama', async () => {
+    const { api, sdk, warms } = fakeSdk()
+    let creds: Readonly<Record<string, string | undefined>> = { CLAUDE_CODE_OAUTH_TOKEN: 'a' }
+    const t = make(api, { credentials: () => creds })
+    await t.warmUp?.({ cwd: '/work' })
+    expect(warms[0]?.options.env).toMatchObject({ CLAUDE_CODE_OAUTH_TOKEN: 'a' })
+    creds = { CLAUDE_CODE_OAUTH_TOKEN: 'b' }
+    await t.start(start('/work'))
+    expect(warms[0]?.closed).toBe(true)
+    expect(sdk.query).toHaveBeenCalledTimes(1)
+    expect(sdk.query.mock.calls[0]?.[0].options.env).toMatchObject({
+      CLAUDE_CODE_OAUTH_TOKEN: 'b',
+    })
+  })
+
+  it('con resolveExecutable vuelve a buscar el ejecutable en cada comprobación y lo usa', async () => {
+    const { api, queries } = fakeSdk()
+    let found: string | undefined
+    const t = make(api, {
+      resolveExecutable: () => found,
+      fileExists: async (p: string) => p === '/home/ana/.local/bin/claude',
+      resolveBundledExecutable: () => ['/sdk/claude'],
+    })
+    expect(await t.isAvailable()).toBe(false)
+    found = '/home/ana/.local/bin/claude'
+    expect(await t.isAvailable()).toBe(true)
+    await t.start(start('/work'))
+    expect(queries[0]?.options.pathToClaudeCodeExecutable).toBe('/home/ana/.local/bin/claude')
+  })
+
+  it('un ejecutable fijo manda sobre resolveExecutable', async () => {
+    const { api } = fakeSdk()
+    let calls = 0
+    const t = make(api, {
+      pathToClaudeCodeExecutable: '/fijo',
+      fileExists: async (p: string) => p === '/fijo',
+      resolveExecutable: () => {
+        calls++
+        return undefined
+      },
+    })
+    expect(await t.isAvailable()).toBe(true)
+    expect(calls).toBe(0)
+  })
+})

@@ -6,6 +6,10 @@
 //! - **desarrollo** (debug): `node` del PATH y `apps/daemon/src/main.ts` del repositorio.
 //!
 //! En ambos, `NEXO_NODE` y `NEXO_DAEMON_ENTRY` mandan sobre lo anterior.
+//!
+//! En desarrollo, `NEXO_DAEMON_EXTERNAL=1` (lo pone `pnpm dev:desktop`) hace que nunca se lance un daemon: lo
+//! arranca y reinicia el vigilante de `tools/dev/daemon-watch.mjs`, y aquí solo se espera a que responda. Así un
+//! reinicio vigilado no lleva al escritorio a lanzar un segundo daemon sin vigilar.
 
 use crate::discovery::{discover, DaemonLocation};
 use std::ffi::OsString;
@@ -31,6 +35,8 @@ pub enum LaunchError {
     Spawn { node: OsString, reason: String },
     /// No hubo respuesta a tiempo; `last` es el último motivo del descubrimiento.
     Timeout { secs: u64, last: String },
+    /// Daemon externo (`NEXO_DAEMON_EXTERNAL=1`) que no respondió a tiempo.
+    ExternalTimeout { secs: u64, last: String },
     /// No se pudo preparar el directorio de estado o el registro.
     Io(String),
 }
@@ -79,6 +85,10 @@ impl fmt::Display for LaunchError {
                 f,
                 "el daemon no respondió en {secs} s ({last}); revisa daemon.log en el directorio de estado"
             ),
+            Self::ExternalTimeout { secs, last } => write!(
+                f,
+                "el daemon de desarrollo no respondió en {secs} s ({last}); con NEXO_DAEMON_EXTERNAL=1 lo arranca `pnpm dev:desktop`: revisa su salida"
+            ),
             Self::Io(why) => write!(f, "{why}"),
         }
     }
@@ -100,6 +110,8 @@ pub struct LaunchConfig {
     pub health_timeout: Duration,
     /// Variables extra para el daemon (pruebas).
     pub extra_env: Vec<(OsString, OsString)>,
+    /// El daemon lo gestiona otro (`NEXO_DAEMON_EXTERNAL=1`, solo en desarrollo): se espera, nunca se lanza.
+    pub external: bool,
 }
 
 impl LaunchConfig {
@@ -129,8 +141,14 @@ impl LaunchConfig {
             poll: Duration::from_millis(150),
             health_timeout: Duration::from_millis(1000),
             extra_env: Vec::new(),
+            external: external_daemon(dev, std::env::var_os("NEXO_DAEMON_EXTERNAL").as_deref()),
         }
     }
+}
+
+/// `NEXO_DAEMON_EXTERNAL=1` solo cuenta en desarrollo: una app instalada siempre puede arrancar su daemon.
+pub fn external_daemon(dev: bool, value: Option<&std::ffi::OsStr>) -> bool {
+    dev && value.is_some_and(|v| v == "1")
 }
 
 /// Node y daemon elegidos, y si salen del paquete.
@@ -289,7 +307,7 @@ pub fn spawn_daemon(config: &LaunchConfig) -> Result<(), LaunchError> {
 }
 
 #[cfg(windows)]
-fn detach(command: &mut Command) {
+pub(crate) fn detach(command: &mut Command) {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     const DETACHED_PROCESS: u32 = 0x0000_0008;
@@ -297,7 +315,7 @@ fn detach(command: &mut Command) {
 }
 
 #[cfg(unix)]
-fn detach(command: &mut Command) {
+pub(crate) fn detach(command: &mut Command) {
     use std::os::unix::process::CommandExt;
     // SAFETY: `setsid` es async-signal-safe y no toca memoria del proceso tras el fork.
     unsafe {
@@ -315,7 +333,9 @@ pub fn ensure_daemon(config: &LaunchConfig) -> Result<DaemonLocation, LaunchErro
     if let Ok(found) = discover(&config.state_dir, config.health_timeout) {
         return Ok(found);
     }
-    spawn_daemon(config)?;
+    if !config.external {
+        spawn_daemon(config)?;
+    }
     let deadline = Instant::now() + config.timeout;
     loop {
         let last = match discover(&config.state_dir, config.health_timeout) {
@@ -323,9 +343,12 @@ pub fn ensure_daemon(config: &LaunchConfig) -> Result<DaemonLocation, LaunchErro
             Err(error) => error,
         };
         if Instant::now() >= deadline {
-            return Err(LaunchError::Timeout {
-                secs: config.timeout.as_secs().max(1),
-                last: last.to_string(),
+            let secs = config.timeout.as_secs().max(1);
+            let last = last.to_string();
+            return Err(if config.external {
+                LaunchError::ExternalTimeout { secs, last }
+            } else {
+                LaunchError::Timeout { secs, last }
             });
         }
         thread::sleep(config.poll);
@@ -380,6 +403,7 @@ mod tests {
             poll: Duration::from_millis(50),
             health_timeout: Duration::from_millis(500),
             extra_env: vec![("FAKE_SRC".into(), src.clone().into_os_string())],
+            external: false,
         };
         (cfg, src)
     }
@@ -424,6 +448,53 @@ mod tests {
     }
 
     #[test]
+    fn con_daemon_externo_no_lanza_nada_y_espera_a_que_aparezca() {
+        let root = tempfile::tempdir().unwrap();
+        let (mut cfg, src) = config(root.path(), true);
+        cfg.external = true;
+        fs::create_dir_all(&cfg.state_dir).unwrap();
+        let port = serve_forever(nexo_response());
+        let state = cfg.state_dir.clone();
+        // Lo «reinicia» el vigilante: el descubrimiento aparece un rato después.
+        let writer = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(300));
+            fs::write(state.join("token"), GOOD_TOKEN).unwrap();
+            fs::write(state.join("daemon.json"), daemon_json(port)).unwrap();
+        });
+        let found = ensure_daemon(&cfg).unwrap();
+        writer.join().unwrap();
+        assert_eq!(found.port, port);
+        assert!(!src.join("args.txt").exists(), "no debe lanzar un daemon");
+        assert!(!cfg.state_dir.join(LOG_NAME).exists());
+    }
+
+    #[test]
+    fn con_daemon_externo_ausente_da_un_error_que_apunta_a_dev_desktop() {
+        let root = tempfile::tempdir().unwrap();
+        let (mut cfg, src) = config(root.path(), true);
+        cfg.external = true;
+        cfg.timeout = Duration::from_millis(300);
+        let error = ensure_daemon(&cfg).unwrap_err();
+        assert!(
+            matches!(error, LaunchError::ExternalTimeout { .. }),
+            "{error}"
+        );
+        assert!(error.to_string().contains("pnpm dev:desktop"), "{error}");
+        assert!(!src.join("args.txt").exists());
+    }
+
+    #[test]
+    fn nexo_daemon_external_solo_cuenta_en_desarrollo_y_con_1() {
+        use std::ffi::OsStr;
+        assert!(external_daemon(true, Some(OsStr::new("1"))));
+        assert!(!external_daemon(false, Some(OsStr::new("1"))));
+        for other in ["", "0", "true", "yes", " 1", "1 "] {
+            assert!(!external_daemon(true, Some(OsStr::new(other))), "{other:?}");
+        }
+        assert!(!external_daemon(true, None));
+    }
+
+    #[test]
     fn resolve_entry_respeta_el_override_y_cae_al_repositorio() {
         let custom = PathBuf::from("/otra/ruta/main.ts");
         assert_eq!(resolve_entry(Some(custom.clone()), None), custom);
@@ -456,6 +527,7 @@ mod launcher_adversarial {
             poll: Duration::from_millis(20),
             health_timeout: Duration::from_millis(200),
             extra_env: Vec::new(),
+            external: false,
         }
     }
 
@@ -631,6 +703,7 @@ mod bundled {
             poll: Duration::from_millis(20),
             health_timeout: Duration::from_millis(200),
             extra_env: Vec::new(),
+            external: false,
         }
     }
 

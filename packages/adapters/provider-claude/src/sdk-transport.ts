@@ -37,6 +37,16 @@ export type SdkTransportOptions = {
   resolveBundledExecutable?: () => string[]
   /** Segundos que vive un proceso precalentado sin que nadie lo reclame. */
   warmTtlMs?: number
+  /**
+   * Credenciales en memoria del daemon (`settings.configure`), por encima de `env`. Se leen al arrancar cada
+   * proceso; quien llama devuelve un objeto nuevo en cada cambio, así un precalentado con las viejas se descarta.
+   */
+  credentials?: () => Readonly<Record<string, string | undefined>>
+  /**
+   * Vuelve a buscar el ejecutable en cada comprobación de disponibilidad (Claude instalado con el daemon vivo).
+   * Solo cuenta si no hay `pathToClaudeCodeExecutable`.
+   */
+  resolveExecutable?: () => string | undefined
 }
 
 const MAX_WARM = 4
@@ -89,6 +99,8 @@ type Warm = {
   routes: Routes
   handle: { query(prompt: AsyncIterable<SDKUserMessage>): Query; close(): void }
   timer: ReturnType<typeof setTimeout>
+  /** Credenciales con las que arrancó (identidad del objeto de `credentials()`). */
+  credentials: Readonly<Record<string, string | undefined>> | undefined
 }
 
 const denyAll = (): Promise<PermissionDecision> =>
@@ -140,6 +152,8 @@ class SdkTransport implements ClaudeTransport {
   readonly #warming = new Map<string, Promise<void>>()
   /** Procesos en arranque que ya tienen hueco en el cupo (`MAX_WARM` incluye precalentados y en arranque). */
   #starting = 0
+  /** Último ejecutable encontrado por `resolveExecutable`. */
+  #resolved: string | undefined
 
   constructor(options: SdkTransportOptions) {
     this.#o = options
@@ -158,7 +172,12 @@ class SdkTransport implements ClaudeTransport {
       return false
     }
     const exists = this.#o.fileExists ?? defaultFileExists
-    const explicit = this.#o.pathToClaudeCodeExecutable
+    let explicit = this.#o.pathToClaudeCodeExecutable
+    if (explicit === undefined && this.#o.resolveExecutable !== undefined) {
+      this.#resolved = this.#o.resolveExecutable()
+      if (this.#resolved === undefined) return false
+      explicit = this.#resolved
+    }
     const candidates = explicit === undefined ? this.#bundled() : [explicit]
     for (const candidate of candidates) if (await exists(candidate)) return true
     return false
@@ -168,8 +187,16 @@ class SdkTransport implements ClaudeTransport {
     return (this.#o.resolveBundledExecutable ?? bundledExecutables)()
   }
 
+  #executable(): string | undefined {
+    return this.#o.pathToClaudeCodeExecutable ?? this.#resolved
+  }
+
   #baseOptions(cwd: string, routes: Routes): Options {
     const env: Record<string, string | undefined> = { ...this.#o.env }
+    for (const [key, value] of Object.entries(this.#o.credentials?.() ?? {})) {
+      if (value !== undefined && key !== '__proto__') env[key] = value
+    }
+    const executable = this.#executable()
     return {
       cwd,
       env,
@@ -179,9 +206,7 @@ class SdkTransport implements ClaudeTransport {
       includePartialMessages: true,
       canUseTool: canUseToolFor(routes),
       stderr: (data) => routes.onStderr?.(data),
-      ...(this.#o.pathToClaudeCodeExecutable === undefined
-        ? {}
-        : { pathToClaudeCodeExecutable: this.#o.pathToClaudeCodeExecutable }),
+      ...(executable === undefined ? {} : { pathToClaudeCodeExecutable: executable }),
     }
   }
 
@@ -267,6 +292,11 @@ class SdkTransport implements ClaudeTransport {
     const warm = this.#warm.get(o.cwd)
     if (warm === undefined) return undefined
     // El prompt de sistema y los hooks solo se fijan al arrancar: con memoria no sirve un proceso precalentado.
+    // Un proceso que arrancó con otras credenciales ya no sirve.
+    if (warm.credentials !== this.#o.credentials?.()) {
+      this.#drop(o.cwd)
+      return undefined
+    }
     if (
       o.memory !== undefined ||
       o.resume !== undefined ||
@@ -328,12 +358,13 @@ class SdkTransport implements ClaudeTransport {
     const sdk = await this.#load()
     const routes: Routes = { canUseTool: denyAll, onStderr: undefined }
     const sessionId = randomUUID()
+    const credentials = this.#o.credentials?.()
     const handle = await sdk.startup({
       options: { ...this.#baseOptions(cwd, routes), permissionMode: 'default', sessionId },
     })
     const timer = setTimeout(() => this.#drop(cwd), this.#o.warmTtlMs ?? 5 * 60_000)
     timer.unref?.()
-    this.#warm.set(cwd, { cwd, sessionId, routes, handle, timer })
+    this.#warm.set(cwd, { cwd, sessionId, routes, handle, timer, credentials })
   }
 
   #drop(cwd: string): void {

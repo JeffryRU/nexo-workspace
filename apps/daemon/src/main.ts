@@ -13,10 +13,13 @@ async function main(): Promise<number> {
   }
   // Orden: NEXO_CLAUDE_EXECUTABLE, vendor/claude del paquete (build con --with-claude) y, en el paquete, el
   // `claude` que el usuario ya tiene instalado (PATH). En el repositorio manda el ejecutable que trae el SDK.
-  const claudeExecutable =
-    env.claudeExecutable ??
-    bundledClaudeExecutable(import.meta.url) ??
-    (isBundled(import.meta.url) ? findClaudeOnPath() : undefined)
+  // Lo fijo (variable o vendor) se resuelve una vez; el del PATH se vuelve a buscar en cada comprobación de
+  // disponibilidad, así instalar Claude con el daemon vivo no obliga a reiniciarlo.
+  const claudeExecutable = env.claudeExecutable ?? bundledClaudeExecutable(import.meta.url)
+  const resolveClaudeExecutable =
+    claudeExecutable === undefined && isBundled(import.meta.url)
+      ? () => findClaudeOnPath()
+      : undefined
   let running: Awaited<ReturnType<typeof startDaemon>> | undefined
   const shutdown = (signal: string) => {
     running?.logger.info('apagando', { signal })
@@ -26,10 +29,12 @@ async function main(): Promise<number> {
     const daemon = await startDaemon({
       port: env.port,
       dev: env.dev,
+      ...(env.devToken === undefined ? {} : { token: env.devToken }),
       logLevel: env.logLevel,
       agentProviders: env.agentProviders,
       acpAgents: env.acpAgents,
       ...(claudeExecutable === undefined ? {} : { claudeExecutable }),
+      ...(resolveClaudeExecutable === undefined ? {} : { resolveClaudeExecutable }),
       ...(env.codexExecutable === undefined ? {} : { codexExecutable: env.codexExecutable }),
       ...(env.agyExecutable === undefined ? {} : { agyExecutable: env.agyExecutable }),
       ollamaUrl: env.ollamaUrl,
@@ -47,6 +52,7 @@ async function main(): Promise<number> {
         },
       },
       ...(env.ptyMode === undefined ? {} : { ptyMode: env.ptyMode }),
+      update: { enabled: env.update.check ?? isBundled(import.meta.url), repo: env.update.repo },
       onShutdownRequested: () => shutdown('daemon.shutdown'),
       server: { maxConnections: env.maxConnections, authTimeoutMs: env.authTimeoutMs },
       ...(env.stateDir === undefined ? {} : { stateDir: env.stateDir }),

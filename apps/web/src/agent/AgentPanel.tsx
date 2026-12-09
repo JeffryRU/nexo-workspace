@@ -4,6 +4,7 @@ import { createEffect, createMemo, Show, untrack } from 'solid-js'
 import { useModel } from '../app/model.tsx'
 import { es, format } from '../i18n/es.ts'
 import { MemoryBar } from '../memory/MemoryBar.tsx'
+import { useSettings } from '../settings/queries.ts'
 import { AgentEmpty } from './AgentEmpty.tsx'
 import { AgentModelContext, BlockView, estimateHeight } from './blocks.tsx'
 import { Composer } from './Composer.tsx'
@@ -49,6 +50,8 @@ export function AgentPanel(props: {
         ? PROVIDERS_RETRY_MS
         : PROVIDERS_STALE_MS,
   }))
+  // Carpeta que usará el daemon si ni el espacio ni el campo traen una (ajustes en caliente).
+  const settings = useSettings()
   const providersState = createMemo(() => ({
     loading: providers.isPending && !providers.isError,
     error: providers.isError ? String(providers.error?.message ?? providers.error) : undefined,
@@ -194,6 +197,7 @@ export function AgentPanel(props: {
                 model={agent}
                 providers={providersState()}
                 defaultCwd={props.defaultCwd}
+                fallbackCwd={settings.data?.defaultCwd}
                 trailing={compact() ? <MemoryBar model={agent} inline /> : undefined}
               />
             </Show>
