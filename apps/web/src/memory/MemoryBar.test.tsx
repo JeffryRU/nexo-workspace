@@ -15,7 +15,7 @@ describe('franja de memoria del panel de agente', () => {
     })
     await settle(8)
     const badge = h.container.querySelector('[data-testid="memory-badge"]')
-    expect(badge?.textContent).toBe('Memoria recibida · 2 renovación(es)')
+    expect(badge?.textContent).toBe('Memoria recibida · 2 renovaciones')
     expect(badge?.getAttribute('title')).toContain('1,5 k')
   })
 
@@ -76,7 +76,7 @@ describe('franja de memoria del panel de agente', () => {
     })
     await settle(4)
     expect(h.container.querySelector('[data-testid="memory-badge"]')?.textContent).toContain(
-      '1 renovación(es)',
+      '1 renovación',
     )
   })
 

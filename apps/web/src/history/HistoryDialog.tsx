@@ -5,7 +5,7 @@ import { MarkdownEnvContext } from '../agent/markdown-env.ts'
 import { VirtualList, type VirtualListApi } from '../agent/VirtualList.tsx'
 import '../agent/agent.css'
 import { useModel } from '../app/model.tsx'
-import { es, format } from '../i18n/es.ts'
+import { es, format, plural } from '../i18n/es.ts'
 import { Dialog } from '../ui/Dialog.tsx'
 import { EmptyState } from '../ui/EmptyState.tsx'
 import { Icon } from '../ui/Icon.tsx'
@@ -285,7 +285,7 @@ function SessionRow(props: {
           <span class="history-tag">{props.providerName(s().provider)}</span>
           {` · ${formatLocalWhen(s().updatedAt)}`}
           <Show when={s().messageCount !== undefined}>
-            {` · ${format(es.history.messages, { count: s().messageCount ?? 0 })}`}
+            {` · ${plural(es.history.messages, s().messageCount ?? 0)}`}
           </Show>
         </span>
       </div>

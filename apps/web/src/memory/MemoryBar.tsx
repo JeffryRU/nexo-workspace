@@ -1,6 +1,6 @@
 import { createSignal, Show } from 'solid-js'
 import type { AgentPaneModel } from '../agent/pane-model.ts'
-import { es, format } from '../i18n/es.ts'
+import { es, format, plural } from '../i18n/es.ts'
 import { Icon } from '../ui/Icon.tsx'
 import { useMemoryStatus } from './queries.ts'
 import { formatTokens } from './view.ts'
@@ -33,7 +33,7 @@ export function MemoryBar(props: { model: AgentPaneModel; inline?: boolean }) {
   }
   const badgeText = (i: { renewals: number }) =>
     i.renewals > 0
-      ? `${es.memory.badge} · ${format(es.memory.badgeRenewals, { count: i.renewals })}`
+      ? `${es.memory.badge} · ${plural(es.memory.badgeRenewals, i.renewals)}`
       : es.memory.badge
 
   const content = () => (

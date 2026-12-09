@@ -1,7 +1,7 @@
 import type { Attention } from '@nexo/contracts'
 import { createMemo, type JSX, onMount, Show } from 'solid-js'
 import { useModel } from '../app/model.tsx'
-import { es, format } from '../i18n/es.ts'
+import { es, plural } from '../i18n/es.ts'
 import { activeTabOf } from '../state/store.ts'
 import { Icon } from './Icon.tsx'
 import './parts.css'
@@ -25,8 +25,8 @@ export function AttentionCount(props: { count: number }) {
       <span
         class="attention-count"
         role="img"
-        aria-label={format(es.attention.pendingCount, { count: props.count })}
-        title={format(es.attention.pendingCount, { count: props.count })}
+        aria-label={plural(es.attention.pendingCount, props.count)}
+        title={plural(es.attention.pendingCount, props.count)}
       >
         {props.count > 99 ? '99+' : props.count}
       </span>
