@@ -22,6 +22,7 @@ export function createUiState(keymap: KeyMap = DEFAULT_KEYMAP) {
   const [swapSource, setSwapSource] = createSignal<string | undefined>()
   const [editing, setEditing] = createSignal<string | undefined>()
   const [windowFocused, setWindowFocused] = createSignal(true)
+  const [paneFocusTick, setPaneFocusTick] = createSignal(0)
   let errorTimer: ReturnType<typeof setTimeout> | undefined
 
   return {
@@ -55,6 +56,18 @@ export function createUiState(keymap: KeyMap = DEFAULT_KEYMAP) {
     /** ¿La ventana tiene el foco del usuario? (la actualiza `trackWindowFocus`; decide notificaciones y «visto»). */
     windowFocused,
     setWindowFocused,
+    /** Sube cada vez que el panel enfocado debe recuperar el foco del teclado (lo leen terminal y redactor). */
+    paneFocusTick,
+    /**
+     * Tras cerrar una pestaña o un panel el botón pulsado desaparece y el foco cae al documento: si nadie lo tiene, el
+     * panel enfocado de la pestaña activa lo vuelve a tomar.
+     */
+    refocusPaneIfLost(): void {
+      const active = document.activeElement
+      if (active === null || active === document.body || !active.isConnected) {
+        setPaneFocusTick((n) => n + 1)
+      }
+    },
     showError(message: string): void {
       setError(message.slice(0, 300))
       if (errorTimer !== undefined) clearTimeout(errorTimer)

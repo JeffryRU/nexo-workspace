@@ -34,6 +34,14 @@ libc = "0.2"
 [dev-dependencies]
 tempfile = "3"
 
+# Desarrollo: líneas en las trazas del propio crate y nada de depuración en las dependencias. La mayor parte del tiempo
+# de enlazado y del tamaño de target/ es información de depuración que nadie usa.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 codegen-units = 1
 lto = true

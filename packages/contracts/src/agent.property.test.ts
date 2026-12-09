@@ -125,3 +125,59 @@ describe('propiedades del modelo de agente', () => {
     )
   })
 })
+
+describe('applyBlockDelta: tamaño acumulado', () => {
+  // Trozos que rozan el tope (128 KiB) en pocos deltas, con sustitutos sueltos que pueden unirse en un par.
+  const piece = fc
+    .tuple(
+      fc.constantFrom('a', 'ñ', '€', '😀', '\ud83d', '\ude00', '\ud800'),
+      fc.integer({ min: 1, max: 15_000 }),
+    )
+    .map(([unit, n]) => unit.repeat(n))
+  const head = { id: 'b', index: 0, turn: 1, seq: 0, createdAt: 0 }
+
+  it('bytes es siempre el tamaño exacto del campo y pasarlo no cambia el resultado', () => {
+    fc.assert(
+      fc.property(
+        fc.array(piece, { minLength: 1, maxLength: 16 }),
+        fc.boolean(),
+        (pieces, action) => {
+          let block: Block = Block.parse(
+            action
+              ? {
+                  ...head,
+                  type: 'action',
+                  kind: 'exec',
+                  status: 'running',
+                  tool: 'Bash',
+                  title: 't',
+                }
+              : { ...head, type: 'text', text: '', complete: false },
+          )
+          let bytes: number | undefined
+          pieces.forEach((text, i) => {
+            const delta = {
+              sessionId: 's' as never,
+              blockId: 'b' as never,
+              field: action ? ('output' as const) : ('text' as const),
+              seq: i + 1,
+              text,
+            }
+            const counted = applyBlockDelta(block, delta)
+            const known = applyBlockDelta(block, delta, bytes)
+            expect(known).toEqual(counted)
+            if (known.status !== 'applied') throw new Error('esperaba applied')
+            const next = known.block
+            const field =
+              next.type === 'action' ? (next.output ?? '') : 'text' in next ? next.text : ''
+            expect(known.bytes).toBe(utf8ByteLength(field))
+            expect(known.bytes).toBeLessThanOrEqual(LIMITS.maxBlockTextBytes)
+            block = next
+            bytes = known.bytes
+          })
+        },
+      ),
+      { numRuns: 100 },
+    )
+  })
+})

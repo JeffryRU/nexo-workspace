@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { manualFrames } from '../test-helpers.ts'
 import { TerminalHub, type TerminalSink } from './hub.ts'
 
@@ -198,6 +198,62 @@ describe('hub: ráfagas y datos hostiles', () => {
     await tick()
     expect(hub.has('x1')).toBe(false)
     expect(frames.pending).toBe(0)
+  })
+})
+
+describe('hub: avisos en espera (whenIdle)', () => {
+  it('miles de avisos y cancelaciones cruzadas: salen una vez, en orden, y dispose los suelta', async () => {
+    const frames = manualFrames()
+    const hub = new TerminalHub({
+      frame: frames.frame,
+      read: async () => ({ data: '', offset: 0 }),
+    })
+    hub.sync(['x1'])
+    await tick()
+    hub.attach('x1', new CountingSink())
+    hub.setVisible('x1', true)
+    hub.onOutput('x1', 1, 'a')
+    const fired: number[] = []
+    const cancels = Array.from({ length: 5000 }, (_, i) => hub.whenIdle('x1', () => fired.push(i)))
+    for (let i = 0; i < 5000; i += 2) cancels[i]?.()
+    // Cancelar dos veces no rompe nada.
+    cancels[0]?.()
+    frames.flush()
+    expect(fired).toHaveLength(2500)
+    expect(fired.every((n, i) => n === 2 * i + 1)).toBe(true)
+    hub.onOutput('x1', 2, 'b')
+    const late: number[] = []
+    hub.whenIdle('x1', () => late.push(1))
+    hub.dispose()
+    frames.flush()
+    expect(late).toEqual([])
+    // Tras dispose avisa enseguida (no queda nada que esperar).
+    hub.whenIdle('x1', () => late.push(2))
+    expect(late).toEqual([2])
+  })
+
+  it('un aviso que lanza no impide los siguientes... ni deja el hub roto', async () => {
+    const frames = manualFrames()
+    const hub = new TerminalHub({
+      frame: frames.frame,
+      read: async () => ({ data: '', offset: 0 }),
+    })
+    hub.sync(['x1'])
+    await tick()
+    const sink = new CountingSink()
+    hub.attach('x1', sink)
+    hub.setVisible('x1', true)
+    hub.onOutput('x1', 1, 'a')
+    const after = vi.fn()
+    hub.whenIdle('x1', () => {
+      throw new Error('aviso roto')
+    })
+    hub.whenIdle('x1', after)
+    expect(() => frames.flush()).not.toThrow()
+    expect(after).toHaveBeenCalledTimes(1)
+    hub.onOutput('x1', 2, 'b')
+    frames.flush()
+    expect(sink.total).toBe(2)
   })
 })
 

@@ -112,7 +112,11 @@ Todo en `packages/core`, sin I/O; el daemon (F1.3) solo los conecta con adaptado
   el proceso se vacía lo pendiente antes de `terminal.exit`). Los pares sustitutos partidos entre trozos se unen
   antes de contar bytes, así los offsets de `terminal.output` y de `terminal.read` coinciden. El título (OSC 0/2,
   saneado, máx. 256) sale como `pane.title` sin emitir `layout.changed`.
-- `SnapshotService` resuelve `snapshot` y `daemon.info`; el `seq` lo aporta el daemon.
+- `SnapshotService` resuelve `snapshot` y `daemon.info`; el `seq` lo aporta el daemon. El resultado de `snapshot`
+  es `{ seq, workspaces, exits? }`: `exits` (≤ 1024, mismo esquema `TerminalExit` que el evento `terminal.exit`)
+  lista las terminales que ya terminaron y siguen en un panel, para que un cliente que recarga o reconecta después
+  del `terminal.exit` las vea terminadas (y no les mande escrituras ni tamaños). Es opcional por compatibilidad con
+  daemons anteriores; la señal se recorta a 32 caracteres y un código no entero sale como `null`.
 - `createDispatcher(services)`: despachador puro `{ method, params }` (ya validados con zod) → resultado o
   `{ code, message }`. La tabla es exhaustiva sobre `METHOD_NAMES` (si falta un método no compila). Un error que
   no es de dominio sale como `INTERNAL` sin su mensaje, que sí se registra (con el método, el nombre, el mensaje y la pila,
@@ -337,7 +341,10 @@ emitirlos (memoria y tráfico acotados). Por tanto el cliente que aplica `agent.
 
 **Tamaño.** Todo bloque que se publica o guarda cabe en `maxMessageBytes` menos 8 KiB de sobre: si su JSON no cabe se
 recortan, sin partir caracteres, los campos de texto más grandes y el bloque (`text`, `reasoning`, `action`) queda
-`truncated`. Un delta que haría pasar de ese tamaño a una acción se sustituye por un `agent.block` recortado. Un `plan`
+`truncated`. Un delta que haría pasar de ese tamaño a una acción se sustituye por un `agent.block` recortado. Para no
+recontar el texto ni serializar la acción entera en cada delta, el servicio acumula los bytes del campo (los devuelve
+`applyBlockDelta` y se le pasan al siguiente) y una cota superior del JSON (6 bytes por unidad UTF-16 más una holgura);
+solo cuando la cota pasa del tamaño se serializa el bloque para decidir. Un `plan`
 con `markdown` y entradas enormes se recorta sin marca (el tipo no la tiene). `agent.snapshot` empaqueta bloques hasta
 ese presupuesto, así que puede devolver menos que `limit`, pero siempre al menos uno.
 
@@ -1893,6 +1900,12 @@ Presupuestos (los mide una prueba de rendimiento en CI, con margen):
   continua saturaban el hilo principal (cambio de pestaña p50 26 ms → 5 ms al evitarlo).
 - **Salida de PTY agrupada** en el daemon: se envía cada ~8 ms o cada 64 KiB, lo que ocurra antes. En la
   web, las escrituras a xterm y las actualizaciones del documento se agrupan por `requestAnimationFrame`.
+- **Bytes UTF-8 sin recorrer carácter a carácter:** `utf8ByteLength` salta el prefijo ASCII con una expresión regular y
+  cuenta el resto con `TextEncoder.encodeInto` por tramos (con bucle de respaldo); `fitsUtf8Bytes` decide por la longitud
+  cuando basta (`length * 3 <= max`), así que validar el tamaño de un mensaje casi nunca cuenta. `TerminalService` cuenta
+  cada trozo de salida una vez y pasa el tamaño al anillo y al `OutputBatcher`, que emite cada lote con sus bytes. El
+  daemon serializa cada evento una vez para todas las conexiones (`EventFrame`). `node tools/perf/terminal-ingest.mjs
+  [--mb 64] [--reps 5]` mide la ingesta de `TerminalService` con el arnés de testkit (MB/s, ASCII y no ASCII).
 - **Documento virtualizado:** conversaciones largas solo dibujan los bloques visibles.
 - **Agente (F2.6), medido en `pnpm perf`:** latencia del primer delta en pantalla desde el Intro (p95 < 500 ms en local), recorrido
   completo de un documento de 5 000 bloques sin tareas largas por encima del umbral existente (150 ms en local, 500 en CI) ni
@@ -1960,6 +1973,10 @@ Implementación de la F1.6 (`apps/web/src`):
   (`hiddenPendingChars`) los tira, deja de acumular eventos y, al mostrarse (o en el siguiente `resync` si no tiene
   xterm), relee la cola con `terminal.read` sin `fromOffset`, reinicia el xterm y la pinta desde un punto seguro;
   después sigue desde el offset de esa cola. Así no queda un salto a mitad de la salida en pantalla.
+  `whenIdle(id, cb)` avisa cuando toda la salida conocida ya pasó al xterm: el aviso «El proceso terminó…» de la
+  `PaneSession` se escribe así detrás de la última salida, aunque el `terminal.exit` llegue antes de que se entregue
+  o de que termine una relectura. Una terminal terminada no envía `terminal.write` ni `terminal.resize` (Intro la
+  reinicia) y un `CONFLICT` de una que acaba de terminar no se avisa.
 - **Terminales:** una `PaneSession` por panel, creada al verlo por primera vez y liberada al cerrarlo; sobrevive a
   recolocaciones del árbol (solo se mueve su elemento). WebGL solo mientras es visible (si falla o pierde el
   contexto, renderer DOM). El cambio de pestaña publica `performance.measure('tab-switch')` y deja las muestras en

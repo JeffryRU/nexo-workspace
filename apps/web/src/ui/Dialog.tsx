@@ -1,4 +1,4 @@
-import { createEffect, type JSX, on, onCleanup, onMount } from 'solid-js'
+import { createEffect, createMemo, type JSX, on, onCleanup, onMount } from 'solid-js'
 import { trapTab } from './focus-trap.ts'
 import { Icon } from './Icon.tsx'
 import { watchScroll } from './scroll-region.ts'
@@ -34,6 +34,9 @@ export function DialogHeader(props: {
   )
 }
 
+/** Diálogos abiertos, el último encima: solo ese atiende un Esc que no salió de ninguno. */
+const openDialogs: HTMLElement[] = []
+
 /**
  * Diálogo modal: fondo, caja con `role="dialog"`, cabecera común y cuerpo con desplazamiento interno. Enfoca la
  * caja al abrir, atrapa Tab, cierra con Esc (o `onEscape`, que puede, por ejemplo, volver un paso atrás) y al
@@ -54,8 +57,31 @@ export function Dialog(props: {
 }): JSX.Element {
   let box!: HTMLDivElement
   let previous: Element | null = null
+  // Los manejadores se leen en eventos, fuera de un ámbito reactivo: con memos propios, una prop condicional
+  // (`onEscape={paso ? a : b}`) no crea un memo sin dueño en cada pulsación.
+  const onEscape = createMemo(() => props.onEscape)
+  const onClose = createMemo(() => props.onClose)
+  const runEscape = () => (onEscape() ?? onClose())()
+  // Si el foco se sale de la caja (cae al documento al deshabilitarse el botón que lo tenía, o se pulsa fuera), el
+  // teclado debe seguir funcionando: Esc cierra y Tab vuelve a la caja.
+  const onWindowKey = (e: KeyboardEvent) => {
+    if (openDialogs[openDialogs.length - 1] !== box || e.defaultPrevented) return
+    const target = e.target
+    if (target instanceof Node && box.contains(target)) return
+    if (target instanceof Element && target.closest('[role="dialog"]') !== null) return
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      runEscape()
+    } else if (e.key === 'Tab') {
+      e.preventDefault()
+      box.focus()
+    }
+  }
   onMount(() => {
     previous = document.activeElement
+    openDialogs.push(box)
+    window.addEventListener('keydown', onWindowKey, true)
     box.focus()
   })
   createEffect(
@@ -66,6 +92,9 @@ export function Dialog(props: {
     ),
   )
   onCleanup(() => {
+    window.removeEventListener('keydown', onWindowKey, true)
+    const at = openDialogs.indexOf(box)
+    if (at >= 0) openDialogs.splice(at, 1)
     if (previous instanceof HTMLElement && previous.isConnected) previous.focus()
   })
   return (
@@ -80,15 +109,14 @@ export function Dialog(props: {
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
             e.stopPropagation()
-            if (props.onEscape === undefined) props.onClose()
-            else props.onEscape()
+            runEscape()
           } else trapTab(box, e)
         }}
       >
         <DialogHeader
           title={props.label}
           closeLabel={props.closeLabel}
-          onClose={props.onClose}
+          onClose={() => onClose()()}
           actions={props.actions}
         />
         {/* Región con desplazamiento: si el contenido no cabe (ventanas bajas) se llega a ella con teclado (WCAG 2.1.1,

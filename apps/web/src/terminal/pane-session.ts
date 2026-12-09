@@ -40,6 +40,8 @@ export class PaneSession {
   #detachHub: (() => void) | undefined
   #visible = false
   #exit: ExitInfo | undefined
+  /** Cancela el aviso de salida que espera a la última salida de la terminal. */
+  #cancelNotice: (() => void) | undefined
   #input = ''
   #inputScheduled = false
   #lastSent: { cols: number; rows: number } | undefined
@@ -134,6 +136,7 @@ export class PaneSession {
     this.#terminalId = terminalId
     this.#lastSent = undefined
     this.#exit = undefined
+    this.#dropNotice()
     if (terminalId === undefined) {
       this.#maybeSpawn()
       return
@@ -154,7 +157,20 @@ export class PaneSession {
         : exit.exitCode !== null
           ? format(es.pane.exitedWithCode, { code: exit.exitCode })
           : es.pane.exited
-    this.xterm.notice(`${what}. ${es.pane.pressEnter}`)
+    const show = () => {
+      this.#cancelNotice = undefined
+      if (!this.#disposed && this.#exit === exit)
+        this.xterm.notice(`${what}. ${es.pane.pressEnter}`)
+    }
+    // Detrás de la última salida del proceso, aunque aún esté pendiente o releyéndose.
+    const id = this.#terminalId
+    if (id === undefined) show()
+    else this.#cancelNotice = this.#d.hub.whenIdle(id, show)
+  }
+
+  #dropNotice(): void {
+    this.#cancelNotice?.()
+    this.#cancelNotice = undefined
   }
 
   focus(): void {
@@ -184,6 +200,7 @@ export class PaneSession {
     if (this.#exit !== undefined && this.#terminalId !== undefined) {
       // Terminal terminada: Intro la reinicia; el resto se descarta.
       if (data === '\r') {
+        this.#dropNotice()
         this.#exit = undefined
         this.#terminalId = undefined
         this.#detachHub?.()
@@ -221,7 +238,8 @@ export class PaneSession {
     if (this.#disposed) return
     if (this.#visible && this.#host !== undefined) this.xterm.fit()
     const id = this.#terminalId
-    if (id === undefined) return
+    // Una terminal terminada ya no acepta tamaños (el daemon respondería CONFLICT).
+    if (id === undefined || this.#exit !== undefined) return
     const cols = this.xterm.cols
     const rows = this.xterm.rows
     if (cols < 1 || rows < 1) return
@@ -234,6 +252,7 @@ export class PaneSession {
   dispose(): void {
     if (this.#disposed) return
     this.#disposed = true
+    this.#dropNotice()
     this.#stopObserving?.()
     this.#detachHub?.()
     this.#cancelWebgl()

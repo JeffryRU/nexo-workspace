@@ -102,6 +102,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      # mold enlaza bastante más rápido que ld; solo en Linux y solo aquí (los instaladores siguen con el enlazador de
+      # siempre).
+      - uses: rui314/setup-mold@v1
+        if: runner.os == 'Linux'
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: apps/desktop/src-tauri

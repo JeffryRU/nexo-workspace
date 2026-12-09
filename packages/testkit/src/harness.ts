@@ -68,6 +68,7 @@ export function createHarness(options: HarnessOptions = {}) {
     layout,
     identity: { version: '0.0.0-test', pid: 1, startedAt: '2026-01-01T00:00:00.000Z' },
     currentSeq: () => bus.events.length,
+    exits: () => terminals.exits(),
   })
   const shutdowns = { count: 0 }
   const dispatch = createDispatcher({

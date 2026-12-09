@@ -57,6 +57,8 @@ type Entry = {
   gapRetries: number
   /** Relectura diferida pendiente tras agotar los reintentos. */
   recovery: ReturnType<typeof setTimeout> | undefined
+  /** Avisos que esperan a que toda la salida conocida haya pasado al destino (`whenIdle`). */
+  idle: (() => void)[]
 }
 
 const MAX_HELD = 256
@@ -164,6 +166,47 @@ export class TerminalHub {
     if (entry.pendingChars > 0) this.#markDirty(entry)
   }
 
+  /**
+   * Llama a `cb` cuando toda la salida conocida de la terminal ya se entregó a su destino (nada pendiente, sin
+   * relecturas en curso): así un aviso escrito después queda detrás de la última salida. Devuelve la cancelación.
+   */
+  whenIdle(id: string, cb: () => void): () => void {
+    const entry = this.#entries.get(id)
+    if (entry === undefined || this.#disposed || this.#isIdle(entry)) {
+      cb()
+      return () => {}
+    }
+    entry.idle.push(cb)
+    return () => {
+      const i = entry.idle.indexOf(cb)
+      if (i >= 0) entry.idle.splice(i, 1)
+    }
+  }
+
+  // Un hueco que no se cierra (`recovery`) no cuenta: esa salida no va a llegar y el aviso no debe esperarla.
+  #isIdle(entry: Entry): boolean {
+    return (
+      entry.pendingChars === 0 &&
+      !entry.catchingUp &&
+      !entry.stale &&
+      entry.held.length === 0 &&
+      entry.continuation === undefined
+    )
+  }
+
+  #settle(entry: Entry): void {
+    if (entry.idle.length === 0 || !this.#isIdle(entry)) return
+    const waiting = entry.idle
+    entry.idle = []
+    for (const cb of waiting) {
+      try {
+        cb()
+      } catch {
+        // un aviso roto no debe impedir los demás ni dejar la entrega a medias
+      }
+    }
+  }
+
   /** Evento `terminal.output`; ignora terminales desconocidas. */
   onOutput(id: string, end: number, data: string): void {
     const entry = this.#entries.get(id)
@@ -187,6 +230,7 @@ export class TerminalHub {
     for (const e of this.#entries.values()) {
       clearTimeout(e.recovery)
       clearTimeout(e.continuation)
+      e.idle = []
     }
     this.#entries.clear()
     this.#dirty.clear()
@@ -219,6 +263,7 @@ export class TerminalHub {
       reload: false,
       gapRetries: 0,
       recovery: undefined,
+      idle: [],
     }
   }
 
@@ -345,6 +390,7 @@ export class TerminalHub {
             }
           }, 0)
         }
+        this.#settle(entry)
       }
     }
   }
@@ -424,5 +470,7 @@ export class TerminalHub {
       entry.writing = false
       if (entry.pendingChars > 0) this.#markDirty(entry)
     })
+    // Lo encolado en el destino se procesa en orden: un aviso escrito ahora sale detrás de este trozo.
+    this.#settle(entry)
   }
 }

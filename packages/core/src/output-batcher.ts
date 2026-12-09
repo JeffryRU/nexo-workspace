@@ -1,15 +1,18 @@
 import { utf8ByteLength } from '@nexo/contracts'
 import type { ClockPort } from './ports/misc.ts'
 import type { Unsubscribe } from './ports/pty.ts'
-import { splitByBytes } from './utf8.ts'
+import { type SizedPiece, splitSized } from './utf8.ts'
+
+const isHighSurrogate = (c: number) => c >= 0xd800 && c <= 0xdbff
+const isLowSurrogate = (c: number) => c >= 0xdc00 && c <= 0xdfff
 
 export const DEFAULT_BATCH_MS = 8
 export const DEFAULT_BATCH_BYTES = 64 * 1024
 
 export type OutputBatcherOptions = {
   clock: ClockPort
-  /** Se llama con cada trozo agrupado (<= `maxBytes` bytes UTF-8). */
-  emit: (data: string) => void
+  /** Se llama con cada trozo agrupado (<= `maxBytes` bytes UTF-8) y su tamaño en bytes. */
+  emit: (data: string, bytes: number) => void
   flushMs?: number
   maxBytes?: number
 }
@@ -21,7 +24,7 @@ export type OutputBatcherOptions = {
  */
 export class OutputBatcher {
   readonly #clock: ClockPort
-  readonly #emit: (data: string) => void
+  readonly #emit: (data: string, bytes: number) => void
   readonly #flushMs: number
   readonly #maxBytes: number
   #pending: string[] = []
@@ -40,19 +43,27 @@ export class OutputBatcher {
     return this.#pendingBytes
   }
 
-  push(data: string): void {
+  /** `bytes` es el tamaño UTF-8 de `data` si quien llama ya lo conoce (así no se vuelve a contar). */
+  push(data: string, bytes: number = utf8ByteLength(data)): void {
     if (this.#disposed || data.length === 0) return
+    // Un par sustituto partido entre dos empujes se contó como dos sueltos (3 + 3); unido ocupa 4.
+    const previous = this.#pending[this.#pending.length - 1]
+    const joinsPair =
+      previous !== undefined &&
+      isHighSurrogate(previous.charCodeAt(previous.length - 1)) &&
+      isLowSurrogate(data.charCodeAt(0))
     this.#pending.push(data)
-    this.#pendingBytes += utf8ByteLength(data)
+    this.#pendingBytes += joinsPair ? bytes - 2 : bytes
     if (this.#pendingBytes >= this.#maxBytes) {
       this.#cancelTimer()
-      const pieces = splitByBytes(this.#pending.join(''), this.#maxBytes)
-      const last = pieces[pieces.length - 1] as string
-      const lastBytes = utf8ByteLength(last)
-      const keepLast = lastBytes < this.#maxBytes
-      this.#pending = keepLast ? [last] : []
-      this.#pendingBytes = keepLast ? lastBytes : 0
-      for (const piece of keepLast ? pieces.slice(0, -1) : pieces) this.#emit(piece)
+      const pieces = splitSized(this.#pending.join(''), this.#maxBytes, this.#pendingBytes)
+      const last = pieces[pieces.length - 1] as SizedPiece
+      const keepLast = last.bytes < this.#maxBytes
+      this.#pending = keepLast ? [last.text] : []
+      this.#pendingBytes = keepLast ? last.bytes : 0
+      for (const piece of keepLast ? pieces.slice(0, -1) : pieces) {
+        this.#emit(piece.text, piece.bytes)
+      }
     }
     if (this.#pendingBytes > 0 && this.#timer === undefined && !this.#disposed) {
       this.#timer = this.#clock.setTimeout(() => {
@@ -66,10 +77,10 @@ export class OutputBatcher {
   flush(): void {
     this.#cancelTimer()
     if (this.#pendingBytes === 0) return
-    const pieces = splitByBytes(this.#pending.join(''), this.#maxBytes)
+    const pieces = splitSized(this.#pending.join(''), this.#maxBytes, this.#pendingBytes)
     this.#pending = []
     this.#pendingBytes = 0
-    for (const piece of pieces) this.#emit(piece)
+    for (const piece of pieces) this.#emit(piece.text, piece.bytes)
   }
 
   /** Descarta lo pendiente y no vuelve a emitir. */

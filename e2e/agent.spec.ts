@@ -153,6 +153,34 @@ test.describe('panel de agente', () => {
     await app.keyboard.press('Alt+Shift+A')
     await expect(app.locator('.agent-panel')).toBeVisible()
     await expect(app.getByRole('tab')).toHaveCount(2)
+    // El cursor queda en el redactor: se puede escribir sin hacer clic.
+    await expect(composer(app)).toBeFocused()
+  })
+
+  test('el botón de pestaña de agente deja el foco en el redactor', async ({ stack, app }) => {
+    await openAgentTab(stack, app)
+    await expect(composer(app)).toBeFocused()
+    await app.keyboard.type('sin clic')
+    await expect(composer(app)).toHaveValue('sin clic')
+  })
+
+  test('dividir con un agente y volver a su panel con el teclado lleva el foco al redactor', async ({
+    stack,
+    app,
+  }) => {
+    await stack.newTab('base', ECHO_SCRIPT)
+    await app.goto(stack.url())
+    await expect(app.getByRole('tab', { name: 'base' })).toBeVisible()
+    await app.locator('.xterm').first().click()
+    await app.keyboard.press('Alt+Shift+E')
+    await expect(app.locator('.agent-panel')).toBeVisible()
+    await expect(composer(app)).toBeFocused()
+    // A la terminal y de vuelta al agente, solo con el teclado.
+    await app.keyboard.press('Alt+ArrowLeft')
+    await expect(composer(app)).not.toBeFocused()
+    await expect(app.locator('.pane.focused .xterm')).toBeVisible()
+    await app.keyboard.press('Alt+ArrowRight')
+    await expect(composer(app)).toBeFocused()
   })
 })
 

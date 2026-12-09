@@ -48,4 +48,49 @@ describe('Dialog (adversarial)', () => {
     expect(container.querySelector('.dialog-body')?.querySelectorAll('p').length).toBe(3000)
     expect(container.querySelector('.modal > .dialog-header')).not.toBeNull()
   })
+
+  it('con diálogos apilados un Esc desde el documento cierra solo el de encima, y al desmontar no queda escucha', () => {
+    const outer = vi.fn()
+    const inner = vi.fn()
+    const first = render(() => (
+      <Dialog label="Fuera" closeLabel="Cerrar" onClose={outer}>
+        a
+      </Dialog>
+    ))
+    const second = render(() => (
+      <Dialog label="Dentro" closeLabel="Cerrar" onClose={inner}>
+        b
+      </Dialog>
+    ))
+    ;(document.activeElement as HTMLElement).blur()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(inner).toHaveBeenCalledTimes(1)
+    expect(outer).not.toHaveBeenCalled()
+    second.unmount()
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(outer).toHaveBeenCalledTimes(1)
+    expect(inner).toHaveBeenCalledTimes(1)
+    first.unmount()
+    // Ya sin diálogos: ni Esc ni Tab llaman a nada ni lanzan; un Esc ya consumido tampoco.
+    expect(() => fireEvent.keyDown(document.body, { key: 'Escape' })).not.toThrow()
+    expect(outer).toHaveBeenCalledTimes(1)
+  })
+
+  it('un Esc ya atendido por otro (defaultPrevented) o con otra tecla no cierra', () => {
+    const onClose = vi.fn()
+    const { unmount } = render(() => (
+      <Dialog label="Ajustes" closeLabel="Cerrar" onClose={onClose}>
+        x
+      </Dialog>
+    ))
+    ;(document.activeElement as HTMLElement).blur()
+    const ev = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    ev.preventDefault()
+    document.body.dispatchEvent(ev)
+    fireEvent.keyDown(document.body, { key: 'a' })
+    fireEvent.keyDown(document.body, { key: 'Enter' })
+    expect(onClose).not.toHaveBeenCalled()
+    unmount()
+  })
 })

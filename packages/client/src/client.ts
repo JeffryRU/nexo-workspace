@@ -1,6 +1,7 @@
 import {
   type EventData,
   type EventName,
+  fitsUtf8Bytes,
   LIMITS,
   type MethodName,
   type MethodParams,
@@ -8,7 +9,6 @@ import {
   parseRequestValue,
   parseResult,
   parseServerMessage,
-  utf8ByteLength,
 } from '@nexo/contracts'
 import { type BackoffOptions, backoffDelay } from './backoff.ts'
 import { NexoClientError } from './errors.ts'
@@ -366,7 +366,7 @@ export class NexoClient {
       return Promise.reject(new NexoClientError(parsed.error.code, parsed.error.message))
     }
     const text = JSON.stringify(parsed.value)
-    if (utf8ByteLength(text) > LIMITS.maxMessageBytes) {
+    if (!fitsUtf8Bytes(text, LIMITS.maxMessageBytes)) {
       return Promise.reject(
         new NexoClientError('PAYLOAD_TOO_LARGE', 'la petición supera el tamaño máximo'),
       )

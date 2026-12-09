@@ -90,6 +90,8 @@ test.describe('visor lateral', () => {
     try {
       const requests: string[] = []
       const dialogs: string[] = []
+      const pageErrors: string[] = []
+      app.on('pageerror', (e) => pageErrors.push(e.message))
       app.on('request', (r) => requests.push(r.url()))
       app.on('dialog', (d) => {
         dialogs.push(d.message())
@@ -162,6 +164,19 @@ test.describe('visor lateral', () => {
       }
       expect(dialogs).toEqual([])
       expect(await app.evaluate(() => globalThis.__pwned)).toBeUndefined()
+
+      // Del PDF a otro archivo en el mismo visor: el PDF se desmonta (antes se quedaba pegado).
+      await openInViewer(stack, join(dir, 'notas.txt'))
+      await expect(viewer(app).locator('[data-testid="viewer-text"]')).toHaveText(
+        '<b>texto</b> plano',
+      )
+      await expect(viewer(app).locator('[data-testid="viewer-pdf"]')).toHaveCount(0)
+      await openInViewer(stack, join(dir, 'doc.pdf'))
+      await expect(viewer(app).locator('canvas[data-rendered="true"]')).toHaveCount(1)
+      await openInViewer(stack, join(dir, 'guia.md'))
+      await expect(viewer(app).locator('.viewer-markdown h3')).toHaveText('Guía')
+      await expect(viewer(app).locator('[data-testid="viewer-pdf"]')).toHaveCount(0)
+      expect(pageErrors).toEqual([])
 
       // Nada salió a la red: ni la imagen remota ni nada fuera del origen de la web y el daemon.
       expect(requests.filter((u) => u.includes('evil.example'))).toEqual([])

@@ -45,7 +45,15 @@ export function fromSnapshot(
       focusedPaneId: t.focusedPaneId,
     })),
   }))
-  return pruneExits({ seq: snapshot.seq, workspaces, exits: previous.exits })
+  // Las que el daemon ya da por terminadas (p. ej. tras recargar o reconectar) se suman a las conocidas.
+  let exits = previous.exits
+  if (snapshot.exits !== undefined && snapshot.exits.length > 0) {
+    exits = { ...previous.exits }
+    for (const e of snapshot.exits) {
+      exits[e.terminalId] = { exitCode: e.exitCode, signal: e.signal }
+    }
+  }
+  return pruneExits({ seq: snapshot.seq, workspaces, exits })
 }
 
 function withoutTab(

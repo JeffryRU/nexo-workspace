@@ -306,6 +306,20 @@ describe('applyBlockDelta', () => {
     const again = applyBlockDelta(r.block, delta({ seq: 2 }))
     expect(again).toMatchObject({ status: 'applied', block: { seq: 2, truncated: true } })
   })
+  it('devuelve el tamaño del campo y lo usa si se le pasa (dos sustitutos sueltos que se unen ocupan 4)', () => {
+    const r = applyBlockDelta(block, delta({ text: ' ñ' }))
+    expect(r).toMatchObject({ status: 'applied', bytes: 7 })
+    const high = applyBlockDelta(Block.parse(text({ text: 'x' })), delta({ text: '\ud83d' }))
+    if (high.status !== 'applied') throw new Error('esperaba applied')
+    expect(high.bytes).toBe(4)
+    const pair = applyBlockDelta(high.block, delta({ seq: 2, text: '\ude00' }), high.bytes)
+    expect(pair).toMatchObject({ status: 'applied', bytes: 5, block: { text: 'x😀' } })
+    // Con un tamaño conocido que ya llena el tope, el delta no cabe aunque el texto real sea corto.
+    expect(applyBlockDelta(block, delta({}), LIMITS.maxBlockTextBytes)).toMatchObject({
+      block: { text: 'hola', truncated: true },
+      bytes: LIMITS.maxBlockTextBytes,
+    })
+  })
   it('añade salida a una acción en curso y no a una terminada', () => {
     const act = Block.parse({
       ...base,

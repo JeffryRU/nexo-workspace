@@ -46,5 +46,26 @@ export const loadPdfDocument: PdfLoader = async (bytes) => {
     maxImageSize: PDF_MAX_IMAGE_PIXELS,
     verbosity: 0,
   })
-  return (await task.promise) as unknown as PdfDocument
+  try {
+    const doc = (await task.promise) as unknown as Omit<PdfDocument, 'destroy'>
+    // En pdf.js 6 el documento ya no tiene `destroy()`: lo libera la tarea de carga (worker y transporte).
+    return {
+      numPages: doc.numPages,
+      getPage: (n) => doc.getPage(n),
+      destroy: () => task.destroy(),
+    }
+  } catch (error) {
+    await task.destroy().catch(() => {})
+    throw error
+  }
+}
+
+/** Libera un documento sin que un fallo (síncrono o asíncrono) impida desmontar la vista. */
+export function destroyQuietly(doc: PdfDocument | undefined): void {
+  if (doc === undefined) return
+  try {
+    void Promise.resolve(doc.destroy()).catch(() => {})
+  } catch {
+    // un documento roto no debe dejar la vista pegada
+  }
 }

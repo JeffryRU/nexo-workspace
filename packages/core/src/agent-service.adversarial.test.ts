@@ -6,7 +6,7 @@ import type {
   ProviderCapabilities,
   ProviderEvent,
 } from '@nexo/contracts'
-import { utf8ByteLength } from '@nexo/contracts'
+import { LIMITS, utf8ByteLength } from '@nexo/contracts'
 import { FakeClock, RecordingEventBus, SequentialIds } from '@nexo/testkit'
 import { describe, expect, it } from 'vitest'
 import { AgentService, type AgentServiceConfig } from './agent-service.ts'
@@ -577,5 +577,30 @@ describe('AgentService (adversarial): tamaño', () => {
     const text = block?.type === 'action' ? (block.output ?? '') : ''
     expect(text.length).toBeGreaterThan(0)
     expect(text).toMatch(/^(?:😀)+$/u)
+  })
+
+  it('un block-update que acorta el texto descarta el tamaño acumulado por los deltas', async () => {
+    const t = await setup()
+    await t.turn()
+    t.raw.emit(textStart('a'))
+    // Casi en el tope de texto de un bloque, en deltas que caben en el contrato.
+    const chunk = 'a'.repeat(LIMITS.maxDeltaBytes)
+    for (let i = 0; i < LIMITS.maxBlockTextBytes / LIMITS.maxDeltaBytes - 1; i++) {
+      t.raw.emit(textDelta('a', chunk))
+      t.clock.advance(50)
+    }
+    t.raw.emit(textDelta('a', 'a'.repeat(LIMITS.maxDeltaBytes - 10)))
+    t.clock.advance(50)
+    t.raw.emit({
+      type: 'block-update',
+      ref: 'a',
+      block: { type: 'text', text: 'corto', complete: false },
+    })
+    // Con el tamaño de antes (tope - 10) este delta se recortaría.
+    t.raw.emit(textDelta('a', 'x'.repeat(20)))
+    t.clock.advance(50)
+    const block = t.blocks()[1]
+    expect(block).toMatchObject({ type: 'text', text: `corto${'x'.repeat(20)}` })
+    expect(block).not.toHaveProperty('truncated')
   })
 })

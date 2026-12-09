@@ -4,7 +4,8 @@ import { mountApp } from '../test-app.tsx'
 import { FakeClient, mkPane, mkTab, mkWorkspace, snapshotOf } from '../test-helpers.ts'
 import { enc, type FakeFile, installFs, stubBlobUrls, tick, until } from '../viewer/test-helpers.ts'
 
-vi.mock('../viewer/pdf.ts', () => ({
+vi.mock('../viewer/pdf.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../viewer/pdf.ts')>()),
   loadPdfDocument: vi.fn(async () => ({
     numPages: 2,
     getPage: async () => ({
