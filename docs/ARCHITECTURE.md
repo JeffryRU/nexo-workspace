@@ -112,7 +112,11 @@ Todo en `packages/core`, sin I/O; el daemon (F1.3) solo los conecta con adaptado
   el proceso se vacía lo pendiente antes de `terminal.exit`). Los pares sustitutos partidos entre trozos se unen
   antes de contar bytes, así los offsets de `terminal.output` y de `terminal.read` coinciden. El título (OSC 0/2,
   saneado, máx. 256) sale como `pane.title` sin emitir `layout.changed`.
-- `SnapshotService` resuelve `snapshot` y `daemon.info`; el `seq` lo aporta el daemon.
+- `SnapshotService` resuelve `snapshot` y `daemon.info`; el `seq` lo aporta el daemon. El resultado de `snapshot`
+  es `{ seq, workspaces, exits? }`: `exits` (≤ 1024, mismo esquema `TerminalExit` que el evento `terminal.exit`)
+  lista las terminales que ya terminaron y siguen en un panel, para que un cliente que recarga o reconecta después
+  del `terminal.exit` las vea terminadas (y no les mande escrituras ni tamaños). Es opcional por compatibilidad con
+  daemons anteriores; la señal se recorta a 32 caracteres y un código no entero sale como `null`.
 - `createDispatcher(services)`: despachador puro `{ method, params }` (ya validados con zod) → resultado o
   `{ code, message }`. La tabla es exhaustiva sobre `METHOD_NAMES` (si falta un método no compila). Un error que
   no es de dominio sale como `INTERNAL` sin su mensaje. `events.subscribe` depende de la conexión, por eso lo
@@ -1950,7 +1954,10 @@ Implementación de la F1.6 (`apps/web/src`):
   ráfaga; encadena trozos de 256 KiB —tras 64 rondas sigue en otra tarea— y, si el búfer circular ya descartó lo
   pedido, salta a lo más antiguo disponible y reinicia el xterm; una terminal con xterm pero oculta no relee hasta
   que se muestra), agrupa las escrituras por fotograma con control de flujo y acota lo pendiente (4 M caracteres por
-  terminal; si se pasa, se descarta lo más antiguo).
+  terminal; si se pasa, se descarta lo más antiguo). `whenIdle(id, cb)` avisa cuando toda la salida conocida ya
+  pasó al xterm: el aviso «El proceso terminó…» de la `PaneSession` se escribe así detrás de la última salida, aunque
+  el `terminal.exit` llegue antes de que se entregue o de que termine una relectura. Una terminal terminada no envía
+  `terminal.write` ni `terminal.resize` (Intro la reinicia) y un `CONFLICT` de una que acaba de terminar no se avisa.
 - **Terminales:** una `PaneSession` por panel, creada al verlo por primera vez y liberada al cerrarlo; sobrevive a
   recolocaciones del árbol (solo se mueve su elemento). WebGL solo mientras es visible (si falla o pierde el
   contexto, renderer DOM). El cambio de pestaña publica `performance.measure('tab-switch')` y deja las muestras en

@@ -15,10 +15,13 @@ export function TerminalView(props: {
   exit: ExitInfo | undefined
   focused: boolean
 }) {
-  const { sessions, xtermLoader } = useModel()
+  const { sessions, xtermLoader, ui } = useModel()
   const visible = useVisible()
   let host!: HTMLDivElement
   let session: PaneSession | undefined
+  // Señal aparte: si la salida ya se conoce antes de crear la sesión (recarga con xterm aún cargando), el
+  // aviso se aplica en cuanto exista.
+  const [created, setCreated] = createSignal<PaneSession>()
   // xterm se carga de forma diferida: la primera terminal visible espera a que llegue el módulo.
   const [loaded, setLoaded] = createSignal(xtermLoader.ready())
   const [loadFailed, setLoadFailed] = createSignal(false)
@@ -36,6 +39,7 @@ export function TerminalView(props: {
       }
       session = sessions.ensure(props.paneId)
       session.mount(host)
+      setCreated(session)
     }
     session.setTerminal(props.terminalId)
     session.setVisible(show)
@@ -43,10 +47,11 @@ export function TerminalView(props: {
 
   createEffect(() => {
     const exit = props.exit
-    if (exit !== undefined) session?.setExit(exit)
+    if (exit !== undefined) created()?.setExit(exit)
   })
 
   createEffect(() => {
+    ui.paneFocusTick()
     if (props.focused && visible()) session?.focus()
   })
 

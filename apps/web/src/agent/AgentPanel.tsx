@@ -5,6 +5,7 @@ import { useModel } from '../app/model.tsx'
 import { es, format } from '../i18n/es.ts'
 import { MemoryBar } from '../memory/MemoryBar.tsx'
 import { useSettings } from '../settings/queries.ts'
+import { useVisible } from '../ui/visibility.ts'
 import { AgentEmpty } from './AgentEmpty.tsx'
 import { AgentModelContext, BlockView, estimateHeight } from './blocks.tsx'
 import { Composer } from './Composer.tsx'
@@ -25,6 +26,7 @@ export function AgentPanel(props: {
 }) {
   const app = useModel()
   const agent = app.agents.ensure(props.paneId)
+  const visible = useVisible()
   let root!: HTMLDivElement
   let list: VirtualListApi | undefined
 
@@ -93,6 +95,7 @@ export function AgentPanel(props: {
     )
   }
   const pending = () => agent.pendingIds()
+  const listFocusable = createMemo(() => agent.preludeCount > 0 && agent.status() !== 'working')
   const hasSession = () => props.sessionId !== undefined || agent.sessionId !== undefined
 
   const focusPending = (step: 1 | -1) => {
@@ -158,7 +161,7 @@ export function AgentPanel(props: {
                   label={es.agent.document}
                   busy={agent.syncing() || agent.docState() === 'opening' || agent.preludeLoading()}
                   onNearStart={() => agent.loadOlder()}
-                  focusable={agent.preludeCount > 0 && agent.status() !== 'working'}
+                  focusable={listFocusable()}
                   estimate={(id) => untrack(() => estimateHeight(agent.block(id)()))}
                   renderItem={(id) => <BlockView id={id} />}
                   frame={app.frame}
@@ -199,6 +202,8 @@ export function AgentPanel(props: {
                 defaultCwd={props.defaultCwd}
                 fallbackCwd={settings.data?.defaultCwd}
                 trailing={compact() ? <MemoryBar model={agent} inline /> : undefined}
+                autoFocus={props.focused && visible()}
+                focusTick={app.ui.paneFocusTick()}
               />
             </Show>
           </div>

@@ -99,4 +99,28 @@ describe('Dialog', () => {
     await Promise.resolve()
     expect(document.activeElement).toBe(screen.getByRole('dialog'))
   })
+
+  it('Esc cierra aunque el foco haya caído al documento (botón que se deshabilita) y Tab vuelve a la caja', () => {
+    const onClose = vi.fn()
+    const [busy, setBusy] = createSignal(false)
+    render(() => (
+      <Dialog label="Ajustes" closeLabel="Cerrar" onClose={onClose}>
+        <button type="button" disabled={busy()} onClick={() => setBusy(true)}>
+          Guardar
+        </button>
+      </Dialog>
+    ))
+    const dialog = screen.getByRole('dialog', { name: 'Ajustes' })
+    const save = screen.getByRole('button', { name: 'Guardar' })
+    save.focus()
+    fireEvent.click(save)
+    // Un botón deshabilitado pierde el foco: el navegador lo deja en el documento.
+    save.blur()
+    expect(document.activeElement).toBe(document.body)
+    fireEvent.keyDown(document.body, { key: 'Tab' })
+    expect(document.activeElement).toBe(dialog)
+    ;(document.activeElement as HTMLElement).blur()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
 })

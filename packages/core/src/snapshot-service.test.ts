@@ -25,6 +25,28 @@ describe('SnapshotService', () => {
     expect(snap.workspaces[0]?.tabs[0]?.panes[0]?.terminalId).toBeDefined()
   })
 
+  it('lleva las terminales que ya terminaron (para quien recarga o se reconecta tras terminal.exit)', async () => {
+    const t = await bootHarness()
+    const { terminalId, proc } = await t.spawn()
+    expect(t.snapshot.snapshot().exits).toEqual([])
+    proc.exit({ exitCode: 7 })
+    const snap = t.snapshot.snapshot()
+    expect(methods.snapshot.result.parse(snap)).toBeDefined()
+    expect(snap.exits).toEqual([{ terminalId, exitCode: 7, signal: null }])
+    // Al cerrar el panel la terminal se olvida y deja de aparecer.
+    t.terminals.closePane(t.paneId)
+    expect(t.snapshot.snapshot().exits).toEqual([])
+  })
+
+  it('una señal larga o un código no entero no invalidan el snapshot', async () => {
+    const t = await bootHarness()
+    const { terminalId, proc } = await t.spawn()
+    proc.exit({ exitCode: 1.5 as number, signal: 'S'.repeat(500) })
+    const snap = t.snapshot.snapshot()
+    expect(methods.snapshot.result.parse(snap)).toBeDefined()
+    expect(snap.exits).toEqual([{ terminalId, exitCode: null, signal: 'S'.repeat(32) }])
+  })
+
   it('sin fuente de seq devuelve 0', () => {
     const h = createHarness()
     const s = new SnapshotService({

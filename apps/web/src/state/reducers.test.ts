@@ -50,6 +50,24 @@ describe('fromSnapshot', () => {
     expect(fromSnapshot(snapshotOf([ws], 5), s).exits).toEqual({})
   })
 
+  it('toma del snapshot las terminales que ya terminaron (recarga o reconexión tras terminal.exit)', () => {
+    const tab = mkTab('t1', ['p1'])
+    const withTerm = mkWorkspace('w1', [
+      { ...tab, panes: [mkPane('p1', { terminalId: xid('x1') })] },
+    ])
+    const snap = {
+      ...snapshotOf([withTerm], 3),
+      exits: [
+        { terminalId: xid('x1'), exitCode: null, signal: 'SIGHUP' },
+        { terminalId: xid('ajena'), exitCode: 0, signal: null },
+      ],
+    }
+    const s = fromSnapshot(snap)
+    expect(s.exits).toEqual({ x1: { exitCode: null, signal: 'SIGHUP' } })
+    // Un snapshot sin `exits` (daemon anterior) conserva las conocidas.
+    expect(fromSnapshot(snapshotOf([withTerm], 4), s).exits.x1).toBeDefined()
+  })
+
   it('terminalIdsOf lista los terminales de los paneles', () => {
     const w = mkWorkspace('w1', [
       { ...mkTab('t1', ['p1']), panes: [mkPane('p1', { terminalId: xid('x9') })] },

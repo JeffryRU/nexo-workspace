@@ -350,3 +350,75 @@ describe('TerminalHub', () => {
     })
   })
 })
+
+/** Destino que anota lo escrito en `order`. */
+const recording = (order: string[]): TerminalSink => ({
+  write(d, done) {
+    order.push(d)
+    done()
+  },
+  reset() {},
+})
+
+describe('TerminalHub.whenIdle', () => {
+  it('una terminal desconocida o ya al día avisa enseguida', async () => {
+    const { hub } = setup()
+    const cb = vi.fn()
+    hub.whenIdle('nadie', cb)
+    expect(cb).toHaveBeenCalledTimes(1)
+    hub.sync(['x1'])
+    await tick()
+    hub.whenIdle('x1', cb)
+    expect(cb).toHaveBeenCalledTimes(2)
+  })
+
+  it('espera a que lo pendiente pase al destino y avisa detrás de ello', async () => {
+    const { hub, frames } = setup()
+    const order: string[] = []
+    const sink = recording(order)
+    hub.sync(['x1'])
+    await tick()
+    hub.attach('x1', sink)
+    hub.setVisible('x1', true)
+    hub.onOutput('x1', 3, 'abc')
+    hub.whenIdle('x1', () => order.push('aviso'))
+    expect(order).toEqual([])
+    frames.flush()
+    expect(order).toEqual(['abc', 'aviso'])
+  })
+
+  it('espera a la relectura en curso (recarga tras terminar)', async () => {
+    let release: (r: ReadResult) => void = () => {}
+    const { hub, frames } = setup(
+      () =>
+        new Promise<ReadResult>((r) => {
+          release = r
+        }),
+    )
+    const order: string[] = []
+    hub.attach('x1', recording(order))
+    hub.setVisible('x1', true)
+    hub.whenIdle('x1', () => order.push('aviso'))
+    release({ data: 'última línea', offset: 13 })
+    await tick()
+    expect(order).toEqual([])
+    release({ data: '', offset: 13 })
+    await tick()
+    frames.flush()
+    expect(order).toEqual(['última línea', 'aviso'])
+  })
+
+  it('la cancelación evita el aviso', async () => {
+    const { hub, frames } = setup()
+    hub.sync(['x1'])
+    await tick()
+    hub.attach('x1', { write: (_d, done) => done(), reset() {} })
+    hub.setVisible('x1', true)
+    hub.onOutput('x1', 1, 'a')
+    const cb = vi.fn()
+    const cancel = hub.whenIdle('x1', cb)
+    cancel()
+    frames.flush()
+    expect(cb).not.toHaveBeenCalled()
+  })
+})

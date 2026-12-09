@@ -1,4 +1,5 @@
 import { render } from '@solidjs/testing-library'
+import { createSignal, Show } from 'solid-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Markdown, type MarkdownEnv } from '../agent/markdown.tsx'
 import { loadViewerFile } from './load.ts'
@@ -269,6 +270,24 @@ describe('PdfView con PDF hostiles', () => {
     release(doc(3, { destroy }))
     await tick(20)
     expect(destroy).toHaveBeenCalled()
+  })
+
+  it('un destroy que lanza al desmontar no deja la vista pegada (el PDF da paso al siguiente archivo)', async () => {
+    const [shown, setShown] = createSignal<'pdf' | 'texto'>('pdf')
+    const broken = doc(2, {
+      destroy: (() => {
+        throw new TypeError('doc?.destroy is not a function')
+      }) as never,
+    })
+    const view = render(() => (
+      <Show when={shown() === 'pdf'} fallback={<p data-testid="otro">otro archivo</p>}>
+        <PdfView bytes={enc('%PDF')} loader={async () => broken} />
+      </Show>
+    ))
+    await until(() => view.container.querySelectorAll('canvas[data-rendered="true"]').length === 2)
+    expect(() => setShown('texto')).not.toThrow()
+    expect(view.container.querySelector('[data-testid="viewer-pdf"]')).toBeNull()
+    expect(view.container.querySelector('[data-testid="otro"]')).not.toBeNull()
   })
 
   it('una página que no se deja dibujar da un error, no un cuelgue', async () => {

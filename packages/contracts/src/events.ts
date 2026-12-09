@@ -17,6 +17,14 @@ import { DisplayText, lineText } from './text.ts'
 import { UpdateProgress, UpdateStatus } from './update.ts'
 import { ProviderLimits } from './usage-limits.ts'
 
+/** Fin del proceso de una terminal: el evento `terminal.exit` y, en `snapshot`, las que ya terminaron. */
+export const TerminalExit = z.strictObject({
+  terminalId: TerminalId,
+  exitCode: z.int().nullable(),
+  signal: z.string().max(32).nullable(),
+})
+export type TerminalExit = z.infer<typeof TerminalExit>
+
 /** Pestaña resumida (sin distribución ni paneles) para `workspace.changed`. */
 export const TabSummary = z.strictObject({ id: TabId, title: DisplayText })
 export type TabSummary = z.infer<typeof TabSummary>
@@ -47,11 +55,7 @@ export const events = {
     offset: z.int().nonnegative(),
     data: z.string().max(LIMITS.maxMessageBytes),
   }),
-  'terminal.exit': z.strictObject({
-    terminalId: TerminalId,
-    exitCode: z.int().nullable(),
-    signal: z.string().max(32).nullable(),
-  }),
+  'terminal.exit': TerminalExit,
   'pane.title': z.strictObject({ paneId: PaneId, title: DisplayText }),
   'pane.attention': z.strictObject({ paneId: PaneId, attention: Attention }),
   /**

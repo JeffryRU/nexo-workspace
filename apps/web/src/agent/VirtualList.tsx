@@ -59,6 +59,11 @@ const defaultFrame = (cb: () => void) => {
  */
 export function VirtualList(props: Props) {
   const frame = () => props.frame ?? defaultFrame
+  // Estas props se leen también fuera de un ámbito reactivo (fotogramas, ResizeObserver, scroll). Si el padre pasa una
+  // expresión (`a && b`), el compilador de Solid la envuelve en un memo: leerla allí crearía uno nuevo sin dueño en
+  // cada lectura («computations created outside a `createRoot`») que nunca se libera. Se leen a través de memos propios.
+  const canFocus = createMemo(() => props.focusable !== false)
+  const follows = createMemo(() => props.follow !== false)
   const model = new VirtualModel((id) => props.estimate(id))
   const [version, setVersion] = createSignal(0)
   const [scrollTop, setScrollTop] = createSignal(0)
@@ -100,7 +105,7 @@ export function VirtualList(props: Props) {
    */
   let focusable = false
   const syncScrollable = () => {
-    const next = props.focusable !== false && scroller.scrollHeight > scroller.clientHeight + 1
+    const next = canFocus() && scroller.scrollHeight > scroller.clientHeight + 1
     if (next === focusable) return
     focusable = next
     if (next) scroller.setAttribute('tabindex', '0')
@@ -119,7 +124,7 @@ export function VirtualList(props: Props) {
   })
 
   createEffect(() => {
-    props.focusable
+    canFocus()
     syncScrollable()
   })
 
@@ -232,7 +237,7 @@ export function VirtualList(props: Props) {
     const distance = scroller.scrollHeight - top - scroller.clientHeight
     // Sin layout (jsdom) no hay nada que decidir.
     if (!Number.isFinite(distance) || scroller.clientHeight <= 0) return
-    if (props.follow === false) return
+    if (!follows()) return
     if (distance <= STICK_THRESHOLD) setStuck(true)
     // Solo subir desengancha, y solo si lo hizo el usuario (rueda, gesto, teclas o la barra): que el contenido crezca
     // o encoja (el `scroll` programático o el recorte del navegador llegan después de que el contenido cambió) no es una

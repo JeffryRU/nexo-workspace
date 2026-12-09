@@ -156,6 +156,7 @@ export function createActions(deps: {
 
     async closeTab(tabId: TabId): Promise<void> {
       await run((c) => c.call('tab.close', { tabId }))
+      ui.refocusPaneIfLost()
     },
 
     /** Cambio inmediato en local (con la marca `tab-switch`) y aviso al daemon. */
@@ -196,6 +197,7 @@ export function createActions(deps: {
 
     async closePane(paneId: PaneId): Promise<void> {
       await run((c) => c.call('pane.close', { paneId }))
+      ui.refocusPaneIfLost()
     },
 
     /** Mueve el divisor entre los hijos `index` e `index + 1` del split en `path` (delta > 0 agranda el primero). */
@@ -299,8 +301,10 @@ export function createActions(deps: {
 
     async write(terminalId: TerminalId, data: string): Promise<void> {
       for (const part of chunkText(data, WRITE_CHUNK_CHARS)) {
+        // CONFLICT: la terminal acaba de terminar (el aviso ya sale en la propia terminal).
         await run((c) => c.call('terminal.write', { terminalId, data: part }), {
           quietMissing: true,
+          quietIf: (code) => code === 'CONFLICT',
         })
       }
     },
@@ -308,6 +312,7 @@ export function createActions(deps: {
     async resizeTerminal(terminalId: TerminalId, cols: number, rows: number): Promise<void> {
       await run((c) => c.call('terminal.resize', { terminalId, cols, rows }), {
         quietMissing: true,
+        quietIf: (code) => code === 'CONFLICT',
       })
     },
   }

@@ -193,6 +193,19 @@ describe('acciones', () => {
     expect(ui.error()).toContain('otro fallo')
   })
 
+  it('escribir o redimensionar una terminal que acaba de terminar (CONFLICT) no muestra error', async () => {
+    const { actions, client, ui } = setup()
+    const ended = Object.assign(new Error('la terminal ya terminó'), { code: 'CONFLICT' })
+    for (const method of ['terminal.write', 'terminal.resize']) {
+      client.handlers.set(method, () => {
+        throw ended
+      })
+    }
+    await actions.write(xid('x1'), 'x'.repeat(40_000))
+    await actions.resizeTerminal(xid('x1'), 80, 24)
+    expect(ui.error()).toBeUndefined()
+  })
+
   it('sin cliente (reconectando) las acciones no hacen nada ni fallan', async () => {
     const store = createAppStore()
     const actions = createActions({ client: () => undefined, store, ui: createUiState() })
