@@ -148,7 +148,7 @@ describe('AgentDocument: servidor y red hostiles', () => {
     ev(server, 'agent.status', { sessionId: SID, status: 'idle', updatedAt: 1 })
     await new Promise((r) => setTimeout(r, 20))
     await doc.settled()
-    expect((reqs[0]?.params as { fromIndex?: number }).fromIndex).toBe(3)
+    expect((reqs[0]?.params as { fromIndex?: number } | undefined)?.fromIndex).toBe(3)
     expect(doc.blocks()).toHaveLength(10)
   })
 
