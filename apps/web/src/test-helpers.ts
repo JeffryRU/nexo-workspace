@@ -213,6 +213,8 @@ export class FakeXterm implements XtermHandle {
   webglDisposals = 0
   written: string[] = []
   notices: string[] = []
+  /** Salida y avisos en el orden en que llegaron (los avisos con el prefijo `aviso:`). */
+  log: string[] = []
   resets = 0
   mounted: HTMLElement | undefined
   fitSize: { cols: number; rows: number } | undefined = { cols: 100, rows: 30 }
@@ -264,9 +266,11 @@ export class FakeXterm implements XtermHandle {
   clearSearch(): void {}
   notice(text: string): void {
     this.notices.push(text)
+    this.log.push(`aviso:${text}`)
   }
   write(data: string, done: () => void): void {
     this.written.push(data)
+    this.log.push(data)
     if (this.holdWrites) this.pendingDone.push(done)
     else done()
   }

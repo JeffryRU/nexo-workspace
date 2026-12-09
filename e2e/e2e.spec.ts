@@ -157,6 +157,42 @@ test.describe('CLI y ventana sobre el mismo daemon', () => {
     await sleep(50)
   })
 
+  test('una terminal que termina: el aviso sale tras su última salida y sigue terminada al recargar', async ({
+    stack,
+    app,
+  }) => {
+    await app.goto(stack.url())
+    const script =
+      "for(let i=1;i<=5;i++)console.log('linea-'+i);console.log('FIN-PROCESO');process.exit(3)"
+    const created = await stack.newTab('termina', script)
+    await app.getByRole('tab', { name: 'termina' }).click()
+    const notice = 'El proceso terminó con código 3'
+    await expectTerminal(app, created.paneId, notice)
+    const text = (await bufferText(app, created.paneId)) ?? ''
+    expect(text.indexOf('FIN-PROCESO')).toBeGreaterThanOrEqual(0)
+    expect(text.indexOf('FIN-PROCESO')).toBeLessThan(text.indexOf(notice))
+
+    // Recargar (o reconectar) después del terminal.exit: el snapshot dice que terminó.
+    await app.goto(stack.url())
+    await app.getByRole('tab', { name: 'termina' }).click()
+    await expectTerminal(app, created.paneId, notice)
+    const after = (await bufferText(app, created.paneId)) ?? ''
+    expect(after.indexOf('FIN-PROCESO')).toBeLessThan(after.indexOf(notice))
+    // Escribir o redimensionar una terminal terminada no muestra errores.
+    const xterm = app.locator(`[data-pane-id="${created.paneId}"] .xterm`)
+    await xterm.click()
+    await app.keyboard.type('xyz')
+    await app.setViewportSize({ width: 1100, height: 700 })
+    await sleep(300)
+    await expect(app.locator('.toast')).toHaveCount(0)
+    // Intro la reinicia: arranca otra terminal en el mismo panel.
+    await app.keyboard.press('Enter')
+    await expect
+      .poll(async () => (await bufferText(app, created.paneId)) ?? '', { timeout: 20_000 })
+      .not.toContain('FIN-PROCESO')
+    await expect(app.locator('.toast')).toHaveCount(0)
+  })
+
   test('arrastrar el divisor central de una cuadrícula 2x2 redimensiona los dos subárboles', async ({
     stack,
     app,

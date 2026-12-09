@@ -182,14 +182,14 @@ describe('PaneSession', () => {
     expect(xterm.written.join('')).toBe('b')
   })
 
-  it('avisa del fin del proceso con texto de la interfaz y se reinicia con Intro', () => {
+  it('avisa del fin del proceso con texto de la interfaz y se reinicia con Intro', async () => {
     const { session, xterm, io, frames } = setup()
     session.mount(document.createElement('div'))
     session.setVisible(true)
     session.setTerminal('x1')
     session.setExit({ exitCode: 2, signal: null })
     session.setExit({ exitCode: 2, signal: null })
-    expect(xterm.notices).toHaveLength(1)
+    await vi.waitFor(() => expect(xterm.notices).toHaveLength(1))
     expect(xterm.notices[0]).toContain('código 2')
     xterm.type('x')
     frames.flush()
@@ -200,16 +200,59 @@ describe('PaneSession', () => {
     expect(session.terminalId).toBeUndefined()
   })
 
-  it('describe la señal y el caso sin código', () => {
+  it('describe la señal y el caso sin código', async () => {
     const a = setup()
     a.session.setTerminal('x1')
     a.session.setExit({ exitCode: null, signal: 'SIGKILL' })
-    expect(a.xterm.notices[0]).toContain('SIGKILL')
+    await vi.waitFor(() => expect(a.xterm.notices[0]).toContain('SIGKILL'))
     const b = setup()
     b.session.setTerminal('x1')
     b.session.setExit({ exitCode: null, signal: null })
-    expect(b.xterm.notices[0]).toContain('terminó')
+    await vi.waitFor(() => expect(b.xterm.notices[0]).toContain('terminó'))
     b.session.setExit(undefined)
+  })
+
+  it('el aviso de salida va detrás de la última salida, aunque aún estuviera pendiente', async () => {
+    const { session, xterm, hub, frames } = setup()
+    session.mount(document.createElement('div'))
+    session.setVisible(true)
+    session.setTerminal('x1')
+    await tick()
+    hub.onOutput('x1', 4, 'fin\n')
+    session.setExit({ exitCode: 0, signal: null })
+    expect(xterm.notices).toHaveLength(0)
+    frames.flush()
+    expect(xterm.log).toEqual(['fin\n', expect.stringMatching(/^aviso:.*código 0/)])
+  })
+
+  it('reiniciar o desmontar antes de que salga el aviso lo cancela', async () => {
+    const { session, xterm, hub, io } = setup()
+    session.mount(document.createElement('div'))
+    session.setVisible(true)
+    session.setTerminal('x1')
+    await tick()
+    hub.onOutput('x1', 1, 'a')
+    session.setExit({ exitCode: 0, signal: null })
+    xterm.type('\r')
+    expect(io.spawn).toHaveBeenCalled()
+    session.dispose()
+    await tick()
+    expect(xterm.notices).toEqual([])
+  })
+
+  it('una terminal terminada no envía tamaños nuevos', async () => {
+    const { session, io, runTimers, observed, xterm } = setup()
+    session.mount(document.createElement('div'))
+    session.setVisible(true)
+    session.setTerminal('x1')
+    runTimers()
+    expect(io.resize).toHaveBeenCalled()
+    io.resize.mockClear()
+    session.setExit({ exitCode: 0, signal: null })
+    xterm.fitSize = { cols: 120, rows: 40 }
+    observed()?.()
+    runTimers()
+    expect(io.resize).not.toHaveBeenCalled()
   })
 
   it('unmount quita el elemento y libera WebGL pero conserva la instancia', () => {
