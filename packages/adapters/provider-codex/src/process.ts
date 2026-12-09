@@ -24,6 +24,35 @@ export type LaunchOptions = {
 
 export type CodexLauncher = (options: LaunchOptions) => CodexProcess
 
+const POSIX_GROUPS = process.platform !== 'win32'
+
+/**
+ * En POSIX el hijo encabeza su propio grupo de procesos (`detached`): la señal va al grupo entero, así los comandos que
+ * lanzó el agente (nietos) no quedan huérfanos. Si el grupo ya no existe, cae al hijo. Windows no tiene grupos.
+ */
+function signalGroup(child: ChildProcess, signal: NodeJS.Signals): void {
+  if (POSIX_GROUPS && child.pid !== undefined) {
+    try {
+      process.kill(-child.pid, signal)
+      return
+    } catch {
+      // ESRCH: el grupo ya no existe
+    }
+  }
+  child.kill(signal)
+}
+
+/** ¿Queda algún proceso del grupo del hijo? (solo POSIX). */
+function groupAlive(child: ChildProcess): boolean {
+  if (!POSIX_GROUPS || child.pid === undefined) return false
+  try {
+    process.kill(-child.pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** Lanza el proceso de verdad con `spawn(cmd, args[])`, sin shell (AGENTS.md, regla 9). */
 export const spawnCodexProcess: CodexLauncher = ({ command, cwd, env }) => {
   const cleanEnv: Record<string, string> = {}
@@ -34,6 +63,7 @@ export const spawnCodexProcess: CodexLauncher = ({ command, cwd, env }) => {
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
     shell: false,
+    detached: POSIX_GROUPS,
   })
   const exits: ((info: ExitInfo) => void)[] = []
   let exited: ExitInfo | undefined
@@ -71,9 +101,10 @@ export const spawnCodexProcess: CodexLauncher = ({ command, cwd, env }) => {
     kill(graceMs = 2000) {
       if (exited !== undefined || killTimer !== undefined) return
       child.stdin?.end()
-      child.kill()
+      signalGroup(child, 'SIGTERM')
       killTimer = setTimeout(() => {
-        if (exited === undefined) child.kill('SIGKILL')
+        // También si el hijo ya salió pero algún nieto ignoró SIGTERM.
+        if (exited === undefined || groupAlive(child)) signalGroup(child, 'SIGKILL')
       }, graceMs)
       killTimer.unref()
     },
