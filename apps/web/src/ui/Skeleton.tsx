@@ -20,9 +20,7 @@ export function Skeleton(props: { children?: JSX.Element }) {
         <div class="stage">{props.children}</div>
         <footer class="statusbar">
           <div class="statusbar-start">
-            <span class="statusbar-name ellipsis" title="Nexo Workspace">
-              Nexo Workspace
-            </span>
+            <span class="statusbar-name ellipsis">Nexo Workspace</span>
           </div>
           <div class="statusbar-end" />
         </footer>
