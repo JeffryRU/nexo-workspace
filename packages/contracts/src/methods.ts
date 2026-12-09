@@ -24,7 +24,7 @@ import {
   Workspace,
   WorkspaceId,
 } from './domain.ts'
-import { EventNameSchema } from './events.ts'
+import { EventNameSchema, TerminalExit } from './events.ts'
 import { fsMethods } from './files.ts'
 import { historyMethods } from './history.ts'
 import { LIMITS } from './limits.ts'
@@ -106,6 +106,11 @@ export const methods = {
       /** `seq` del último evento incluido en el estado. */
       seq: z.int().nonnegative(),
       workspaces: z.array(Workspace).max(1024),
+      /**
+       * Terminales cuyo proceso ya terminó y siguen en un panel: sin esto, un cliente que recarga o se reconecta
+       * después del `terminal.exit` no sabría que la terminal está muerta. Opcional por compatibilidad.
+       */
+      exits: z.array(TerminalExit).max(1024).optional(),
     }),
   },
   'events.subscribe': {

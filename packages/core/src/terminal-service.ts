@@ -3,6 +3,7 @@ import {
   type MethodParams,
   type MethodResult,
   type PaneId,
+  type TerminalExit,
   type TerminalId,
   utf8ByteLength,
 } from '@nexo/contracts'
@@ -250,6 +251,19 @@ export class TerminalService {
       offset: e.ring.offset,
       ...(e.exit === undefined ? {} : { exit: e.exit }),
     }))
+  }
+
+  /** Terminales cuyo proceso terminó y siguen asociadas a un panel (para el `snapshot`). */
+  exits(): TerminalExit[] {
+    const out: TerminalExit[] = []
+    for (const e of this.#terminals.values()) {
+      if (e.state !== 'exited' || e.exit === undefined || e.detached) continue
+      // Acotado como el contrato: una señal rara no debe invalidar el snapshot entero.
+      const signal = e.exit.signal === null ? null : e.exit.signal.slice(0, 32)
+      const exitCode = Number.isInteger(e.exit.exitCode) ? e.exit.exitCode : null
+      out.push({ terminalId: e.id, exitCode, signal })
+    }
+    return out
   }
 
   /** Terminal del panel, si tiene. */

@@ -562,7 +562,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
         settings: settings.handlers,
         updates: updates.handlers,
         snapshot: new WarmingSnapshotService(
-          { layout, identity, currentSeq: hooks.currentSeq },
+          { layout, identity, currentSeq: hooks.currentSeq, exits: () => terminals.exits() },
           warmLoaded,
         ),
         subscribe: hooks.subscribe,
