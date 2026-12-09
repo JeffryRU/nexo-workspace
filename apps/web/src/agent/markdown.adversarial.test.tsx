@@ -69,6 +69,36 @@ const PAYLOADS = [
 ]
 
 describe('Markdown hostil', () => {
+  it('una tarea con bloques dentro (código, cita, sublista) los guarda en su cuerpo, sin casillas ajenas', () => {
+    const c = mount(
+      [
+        '- [ ] **tarea**',
+        '',
+        '  ```',
+        '  - [x] no es casilla',
+        '  ```',
+        '',
+        '  > cita',
+        '',
+        '  - [x] sub',
+      ].join(String.fromCharCode(10)),
+    )
+    const tasks = c.querySelectorAll('li.task')
+    expect(tasks).toHaveLength(2)
+    for (const li of tasks) {
+      expect([...li.children].map((e) => e.tagName)).toEqual(['INPUT', 'DIV'])
+    }
+    expect(c.querySelectorAll('input[type="checkbox"]')).toHaveLength(2)
+    expect(c.querySelector('.md-task-body pre')?.textContent).toContain('- [x] no es casilla')
+  })
+
+  it('los títulos con marcas de más no inventan niveles fuera de h1-h6', () => {
+    const c = mount(['####### siete', '#nada', '# ok #####'].join(String.fromCharCode(10)))
+    for (const h of c.querySelectorAll('.md-heading')) {
+      expect(h.className).toMatch(/^md-heading md-h[1-6]$/)
+    }
+  })
+
   it.each(PAYLOADS)('payload inerte: %j', (payload) => {
     const c = mount(payload)
     expectInert(c)

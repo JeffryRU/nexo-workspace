@@ -180,7 +180,10 @@ function BlockToken(props: { token: Token; depth: number }) {
           </p>
         </Match>
         <Match when={t().type === 'heading'}>
-          <Dynamic component={headingTag((t() as Tokens.Heading).depth)} class="md-heading">
+          <Dynamic
+            component={headingTag((t() as Tokens.Heading).depth)}
+            class={`md-heading md-h${Math.min(Math.max((t() as Tokens.Heading).depth, 1), 6)}`}
+          >
             <Inline tokens={(t() as Tokens.Heading).tokens} />
           </Dynamic>
         </Match>
@@ -240,10 +243,23 @@ function ListView(props: { list: Tokens.List; depth: number }) {
               aria-label={es.agent.task}
             />
           </Show>
-          <Blocks
-            tokens={item.tokens.filter((t) => t.type !== 'checkbox')}
-            depth={props.depth + 1}
-          />
+          <Show
+            when={item.task}
+            fallback={
+              <Blocks
+                tokens={item.tokens.filter((t) => t.type !== 'checkbox')}
+                depth={props.depth + 1}
+              />
+            }
+          >
+            {/* La casilla y su texto van en la misma línea, también si la lista es «suelta» (párrafos). */}
+            <div class="md-task-body">
+              <Blocks
+                tokens={item.tokens.filter((t) => t.type !== 'checkbox')}
+                depth={props.depth + 1}
+              />
+            </div>
+          </Show>
         </li>
       )}
     </For>

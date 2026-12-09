@@ -19,6 +19,27 @@ describe('Markdown', () => {
     expect([...c.querySelectorAll('.md-heading')].map((h) => h.tagName)).toEqual(['H3', 'H4', 'H6'])
   })
 
+  it('cada nivel de título lleva su clase: el h1 se distingue del h2', () => {
+    const c = html('# Uno\n## Dos\n###### Seis')
+    expect([...c.querySelectorAll('.md-heading')].map((h) => h.className)).toEqual([
+      'md-heading md-h1',
+      'md-heading md-h2',
+      'md-heading md-h6',
+    ])
+  })
+
+  it('la casilla de una tarea va junto a su texto, también en listas sueltas', () => {
+    for (const text of ['- [ ] tarea', '- [x] uno\n\n- [ ] dos']) {
+      const c = html(text)
+      for (const li of c.querySelectorAll('li.task')) {
+        expect(li.children[0]?.tagName).toBe('INPUT')
+        expect(li.children[1]?.className).toBe('md-task-body')
+        expect(li.children).toHaveLength(2)
+      }
+    }
+    expect(html('- normal').querySelector('.md-task-body')).toBeNull()
+  })
+
   it('listas ordenadas, con inicio, anidadas y de tareas', () => {
     const c = html('3. tres\n4. cuatro\n\n- a\n  - anidado\n- [x] hecho\n- [ ] falta')
     expect(c.querySelector('ol')?.getAttribute('start')).toBe('3')
