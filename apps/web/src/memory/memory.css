@@ -154,8 +154,12 @@
 .memory-badge {
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
-  padding: 0 var(--space-4);
   color: var(--ok);
+}
+/* Como icono (panel compacto) manda el relleno de .chip-icon: con agent.css cargado en diferido el orden de las
+   hojas ya no está garantizado, así que la regla no compite con ella. */
+.memory-badge:not(.chip-icon) {
+  padding: 0 var(--space-4);
 }
 .memory-bar [aria-busy="true"] {
   opacity: var(--opacity-dim);
