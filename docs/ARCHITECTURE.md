@@ -115,7 +115,9 @@ Todo en `packages/core`, sin I/O; el daemon (F1.3) solo los conecta con adaptado
 - `SnapshotService` resuelve `snapshot` y `daemon.info`; el `seq` lo aporta el daemon.
 - `createDispatcher(services)`: despachador puro `{ method, params }` (ya validados con zod) → resultado o
   `{ code, message }`. La tabla es exhaustiva sobre `METHOD_NAMES` (si falta un método no compila). Un error que
-  no es de dominio sale como `INTERNAL` sin su mensaje. `events.subscribe` depende de la conexión, por eso lo
+  no es de dominio sale como `INTERNAL` sin su mensaje, que sí se registra (con el método, el nombre, el mensaje y la pila,
+  recortados a 4000 caracteres) por el `LoggerPort` opcional, que en el daemon pasa por el redactor de secretos; el
+  servidor hace lo mismo si el despacho entero rechaza. `events.subscribe` depende de la conexión, por eso lo
   aporta quien despacha.
 - `workspace.changed` cubre lo que `layout.changed` no dice: alta, renombre y cierre de espacios y alta, cierre,
   renombre y movimiento de pestañas. Lleva el espacio con sus pestañas resumidas (`{ id, title }`, sin distribución
@@ -175,7 +177,10 @@ Todo en `packages/core`, sin I/O; el daemon (F1.3) solo los conecta con adaptado
 - **Descubrimiento:** directorio de estado (Linux `$XDG_STATE_HOME/nexo` o `~/.local/state/nexo`, permisos 700;
   Windows `%LOCALAPPDATA%\Nexo`) con `token` (600) y `daemon.json`, ambos escritos de forma atómica (temporal +
   `rename`). Al salir (SIGINT, SIGTERM, SIGHUP y SIGBREAK, que en Windows cubren el cierre de la consola, y
-  `beforeExit`) mata todas las terminales, cierra las conexiones y borra `daemon.json`, `token` y el cerrojo.
+  `beforeExit`) mata todas las terminales, cierra las conexiones y borra `daemon.json`, `token` y el cerrojo. Una
+  promesa rechazada sin manejar o una excepción sin capturar (`apps/daemon/src/fatal.ts`) se registra por el logger
+  redactado y dispara ese mismo apagado ordenado una sola vez (los fallos siguientes solo se registran, también si el
+  propio apagado falla), y sale con código 1; si el apagado no acaba en 5 s, sale igualmente.
 - **Shell por omisión:** si `terminal.spawn` llega sin `cmd`, el daemon (`apps/daemon/src/shell.ts`) decide: `NEXO_SHELL`
   (ejecutable existente, se toma entero: no se separan argumentos; si no existe se avisa en el log y se ignora); Windows
   `pwsh.exe` si está en el PATH, si no `powershell.exe`; Linux `$SHELL` (absoluta y existente) o `/bin/sh`. Core lo recibe
@@ -587,7 +592,9 @@ notificación `initialized`; las notificaciones son `item/started`, `item/comple
 **Capas.** (1) `translator.ts` + `items.ts` + `approvals.ts`: traducción pura de notificaciones y solicitudes a
 `ProviderEvent` (máquina de estados sin E/S). (2) `@nexo/jsonrpc` (ver abajo). (3) `process.ts`: lanza `codex app-server`
 con `spawn(cmd, args[])` sin shell, con stdout y stderr como texto; es una interfaz pequeña (`CodexLauncher`) para poder
-probar con un proceso falso. (4) `client.ts`: une proceso y conexión (guarda el final de stderr, redactado). (5)
+probar con un proceso falso. En POSIX el proceso encabeza su propio grupo (`detached`) y cerrarlo señala al grupo entero
+(`SIGTERM` y, tras el plazo de gracia, `SIGKILL`), así que los comandos que lanzó el agente no quedan huérfanos; el adaptador ACP
+hace lo mismo. (4) `client.ts`: une proceso y conexión (guarda el final de stderr, redactado). (5)
 `session.ts`: hilo, turnos, aprobaciones, interrupción, muerte del proceso. (6) `provider.ts`: validación,
 disponibilidad y capacidades. (7) `resolve.ts`: resuelve el ejecutable.
 
@@ -875,7 +882,10 @@ entonces cada turno lleva `--conversation`. (Es la única excepción a «ficha e
 `session-info`.) `open` con `resume` valida la forma (UUID) y lo pasa desde el primer turno.
 
 **Interrumpir.** En POSIX se envía `SIGINT` (`agy` cierra con estado `INTERRUPTED`) y, pasados 3 s, `SIGKILL`; en Windows no hay
-señales y se termina el árbol de procesos con `taskkill /T` (también los comandos que lanzó el agente). El turno acaba con
+señales y se termina el árbol de procesos con `taskkill /T` (también los comandos que lanzó el agente). En POSIX `agy` (como
+los CLIs de Codex y ACP) encabeza su propio grupo de procesos (`detached`), y las señales de interrupción y cierre van al grupo
+entero (`process.kill(-pid)`): los comandos que lanzó el agente no quedan huérfanos, y el `SIGKILL` final llega al grupo aunque
+el hijo ya haya salido y algún nieto ignore `SIGTERM`. El turno acaba con
 `stopReason: 'interrupted'` y la sesión sigue usable (el siguiente turno retoma la conversación con `--conversation`).
 
 | Evento de `agy`                                                    | `ProviderEvent`                                                                                                                                                                                                                     |
@@ -1943,9 +1953,13 @@ Implementación de la F1.6 (`apps/web/src`):
   offset de cada terminal, relee con `terminal.read { fromOffset }` ante un hueco o un `resync` (sin perder ni
   duplicar; la relectura se dispara con el evento `resync`, sin esperar al `snapshot`, que puede perderse en plena
   ráfaga; encadena trozos de 256 KiB —tras 64 rondas sigue en otra tarea— y, si el búfer circular ya descartó lo
-  pedido, salta a lo más antiguo disponible y reinicia el xterm; una terminal con xterm pero oculta no relee hasta
-  que se muestra), agrupa las escrituras por fotograma con control de flujo y acota lo pendiente (4 M caracteres por
-  terminal; si se pasa, se descarta lo más antiguo).
+  pedido, salta a lo más antiguo disponible —desde el primer salto de línea, o el primer ESC, para no pintar una
+  secuencia ANSI partida— y reinicia el xterm; una terminal con xterm pero oculta no relee hasta que se muestra),
+  agrupa las escrituras por fotograma con control de flujo y acota lo pendiente (4 M caracteres por terminal; si se
+  pasa, se descarta lo más antiguo). Una terminal **oculta** que acumula más de 1 M caracteres pendientes
+  (`hiddenPendingChars`) los tira, deja de acumular eventos y, al mostrarse (o en el siguiente `resync` si no tiene
+  xterm), relee la cola con `terminal.read` sin `fromOffset`, reinicia el xterm y la pinta desde un punto seguro;
+  después sigue desde el offset de esa cola. Así no queda un salto a mitad de la salida en pantalla.
 - **Terminales:** una `PaneSession` por panel, creada al verlo por primera vez y liberada al cerrarlo; sobrevive a
   recolocaciones del árbol (solo se mueve su elemento). WebGL solo mientras es visible (si falla o pierde el
   contexto, renderer DOM). El cambio de pestaña publica `performance.measure('tab-switch')` y deja las muestras en
