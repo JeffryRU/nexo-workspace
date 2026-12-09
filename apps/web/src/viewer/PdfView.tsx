@@ -1,6 +1,6 @@
 import { createEffect, createSignal, For, on, onCleanup, Show } from 'solid-js'
 import { es, format } from '../i18n/es.ts'
-import { loadPdfDocument, type PdfDocument, type PdfLoader } from './pdf.ts'
+import { destroyQuietly, loadPdfDocument, type PdfDocument, type PdfLoader } from './pdf.ts'
 
 /** Páginas que se dibujan como máximo (un PDF de miles de páginas no debe agotar la memoria). */
 export const MAX_PDF_PAGES = 100
@@ -111,7 +111,7 @@ export function PdfView(props: { bytes: Uint8Array; loader?: PdfLoader }) {
         void (async () => {
           try {
             doc = await load(bytes)
-            if (cancelled) return void doc.destroy()
+            if (cancelled) return destroyQuietly(doc)
             count = Math.min(doc.numPages, MAX_PDF_PAGES)
             setTotal(doc.numPages)
             setPages(Array.from({ length: count }, (_, i) => ({ n: i + 1, canvas: undefined })))
@@ -132,7 +132,7 @@ export function PdfView(props: { bytes: Uint8Array; loader?: PdfLoader }) {
           clearTimeout(timer)
           observer?.disconnect()
           cancelRunning()
-          void doc?.destroy().catch(() => {})
+          destroyQuietly(doc)
         })
       },
     ),
