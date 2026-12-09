@@ -10,6 +10,7 @@ import { whenIdle } from './idle.ts'
 import { browserStorage } from './state/settings.ts'
 import { createXtermLoader } from './terminal/xterm-loader.ts'
 import { preloadDialogs } from './ui/lazy-dialogs.tsx'
+import { preloadPanels } from './ui/lazy-panels.tsx'
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 const root = document.getElementById('root')
@@ -53,6 +54,7 @@ void load()
 whenIdle(() => {
   xtermLoader.load().catch(() => {})
   preloadDialogs((cb) => whenIdle(cb))
+  preloadPanels((cb) => whenIdle(cb))
 })
 
 // Sustituye el esqueleto estático de index.html; el componente `Skeleton` pinta lo mismo hasta tener estado.

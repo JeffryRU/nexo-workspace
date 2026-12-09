@@ -10,9 +10,10 @@ import {
   Show,
   Switch,
 } from 'solid-js'
-import { Markdown, type MarkdownEnv } from '../agent/markdown.tsx'
+import type { MarkdownEnv } from '../agent/markdown-env.ts'
 import { useModel } from '../app/model.tsx'
 import { es, format } from '../i18n/es.ts'
+import { Markdown } from '../ui/lazy-panels.tsx'
 import {
   decodeText,
   imageBlobType,
