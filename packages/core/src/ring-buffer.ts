@@ -54,9 +54,9 @@ export class RingBuffer {
     return this.#total - this.#size
   }
 
-  write(data: string): void {
+  /** `bytes` es el tamaño UTF-8 de `data` si quien llama ya lo conoce (así no se vuelve a contar). */
+  write(data: string, bytes: number = utf8ByteLength(data)): void {
     if (data.length === 0) return
-    const bytes = utf8ByteLength(data)
     this.#total += bytes
     if (bytes >= this.capacity) {
       const chunk = data.slice(indexOfSuffixWithin(data, this.capacity))
@@ -87,7 +87,11 @@ export class RingBuffer {
         this.#sizes.shift()
         this.#size -= firstBytes
       } else {
-        const { index, skipped } = skipBytes(first, excess)
+        // Un trozo ASCII (un byte por unidad) se recorta por longitud, sin recorrerlo.
+        const { index, skipped } =
+          firstBytes === first.length
+            ? { index: excess, skipped: excess }
+            : skipBytes(first, excess)
         this.#chunks[0] = first.slice(index)
         this.#sizes[0] = firstBytes - skipped
         this.#size -= skipped
