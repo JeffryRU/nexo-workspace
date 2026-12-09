@@ -53,8 +53,8 @@ describe('settings.json (adversarial)', () => {
     await Promise.all(
       Array.from({ length: 20 }, (_, i) => saveSettings(dir, { defaultCwd: `/carpeta/${i}` })),
     )
-    const read = await loadSettings(dir)
-    expect(read?.defaultCwd).toMatch(/^\/carpeta\/\d+$/)
+    // Se encadenan en orden de llamada: gana la última.
+    expect((await loadSettings(dir))?.defaultCwd).toBe('/carpeta/19')
     expect(await readdir(dir)).toEqual(['settings.json'])
   })
 })

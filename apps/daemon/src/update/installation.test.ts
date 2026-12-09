@@ -1,3 +1,4 @@
+import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { detectInstallation, installerDir } from './installation.ts'
 
@@ -57,7 +58,8 @@ describe('detectInstallation', () => {
   })
 
   it('la carpeta de instaladores cuelga del estado', () => {
-    expect(installerDir('/home/u/.local/state/nexo')).toBe('/home/u/.local/state/nexo/updates')
+    const state = resolve('/home/u/.local/state/nexo')
+    expect(installerDir(state)).toBe(join(state, 'updates'))
     expect(() => installerDir('relativo')).toThrow()
   })
 })

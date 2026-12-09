@@ -1,3 +1,4 @@
+import { resolve } from 'node:path'
 import type { SettingsView } from '@nexo/contracts'
 import { describe, expect, it } from 'vitest'
 import { runCli } from './cli.ts'
@@ -47,8 +48,9 @@ describe('nexo settings', () => {
     expect(await runCli(['settings', 'default-cwd', '/abs/otro'], env.deps)).toBe(0)
     expect(await runCli(['settings', 'default-cwd', '--system'], env.deps)).toBe(0)
     expect(env.client.callsTo('settings.configure')).toEqual([
-      { defaultCwd: '/home/ana/proyecto' },
-      { defaultCwd: '/abs/otro' },
+      // `resolve` del sistema: en Windows las rutas salen con su unidad y `\\`.
+      { defaultCwd: resolve('/home/ana', 'proyecto') },
+      { defaultCwd: resolve('/home/ana', '/abs/otro') },
       { defaultCwd: null },
     ])
     expect(env.cap.out).toContain('(elegida)')

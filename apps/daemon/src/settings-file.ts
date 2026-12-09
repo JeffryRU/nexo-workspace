@@ -39,16 +39,36 @@ export async function loadSettings(
   }
 }
 
-/** Escritura atómica (archivo temporal y `rename`), con permisos solo del usuario. */
-export async function saveSettings(
+/** Escrituras pendientes por archivo: en Windows dos `rename` a la vez sobre el mismo destino fallan con EPERM. */
+const writing = new Map<string, Promise<void>>()
+
+/**
+ * Escritura atómica (archivo temporal y `rename`), con permisos solo del usuario. Las escrituras al mismo archivo se
+ * encadenan en el orden de llamada, así que gana la última.
+ */
+export function saveSettings(
   stateDir: string,
+  settings: { defaultCwd: string | undefined },
+): Promise<void> {
+  const target = settingsPath(stateDir)
+  const previous = writing.get(target) ?? Promise.resolve()
+  const next = previous.catch(() => {}).then(() => writeSettings(target, settings))
+  const tracked = next.catch(() => {})
+  writing.set(target, tracked)
+  void tracked.then(() => {
+    if (writing.get(target) === tracked) writing.delete(target)
+  })
+  return next
+}
+
+async function writeSettings(
+  target: string,
   settings: { defaultCwd: string | undefined },
 ): Promise<void> {
   const file: SettingsFile = {
     version: 1,
     ...(settings.defaultCwd === undefined ? {} : { defaultCwd: settings.defaultCwd }),
   }
-  const target = settingsPath(stateDir)
   const tmp = `${target}.${randomBytes(6).toString('hex')}.tmp`
   try {
     await writeFile(tmp, `${JSON.stringify(file)}\n`, { mode: 0o600 })
