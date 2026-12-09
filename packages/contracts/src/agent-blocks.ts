@@ -3,8 +3,11 @@ import { LIMITS } from './limits.ts'
 import { truncateUtf8, utf8ByteLength } from './text.ts'
 
 export type DeltaOutcome =
-  /** Aplicado; `block` es el bloque nuevo (si el tope recortó el texto lleva `truncated: true`). */
-  | { status: 'applied'; block: Block }
+  /**
+   * Aplicado; `block` es el bloque nuevo (si el tope recortó el texto lleva `truncated: true`) y `bytes` el tamaño
+   * UTF-8 del campo que recibió el delta, para pasarlo al siguiente sin recontar el texto entero.
+   */
+  | { status: 'applied'; block: Block; bytes: number }
   /** Ya estaba aplicado (`seq` menor o igual): se ignora sin error. */
   | { status: 'duplicate' }
   /** Faltan deltas intermedios: el cliente debe pedir `agent.snapshot`. */
@@ -12,28 +15,54 @@ export type DeltaOutcome =
   /** No corresponde al bloque (otro id, campo que no tiene o bloque ya cerrado). */
   | { status: 'invalid'; reason: string }
 
-function append(current: string, added: string, maxBytes: number) {
-  const room = maxBytes - utf8ByteLength(current)
-  if (room <= 0) return { text: current, truncated: true }
-  if (utf8ByteLength(added) <= room) return { text: current + added, truncated: false }
-  return { text: current + truncateUtf8(added, room), truncated: true }
+const isHighSurrogate = (c: number) => c >= 0xd800 && c <= 0xdbff
+const isLowSurrogate = (c: number) => c >= 0xdc00 && c <= 0xdfff
+
+function append(current: string, added: string, maxBytes: number, currentBytes: number) {
+  const room = maxBytes - currentBytes
+  if (room <= 0) return { text: current, truncated: true, bytes: currentBytes }
+  const addedBytes = utf8ByteLength(added)
+  const kept = addedBytes <= room ? added : truncateUtf8(added, room)
+  const keptBytes = kept === added ? addedBytes : utf8ByteLength(kept)
+  // Dos sustitutos sueltos que se unen en un par pasan de 3 + 3 bytes a 4.
+  const joins =
+    kept.length > 0 &&
+    isHighSurrogate(current.charCodeAt(current.length - 1)) &&
+    isLowSurrogate(kept.charCodeAt(0))
+  return {
+    text: current + kept,
+    truncated: kept !== added,
+    bytes: currentBytes + keptBytes - (joins ? 2 : 0),
+  }
 }
 
 /**
  * Aplica un delta a un bloque. Función pura que comparten el daemon y los clientes, para que ambos
  * lleguen al mismo texto. El texto nunca pasa del tope (se recorta sin partir caracteres y el bloque queda
  * `truncated`); un delta que ya no cabe sigue contando en `seq` para que no se vea como hueco.
+ * `fieldBytes` es el tamaño UTF-8 actual del campo si quien llama ya lo conoce (el `bytes` del `applied`
+ * anterior sobre este mismo bloque); sin él se cuenta.
  */
-export function applyBlockDelta(block: Block, delta: AgentDelta): DeltaOutcome {
+export function applyBlockDelta(
+  block: Block,
+  delta: AgentDelta,
+  fieldBytes?: number,
+): DeltaOutcome {
   if (block.id !== delta.blockId) return { status: 'invalid', reason: 'bloque distinto' }
   if (delta.seq <= block.seq) return { status: 'duplicate' }
   if (delta.seq !== block.seq + 1) return { status: 'gap' }
 
   if (delta.field === 'text' && (block.type === 'text' || block.type === 'reasoning')) {
     if (block.complete) return { status: 'invalid', reason: 'bloque cerrado' }
-    const r = append(block.text, delta.text, LIMITS.maxBlockTextBytes)
+    const r = append(
+      block.text,
+      delta.text,
+      LIMITS.maxBlockTextBytes,
+      fieldBytes ?? utf8ByteLength(block.text),
+    )
     return {
       status: 'applied',
+      bytes: r.bytes,
       block: {
         ...block,
         text: r.text,
@@ -46,9 +75,16 @@ export function applyBlockDelta(block: Block, delta: AgentDelta): DeltaOutcome {
     if (block.status === 'ok' || block.status === 'error') {
       return { status: 'invalid', reason: 'acción terminada' }
     }
-    const r = append(block.output ?? '', delta.text, LIMITS.maxBlockTextBytes)
+    const output = block.output ?? ''
+    const r = append(
+      output,
+      delta.text,
+      LIMITS.maxBlockTextBytes,
+      fieldBytes ?? utf8ByteLength(output),
+    )
     return {
       status: 'applied',
+      bytes: r.bytes,
       block: {
         ...block,
         output: r.text,
