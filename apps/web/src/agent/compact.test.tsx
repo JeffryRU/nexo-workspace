@@ -136,7 +136,7 @@ describe('modo compacto: panel de agente', () => {
     expect(counters).toEqual(['1 de 2', '2 de 2'])
     const next = h.container.querySelector<HTMLButtonElement>('.perm .pending-nav button')
     expect(next?.getAttribute('aria-label')).toBe('Ir al siguiente')
-    expect(next?.title).toContain('Alt+Shift+↓')
+    expect(next?.title).toContain('Alt+Mayús+↓')
     expect(next?.getAttribute('aria-keyshortcuts')).toBe('Alt+Shift+ArrowDown')
   })
 

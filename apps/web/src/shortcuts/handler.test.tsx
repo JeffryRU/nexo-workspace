@@ -78,7 +78,7 @@ describe('atajos de teclado', () => {
     press(document.body, { key: 'P', code: 'KeyP', ctrlKey: true, shiftKey: true })
     expect(container.querySelector('[role="dialog"]')).not.toBeNull()
     expect(getByText('Atajos de teclado')).toBeTruthy()
-    expect(container.querySelector('kbd')?.textContent).toBe('Alt+Shift+T')
+    expect(container.querySelector('kbd')?.textContent).toBe('Alt+Mayús+T')
     press(document.body, { key: 'P', code: 'KeyP', ctrlKey: true, shiftKey: true })
     expect(container.querySelector('[role="dialog"]')).toBeNull()
     press(document.body, { key: '?', shiftKey: true })

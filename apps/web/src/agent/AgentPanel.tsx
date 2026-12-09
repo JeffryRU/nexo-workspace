@@ -5,6 +5,7 @@ import { useModel } from '../app/model.tsx'
 import { es, format, plural } from '../i18n/es.ts'
 import { MemoryBar } from '../memory/MemoryBar.tsx'
 import { useSettings } from '../settings/queries.ts'
+import { keyLabel } from '../shortcuts/key-label.ts'
 import { Icon } from '../ui/Icon.tsx'
 import { useVisible } from '../ui/visibility.ts'
 import { AgentEmpty } from './AgentEmpty.tsx'
@@ -188,7 +189,7 @@ export function AgentPanel(props: {
                   <button type="button" class="text-button" onClick={() => focusPending(1)}>
                     {es.agent.goToPending}
                   </button>
-                  <kbd>{es.agent.goToPendingKeys}</kbd>
+                  <kbd>{keyLabel('Alt+Shift+ArrowDown')}</kbd>
                 </div>
               </Show>
             </Show>
