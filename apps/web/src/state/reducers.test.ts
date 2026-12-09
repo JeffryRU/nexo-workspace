@@ -1,3 +1,4 @@
+import { createEffect, createRoot } from 'solid-js'
 import { describe, expect, it } from 'vitest'
 import {
   attentionEvent,
@@ -189,5 +190,52 @@ describe('store', () => {
 
   it('summaryOf y tid sirven de ayudas', () => {
     expect(summaryOf(ws).tabs[0]?.id).toBe(tid('t1'))
+  })
+})
+
+describe('eventos que no cambian nada (#15)', () => {
+  const titleEvent = (paneId: string, title: string, seq: number): StoreEvent => ({
+    event: 'pane.title',
+    seq,
+    data: { paneId: pid(paneId), title },
+  })
+
+  it('un título o una atención repetidos solo avanzan el seq: mismas ramas del estado', () => {
+    const s0 = fromSnapshot(snapshotOf([ws], 1))
+    const s1 = reduce(s0, titleEvent('p1', s0.workspaces[0]?.tabs[0]?.panes[0]?.title ?? '', 2))
+    expect(s1.seq).toBe(2)
+    expect(s1.workspaces).toBe(s0.workspaces)
+    expect(s1.exits).toBe(s0.exits)
+    const s2 = reduce(s1, attentionEvent('p1', 'idle', 3))
+    expect(s2.workspaces).toBe(s0.workspaces)
+    // Un cambio de verdad sí crea una rama nueva, sin tocar las pestañas que no cambian.
+    const s3 = reduce(s2, titleEvent('p1', 'otro', 4))
+    expect(s3.workspaces).not.toBe(s0.workspaces)
+    expect(s3.workspaces[0]?.tabs[1]).toBe(s0.workspaces[0]?.tabs[1])
+  })
+
+  it('el store no reconcilia ni dispara efectos cuando un evento no cambia los datos', () => {
+    const store = createAppStore()
+    store.applySnapshot(snapshotOf([ws], 1))
+    const before = store.state.workspaces[0]
+    let runs = 0
+    const dispose = createRoot((d) => {
+      createEffect(() => {
+        void JSON.stringify(store.state.workspaces)
+        runs++
+      })
+      return d
+    })
+    const base = runs
+    const title = store.snapshot().workspaces[0]?.tabs[0]?.panes[0]?.title ?? ''
+    store.applyEvent(attentionEvent('p1', 'idle', 2))
+    store.applyEvent(titleEvent('p1', title, 3))
+    expect(store.state.seq).toBe(3)
+    expect(runs).toBe(base)
+    expect(store.state.workspaces[0]).toBe(before)
+    store.applyEvent(attentionEvent('p1', 'working', 4))
+    expect(runs).toBe(base + 1)
+    expect(store.state.workspaces[0]?.tabs[0]?.panes[0]?.attention).toBe('working')
+    dispose()
   })
 })

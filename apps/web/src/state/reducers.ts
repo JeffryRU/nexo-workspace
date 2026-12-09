@@ -79,9 +79,14 @@ function mapPanes(
   const workspaces = state.workspaces.map((w) => {
     let wChanged = false
     const tabs = w.tabs.map((t) => {
-      if (!t.panes.some((p) => p.id === paneId)) return t
+      const i = t.panes.findIndex((p) => p.id === paneId)
+      const pane = t.panes[i]
+      if (pane === undefined) return t
+      const next = update(pane)
+      // Un evento que repite el valor actual (mismo título, misma atención) no crea objetos nuevos.
+      if (next === pane) return t
       wChanged = true
-      return { ...t, panes: t.panes.map((p) => (p.id === paneId ? update(p) : p)) }
+      return { ...t, panes: t.panes.map((p, j) => (j === i ? next : p)) }
     })
     if (!wChanged) return w
     changed = true
@@ -161,12 +166,18 @@ function reduceData(state: AppState, ev: StoreEvent): AppState {
       return { ...state, workspaces }
     }
     case 'pane.title':
-      return mapPanes(state, ev.data.paneId, (p) => ({ ...p, title: ev.data.title }))
+      return mapPanes(state, ev.data.paneId, (p) =>
+        p.title === ev.data.title ? p : { ...p, title: ev.data.title },
+      )
     case 'pane.attention':
-      return mapPanes(state, ev.data.paneId, (p) => ({ ...p, attention: ev.data.attention }))
+      return mapPanes(state, ev.data.paneId, (p) =>
+        p.attention === ev.data.attention ? p : { ...p, attention: ev.data.attention },
+      )
     case 'terminal.exit': {
       const id = ev.data.terminalId
       if (!terminalIdsOf(state).has(id)) return state
+      const prev = state.exits[id]
+      if (prev?.exitCode === ev.data.exitCode && prev.signal === ev.data.signal) return state
       return {
         ...state,
         exits: { ...state.exits, [id]: { exitCode: ev.data.exitCode, signal: ev.data.signal } },
