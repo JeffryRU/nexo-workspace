@@ -1,27 +1,7 @@
 import type { TurnUsage } from '@nexo/contracts'
+import { formatCost, formatDuration, formatTokens } from '../i18n/numbers.ts'
 
-const nf = new Intl.NumberFormat('es', { maximumFractionDigits: 1 })
-
-/** 1 234 → «1,2 k»; solo para tokens. */
-export function formatTokens(n: number): string {
-  if (n >= 1_000_000) return `${nf.format(n / 1_000_000)} M`
-  if (n >= 1000) return `${nf.format(n / 1000)} k`
-  return String(n)
-}
-
-export function formatCost(usd: number): string {
-  if (usd === 0) return '$0'
-  if (usd < 0.01) return `$${usd.toFixed(4)}`
-  return `$${usd.toFixed(2)}`
-}
-
-export function formatDuration(ms: number): string {
-  if (ms < 1000) return `${ms} ms`
-  const s = ms / 1000
-  if (s < 60) return `${nf.format(s)} s`
-  const m = Math.floor(s / 60)
-  return `${m} min ${Math.round(s - m * 60)} s`
-}
+export { formatCost, formatDuration, formatTokens } from '../i18n/numbers.ts'
 
 /** Piezas legibles de las métricas de un turno, en orden fijo; las que faltan se omiten. */
 export function usageParts(

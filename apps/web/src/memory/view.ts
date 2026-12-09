@@ -2,18 +2,7 @@ import type { Block, MemoryUsageTotals } from '@nexo/contracts'
 
 /** Funciones puras de la vista de memoria (F3.5.4): formato de cifras y de rangos, y salto al bloque de origen. */
 
-/** Costo con la precisión justa: los céntimos de un Observador barato se pierden con dos decimales. */
-export function formatCost(usd: number): string {
-  if (!Number.isFinite(usd) || usd <= 0) return '$0.00'
-  return `$${usd.toFixed(usd < 0.01 ? 4 : 2)}`
-}
-
-/** `950` -> `950`; `12 345` -> `12,3 k`. */
-export function formatTokens(n: number): string {
-  if (!Number.isFinite(n) || n < 0) return '0'
-  if (n < 1000) return String(Math.round(n))
-  return `${(n / 1000).toFixed(1).replace('.', ',')} k`
-}
+export { formatCost, formatTokens } from '../i18n/numbers.ts'
 
 /** `bloque 5` o `bloques 5 a 9` (los índices del protocolo cuentan desde 0; se muestra el mismo número). */
 export function rangeLabel(range: { from: number; to: number }): string {

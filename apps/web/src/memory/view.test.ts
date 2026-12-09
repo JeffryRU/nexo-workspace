@@ -13,11 +13,11 @@ import {
 
 describe('formato de la vista de memoria', () => {
   it('costo: céntimos con cuatro decimales, el resto con dos; nunca NaN', () => {
-    expect(formatCost(0)).toBe('$0.00')
-    expect(formatCost(0.0042)).toBe('$0.0042')
-    expect(formatCost(1.234)).toBe('$1.23')
+    expect(formatCost(0)).toBe('0,00\u00a0$')
+    expect(formatCost(0.0042)).toBe('0,0042\u00a0$')
+    expect(formatCost(1.234)).toBe('1,23\u00a0$')
     for (const bad of [Number.NaN, -1, Number.POSITIVE_INFINITY]) {
-      expect(formatCost(bad)).toMatch(/^\$/)
+      expect(formatCost(bad)).toBe('0,00\u00a0$')
       expect(formatCost(bad)).not.toContain('NaN')
     }
   })

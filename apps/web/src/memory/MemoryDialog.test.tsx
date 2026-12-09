@@ -87,10 +87,10 @@ describe('ventana de memoria', () => {
       [...r.children].map((c) => text(c)),
     )
     expect(rows).toEqual([
-      ['Observador', '4', '1,2 k', '90', '$0.0042'],
-      ['Reflector', '1', '1,2 k', '90', '$0.01'],
-      ['Total desde que arrancó el daemon', '5', '2,4 k', '180', '$0.01'],
-      ['Acumulado de esta carpeta', '9', '1,2 k', '90', '$0.0042'],
+      ['Observador', '4', '1,2 k', '90', '0,0042\u00a0$'],
+      ['Reflector', '1', '1,2 k', '90', '0,01\u00a0$'],
+      ['Total desde que arrancó el daemon', '5', '2,4 k', '180', '0,01\u00a0$'],
+      ['Acumulado de esta carpeta', '9', '1,2 k', '90', '0,0042\u00a0$'],
     ])
     expect(USAGE.calls).toBe(3)
   })

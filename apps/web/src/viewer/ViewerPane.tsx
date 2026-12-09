@@ -13,6 +13,7 @@ import {
 import type { MarkdownEnv } from '../agent/markdown-env.ts'
 import { useModel } from '../app/model.tsx'
 import { es, format } from '../i18n/es.ts'
+import { formatBytes } from '../i18n/numbers.ts'
 import { Markdown } from '../ui/lazy-panels.tsx'
 import {
   decodeText,
@@ -30,11 +31,7 @@ import './viewer.css'
 /** Imágenes de un Markdown: más grandes que esto no se cargan dentro del texto. */
 const MAX_INLINE_IMAGE_BYTES = 8 * 1024 * 1024
 
-function humanSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`
-  return `${(bytes / 1024 / 1024).toFixed(1)} MiB`
-}
+const humanSize = formatBytes
 
 /**
  * Panel `viewer` (F4.2): lee el archivo por `fs.read` (dentro del sandbox del daemon) y lo muestra según su tipo.
