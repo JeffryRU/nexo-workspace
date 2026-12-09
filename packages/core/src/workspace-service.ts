@@ -1,4 +1,5 @@
 import type { MethodParams, MethodResult, PaneId } from '@nexo/contracts'
+import { type DirectoryCheck, requireFolder } from './folder-rules.ts'
 import type { LayoutService } from './layout-service.ts'
 import type { TerminalService } from './terminal-service.ts'
 
@@ -12,6 +13,11 @@ export type WorkspaceServiceDeps = {
   terminals: TerminalService
   /** Sin él (daemon sin proveedores) no hay sesiones de agente que cerrar. */
   agents?: AgentPaneCloser
+  /**
+   * Comprueba que la carpeta de un espacio sea un directorio (la da el daemon). Con ella, `workspace.create` y
+   * `workspace.setCwd` exigen una carpeta absoluta y existente; sin ella (pruebas de core) no se comprueba.
+   */
+  isDirectory?: DirectoryCheck
 }
 
 /**
@@ -23,19 +29,39 @@ export class WorkspaceService {
   readonly #layout: LayoutService
   readonly #terminals: TerminalService
   readonly #agents: AgentPaneCloser | undefined
+  readonly #isDirectory: DirectoryCheck | undefined
 
   constructor(deps: WorkspaceServiceDeps) {
     this.#layout = deps.layout
     this.#terminals = deps.terminals
     this.#agents = deps.agents
+    this.#isDirectory = deps.isDirectory
   }
 
   list(): MethodResult<'workspace.list'> {
     return { workspaces: this.#layout.snapshot() }
   }
 
-  create(params: MethodParams<'workspace.create'>): MethodResult<'workspace.create'> {
-    return { workspace: this.#layout.createWorkspace(params.name, params.cwd) }
+  async create(
+    params: MethodParams<'workspace.create'>,
+  ): Promise<MethodResult<'workspace.create'>> {
+    const cwd = params.cwd === undefined ? undefined : await this.#folder(params.cwd)
+    return { workspace: this.#layout.createWorkspace(params.name, cwd) }
+  }
+
+  /** Cambia (o quita, con `null`) la carpeta del espacio. Lo ya abierto sigue en la suya; vale para lo nuevo. */
+  async setCwd(
+    params: MethodParams<'workspace.setCwd'>,
+  ): Promise<MethodResult<'workspace.setCwd'>> {
+    const cwd = params.cwd === null ? undefined : await this.#folder(params.cwd)
+    this.#layout.setWorkspaceCwd(params.workspaceId, cwd)
+    return {}
+  }
+
+  #folder(path: string): Promise<string> {
+    return this.#isDirectory === undefined
+      ? Promise.resolve(path)
+      : requireFolder(path, this.#isDirectory)
   }
 
   rename(params: MethodParams<'workspace.rename'>): MethodResult<'workspace.rename'> {

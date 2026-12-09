@@ -21,6 +21,7 @@ import {
 } from '@nexo/contracts'
 import type { AgentHandlers } from './dispatcher.ts'
 import { DomainError } from './errors.ts'
+import { type DirectoryCheck, requireFolder } from './folder-rules.ts'
 import type { AgentPaneDirectory } from './layout-service.ts'
 import { blocksContextTokens } from './memory-select.ts'
 import { estimateTokens } from './memory-tokens.ts'
@@ -81,6 +82,11 @@ export type AgentServiceDeps = {
    * omisión la personal del usuario según el sistema). Sin ella, abrir sin carpeta falla con `INVALID_PARAMS`.
    */
   defaultCwd?: () => string | undefined
+  /**
+   * Comprueba que la carpeta de la sesión sea un directorio (la da el daemon). Con ella, toda sesión nueva exige una
+   * carpeta absoluta y existente, sea cual sea el proveedor; sin ella (pruebas de core) no se comprueba.
+   */
+  isDirectory?: DirectoryCheck
   config?: AgentServiceConfig
 }
 
@@ -388,6 +394,8 @@ export class AgentService {
     let provider: AgentProviderSession
     let memoryText: string | undefined
     try {
+      // La misma regla que Ajustes para todos los proveedores (antes solo Claude miraba la carpeta, y relativa al daemon).
+      if (this.#deps.isDirectory !== undefined) await requireFolder(cwd, this.#deps.isDirectory)
       // Una sesión reanudada ya tiene su contexto: no se le inyecta memoria. Un fallo de memoria nunca impide abrir.
       if (params.resume === undefined) memoryText = await this.#memoryFor(port, cwd)
       provider = await port.open({

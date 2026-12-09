@@ -20,6 +20,8 @@ export type HarnessOptions = {
   ids?: IdPort
   /** Carpeta predeterminada de agentes y terminales cuando ni la petición ni el espacio traen una. */
   defaultCwd?: () => string | undefined
+  /** Comprobación de carpetas para espacios y agentes (la del daemon); sin ella no se comprueba nada. */
+  isDirectory?: (path: string) => Promise<boolean>
   /** Con él se arma un `AgentService` con un `FakeAgentProvider` (id `fake`) sobre el reloj del arnés. */
   agents?: {
     config?: AgentServiceConfig
@@ -56,6 +58,7 @@ export function createHarness(options: HarnessOptions = {}) {
           ids,
           panes: layout,
           ...(options.defaultCwd === undefined ? {} : { defaultCwd: options.defaultCwd }),
+          ...(options.isDirectory === undefined ? {} : { isDirectory: options.isDirectory }),
           ...(options.agents.memory === undefined ? {} : { memory: options.agents.memory }),
           ...(options.agents.config === undefined ? {} : { config: options.agents.config }),
         })
@@ -63,6 +66,7 @@ export function createHarness(options: HarnessOptions = {}) {
     layout,
     terminals,
     ...(agents === undefined ? {} : { agents }),
+    ...(options.isDirectory === undefined ? {} : { isDirectory: options.isDirectory }),
   })
   const snapshot = new SnapshotService({
     layout,
@@ -102,7 +106,7 @@ export type Harness = ReturnType<typeof createHarness>
 /** Arnés con un espacio, una pestaña y un panel listos; `spawn` devuelve también el proceso falso. */
 export async function bootHarness(options: HarnessOptions = {}) {
   const h = createHarness(options)
-  const { workspace } = h.workspaces.create({ name: 'proyecto', cwd: '/work' })
+  const { workspace } = await h.workspaces.create({ name: 'proyecto', cwd: '/work' })
   const { tab } = h.workspaces.createTab({ workspaceId: workspace.id })
   const paneId = tab.panes[0]?.id as PaneId
   const spawn = async (pane: PaneId = paneId) => {
@@ -118,7 +122,7 @@ export async function bootHarness(options: HarnessOptions = {}) {
 export async function bootAgentHarness(agents: NonNullable<HarnessOptions['agents']> = {}) {
   const h = createHarness({ agents })
   const service = h.agents as AgentService
-  const { workspace } = h.workspaces.create({ name: 'proyecto', cwd: '/work' })
+  const { workspace } = await h.workspaces.create({ name: 'proyecto', cwd: '/work' })
   const { tab } = h.workspaces.createTab({ workspaceId: workspace.id })
   const first = tab.panes[0]?.id as PaneId
   const paneId = h.workspaces.split({ paneId: first, direction: 'row', kind: 'agent' }).pane.id

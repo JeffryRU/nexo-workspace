@@ -92,6 +92,12 @@ export class LayoutService implements PaneDirectory, AgentPaneDirectory {
     return workspace
   }
 
+  setWorkspaceCwd(workspaceId: WorkspaceId, cwd: string | undefined): void {
+    const { cwd: _previous, ...rest } = this.#workspace(workspaceId)
+    this.#workspaces.set(workspaceId, cwd === undefined ? rest : { ...rest, cwd })
+    this.#emitWorkspace(workspaceId)
+  }
+
   renameWorkspace(workspaceId: WorkspaceId, name: string): void {
     const workspace = this.#workspace(workspaceId)
     this.#workspaces.set(workspaceId, { ...workspace, name })

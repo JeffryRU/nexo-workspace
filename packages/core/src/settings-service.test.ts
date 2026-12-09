@@ -184,7 +184,7 @@ describe('SettingsService', () => {
 describe('carpeta predeterminada en agentes y terminales', () => {
   async function bootNoCwd(defaultCwd?: () => string | undefined) {
     const h = createHarness({ agents: {}, ...(defaultCwd === undefined ? {} : { defaultCwd }) })
-    const { workspace } = h.workspaces.create({ name: 'sin carpeta' })
+    const { workspace } = await h.workspaces.create({ name: 'sin carpeta' })
     const { tab } = h.workspaces.createTab({ workspaceId: workspace.id })
     const first = tab.panes[0]?.id as PaneId
     const agentPane = h.workspaces.split({ paneId: first, direction: 'row', kind: 'agent' }).pane.id

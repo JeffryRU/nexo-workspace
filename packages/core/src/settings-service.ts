@@ -8,6 +8,7 @@ import type {
   SettingsView,
 } from '@nexo/contracts'
 import { DomainError } from './errors.ts'
+import { requireFolder } from './folder-rules.ts'
 import type { EventBusPort, LoggerPort } from './ports/misc.ts'
 
 /** Los métodos `settings.*`; los implementa `SettingsService`. */
@@ -90,10 +91,7 @@ export class SettingsService {
     if (params.defaultCwd !== undefined) {
       nextCwd = params.defaultCwd ?? undefined
       if (nextCwd !== undefined) {
-        const ok = await this.#d.isDirectory(nextCwd).catch(() => false)
-        if (!ok) {
-          throw new DomainError('INVALID_PARAMS', 'la carpeta no existe o no es un directorio')
-        }
+        await requireFolder(nextCwd, this.#d.isDirectory)
       }
       if (nextCwd !== this.#userDefaultCwd && this.#d.onSaveDefaultCwd !== undefined) {
         try {

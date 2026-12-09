@@ -137,6 +137,7 @@ export function createHandlers(s: DispatcherServices): Handlers {
     'workspace.list': () => s.workspaces.list(),
     'workspace.create': (p) => s.workspaces.create(p),
     'workspace.rename': (p) => s.workspaces.rename(p),
+    'workspace.setCwd': (p) => s.workspaces.setCwd(p),
     'workspace.close': (p) => s.workspaces.close(p),
     'tab.create': (p) => s.workspaces.createTab(p),
     'tab.close': (p) => s.workspaces.closeTab(p),
