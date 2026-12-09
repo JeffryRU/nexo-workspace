@@ -5,6 +5,7 @@ import {
   createMemo,
   createResource,
   createSignal,
+  For,
   Match,
   onCleanup,
   Show,
@@ -26,6 +27,7 @@ import {
 import { PdfView } from './PdfView.tsx'
 import { basename, dirname } from './paths.ts'
 import type { PdfLoader } from './pdf.ts'
+import { chunkLines } from './text-chunks.ts'
 import './viewer.css'
 
 /** Imágenes de un Markdown: más grandes que esto no se cargan dentro del texto. */
@@ -238,7 +240,13 @@ function TextView(props: { text: string }) {
         <p class="viewer-notice">{format(es.viewer.textTruncated, { max: MAX_TEXT_CHARS })}</p>
       </Show>
       <pre class="viewer-text" data-testid="viewer-text">
-        {shown()}
+        <For each={chunkLines(shown())}>
+          {(chunk) => (
+            <span class="viewer-text-chunk" style={{ '--lines': String(chunk.lines) }}>
+              {chunk.text}
+            </span>
+          )}
+        </For>
       </pre>
     </>
   )

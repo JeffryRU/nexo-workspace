@@ -38,6 +38,12 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* Tramos de líneas: fuera de la vista no se maquetan ni se pintan (su alto estimado mantiene la barra de desplazamiento). */
+.viewer-text-chunk {
+  display: block;
+  content-visibility: auto;
+  contain-intrinsic-size: auto calc(var(--lines, 1) * 1.5em);
+}
 .viewer-image-wrap {
   display: flex;
   justify-content: center;
