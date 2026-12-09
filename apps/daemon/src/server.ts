@@ -10,7 +10,13 @@ import {
   type MethodResult,
   parseRequest,
 } from '@nexo/contracts'
-import type { BusEvent, Dispatcher, EventBusPort, LoggerPort } from '@nexo/core'
+import {
+  type BusEvent,
+  type Dispatcher,
+  describeUnexpected,
+  type EventBusPort,
+  type LoggerPort,
+} from '@nexo/core'
 import { type RawData, type WebSocket, WebSocketServer } from 'ws'
 import { parseSubprotocols, SUBPROTOCOL, tokensEqual } from './auth.ts'
 import { isHostAllowed, isOriginAllowed } from './origin.ts'
@@ -243,7 +249,13 @@ class Connection {
     }
     void this.#dispatch({ method: request.method, params: request.params } as never).then(
       (outcome) => this.reply(request.id, outcome),
-      () => this.fail(request.id, 'INTERNAL', 'error interno'),
+      (error: unknown) => {
+        this.#server.options.logger.error('error inesperado al despachar', {
+          method: request.method,
+          ...describeUnexpected(error),
+        })
+        this.fail(request.id, 'INTERNAL', 'error interno')
+      },
     )
   }
 }
