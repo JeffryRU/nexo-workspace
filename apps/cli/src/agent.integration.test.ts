@@ -12,10 +12,9 @@ import {
 } from './schemas.ts'
 import { Sandbox, waitUntil } from './test-helpers.ts'
 
-let sandbox: Sandbox | undefined
 afterEach(async () => {
-  await sandbox?.cleanup()
-  sandbox = undefined
+  // Todos los de la prueba, aunque haya fallado o creado más de uno.
+  await Sandbox.cleanupAll()
 })
 
 const FAKE = { NEXO_AGENT_PROVIDERS: 'fake' }
@@ -30,7 +29,6 @@ async function attachText(sb: Sandbox, id: string, needle: string): Promise<stri
 describe('nexo agent contra el daemon real (proveedor falso)', () => {
   it('conversación, permiso desde otro proceso, interrupción y cierre', async () => {
     const sb = await Sandbox.create()
-    sandbox = sb
     await sb.startDaemon(FAKE)
 
     const created = AgentNewOutput.parse(
@@ -88,7 +86,6 @@ describe('nexo agent contra el daemon real (proveedor falso)', () => {
 
   it('attach en vivo pide el permiso por teclado y termina al cerrar la sesión', async () => {
     const sb = await Sandbox.create()
-    sandbox = sb
     await sb.startDaemon(FAKE)
     const { sessionId: id } = AgentNewOutput.parse(
       await sb.json(['agent', 'new', '--provider', 'fake', '--cwd', tmpdir()]),
@@ -123,7 +120,6 @@ describe('nexo agent con el proveedor Ollama (servidor HTTP falso)', () => {
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
     const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
     const sb = await Sandbox.create()
-    sandbox = sb
     try {
       await sb.startDaemon({ NEXO_AGENT_PROVIDERS: 'ollama', NEXO_OLLAMA_URL: url })
       const { sessionId: id } = AgentNewOutput.parse(
@@ -144,7 +140,6 @@ describe('nexo agent con el proveedor Codex (proceso app-server falso)', () => {
       new URL('../../../packages/adapters/provider-codex/test/fake-codex.mjs', import.meta.url),
     )
     const sb = await Sandbox.create()
-    sandbox = sb
     await sb.startDaemon({ NEXO_AGENT_PROVIDERS: 'codex', NEXO_CODEX_EXECUTABLE: fakeCodex })
     const { sessionId: id } = AgentNewOutput.parse(
       await sb.json(['agent', 'new', '--provider', 'codex', '--cwd', tmpdir()]),
@@ -166,7 +161,6 @@ describe('nexo agent con un agente ACP (agente falso, declarado en NEXO_ACP_AGEN
       new URL('../../../packages/adapters/provider-acp/test/fake-acp.mjs', import.meta.url),
     )
     const sb = await Sandbox.create()
-    sandbox = sb
     await sb.startDaemon({
       NEXO_AGENT_PROVIDERS: 'gemini',
       NEXO_ACP_AGENTS: JSON.stringify([
@@ -193,7 +187,6 @@ describe('nexo agent con el proveedor Antigravity (agy falso)', () => {
       new URL('../../../packages/adapters/provider-antigravity/test/fake-agy.mjs', import.meta.url),
     )
     const sb = await Sandbox.create()
-    sandbox = sb
     await sb.startDaemon({ NEXO_AGENT_PROVIDERS: 'antigravity', NEXO_AGY_EXECUTABLE: fakeAgy })
     const { sessionId: id } = AgentNewOutput.parse(
       await sb.json(['agent', 'new', '--provider', 'antigravity', '--cwd', tmpdir()]),

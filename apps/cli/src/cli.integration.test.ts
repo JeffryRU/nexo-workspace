@@ -6,7 +6,8 @@ import { ECHO_SCRIPT, isAlive, Sandbox, waitUntil } from './test-helpers.ts'
 
 let sandbox: Sandbox | undefined
 afterEach(async () => {
-  await sandbox?.cleanup()
+  // Todos los de la prueba, aunque haya fallado o creado más de uno.
+  await Sandbox.cleanupAll()
   sandbox = undefined
 })
 

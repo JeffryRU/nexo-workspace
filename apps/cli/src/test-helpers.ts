@@ -232,8 +232,12 @@ export class Sandbox {
     this.dir = dir
   }
 
+  static readonly #live = new Set<Sandbox>()
+
   static async create(): Promise<Sandbox> {
-    return new Sandbox(await mkdtemp(join(tmpdir(), 'nexo-cli-int-')))
+    const sandbox = new Sandbox(await mkdtemp(join(tmpdir(), 'nexo-cli-int-')))
+    Sandbox.#live.add(sandbox)
+    return sandbox
   }
 
   env(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
@@ -330,20 +334,61 @@ export class Sandbox {
     return JSON.parse(r.stdout) as T
   }
 
-  /** Mata cualquier daemon (aunque lo haya arrancado la CLI) y todos los hijos; borra el directorio. */
-  async cleanup(): Promise<void> {
+  /**
+   * Pids de los daemons de este directorio: el de `daemon.json` y el dueño del cerrojo (un daemon que aún arranca ya
+   * tiene el cerrojo pero todavía no escribió `daemon.json`).
+   */
+  async daemonPids(): Promise<number[]> {
+    const pids = new Set<number>()
     try {
       const raw = await readFile(join(this.dir, 'daemon.json'), 'utf8')
-      const pid = (JSON.parse(raw) as { pid?: number }).pid
-      if (pid !== undefined) process.kill(pid)
+      const pid = (JSON.parse(raw) as { pid?: unknown }).pid
+      if (typeof pid === 'number' && Number.isInteger(pid) && pid > 0) pids.add(pid)
     } catch {
-      // ya no hay daemon
+      // sin daemon.json
     }
+    try {
+      const holder = Number.parseInt(await readFile(join(this.dir, 'daemon.lock'), 'utf8'), 10)
+      if (Number.isInteger(holder) && holder > 0) pids.add(holder)
+    } catch {
+      // sin cerrojo
+    }
+    pids.delete(process.pid)
+    return [...pids]
+  }
+
+  /**
+   * Mata cualquier daemon (aunque lo haya arrancado la CLI, desacoplado, y aunque la prueba haya fallado) y todos los
+   * hijos; borra el directorio. Primero SIGTERM y, si alguno sigue vivo pasado el plazo, SIGKILL.
+   */
+  async cleanup(): Promise<void> {
+    Sandbox.#live.delete(this)
+    const pids = await this.daemonPids()
+    for (const pid of pids) signal(pid, 'SIGTERM')
     for (const child of this.children) {
       if (child.exitCode === null) child.kill()
     }
-    await new Promise((r) => setTimeout(r, 200))
+    const end = Date.now() + 3000 * TIMEOUT_SCALE
+    while (pids.some(isAlive) && Date.now() < end) await new Promise((r) => setTimeout(r, 50))
+    for (const pid of pids.filter(isAlive)) signal(pid, 'SIGKILL')
+    for (const child of this.children) {
+      if (child.exitCode === null) child.kill('SIGKILL')
+    }
+    await new Promise((r) => setTimeout(r, 100))
     await rm(this.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
+
+  /** Limpia todos los sandboxes que siguen vivos (para `afterEach`, aunque la prueba creara más de uno). */
+  static async cleanupAll(): Promise<void> {
+    await Promise.all([...Sandbox.#live].map((sb) => sb.cleanup()))
+  }
+}
+
+function signal(pid: number, sig: NodeJS.Signals): void {
+  try {
+    process.kill(pid, sig)
+  } catch {
+    // ya terminó
   }
 }
 
