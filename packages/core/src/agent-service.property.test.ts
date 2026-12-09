@@ -255,3 +255,64 @@ describe('AgentService (propiedades): documento de turnos arbitrarios', () => {
     )
   })
 })
+
+describe('AgentService (propiedades): tamaño acumulado de los deltas de una acción', () => {
+  const token = fc.constantFrom('a', '"', '\\', '\u001b', '\n', 'ñ', '€', '😀')
+  // Tramos repetidos de longitud uniforme: con `fc.array` a secas casi todos los deltas serían cortos y la acción
+  // nunca llegaría al límite.
+  const delta = fc
+    .array(fc.tuple(token, fc.integer({ min: 1, max: 300 })), { minLength: 1, maxLength: 4 })
+    .map((runs) => runs.map(([t, n]) => t.repeat(n)).join(''))
+
+  it('recorta la acción justo cuando su JSON dejaría de caber, igual que serializándola en cada delta', async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(delta, { minLength: 1, maxLength: 30, size: 'max' }),
+        async (deltas) => {
+          // 16 KiB de mensaje dejan 8 KiB por bloque: los deltas rondan ese borde.
+          const t = await bootAgentHarness({ config: { maxMessageBytes: 16 * 1024, batchMs: 1 } })
+          const limit = 8 * 1024
+          t.provider.script = () => [
+            emit({
+              type: 'block-start',
+              ref: 'c',
+              block: { type: 'action', kind: 'exec', status: 'running', tool: 'Bash', title: 'ls' },
+            }),
+            ...deltas.map((text) =>
+              emit({ type: 'block-delta', ref: 'c', field: 'output', text }, 5),
+            ),
+          ]
+          const { session } = await t.create()
+          const mirror = new AgentMirror(t.bus, session.id)
+          // Tras cada evento (el espejo ya lo aplicó), ningún bloque que vea un cliente pasa del límite.
+          let largest = 0
+          t.bus.subscribe(() => {
+            for (const b of mirror.blocks()) {
+              largest = Math.max(largest, utf8ByteLength(JSON.stringify(b)))
+            }
+          })
+          await t.service.send({ sessionId: session.id, text: 'x' })
+          t.settle()
+          expect(largest).toBeLessThanOrEqual(limit)
+          const blocks = document(t, session.id)
+          const action = blocks[1]
+          if (action?.type !== 'action') throw new Error('esperaba la acción')
+          const all = deltas.join('')
+          // Lo más grande que la acción llegó a ser sin recortar: en curso, con toda la salida.
+          const whole = { ...action, status: 'running', output: all, seq: deltas.length }
+          if (utf8ByteLength(JSON.stringify(whole)) <= limit) {
+            expect(action.output).toBe(all)
+            expect(action.truncated).toBeUndefined()
+          } else {
+            expect(action.truncated).toBe(true)
+            expect(all.startsWith(action.output ?? '')).toBe(true)
+          }
+          expect(utf8ByteLength(JSON.stringify(action))).toBeLessThanOrEqual(limit)
+          expect(mirror.blocks()).toEqual(blocks)
+          expect(mirror.resyncs).toBe(0)
+        },
+      ),
+      { numRuns: 150 },
+    )
+  })
+})
