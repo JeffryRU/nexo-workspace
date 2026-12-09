@@ -5,6 +5,7 @@ import { useModel } from '../app/model.tsx'
 import { es, format } from '../i18n/es.ts'
 import { MemoryBar } from '../memory/MemoryBar.tsx'
 import { useSettings } from '../settings/queries.ts'
+import { useVisible } from '../ui/visibility.ts'
 import { AgentEmpty } from './AgentEmpty.tsx'
 import { AgentModelContext, BlockView, estimateHeight } from './blocks.tsx'
 import { Composer } from './Composer.tsx'
@@ -25,6 +26,7 @@ export function AgentPanel(props: {
 }) {
   const app = useModel()
   const agent = app.agents.ensure(props.paneId)
+  const visible = useVisible()
   let root!: HTMLDivElement
   let list: VirtualListApi | undefined
 
@@ -199,6 +201,7 @@ export function AgentPanel(props: {
                 defaultCwd={props.defaultCwd}
                 fallbackCwd={settings.data?.defaultCwd}
                 trailing={compact() ? <MemoryBar model={agent} inline /> : undefined}
+                autoFocus={props.focused && visible()}
               />
             </Show>
           </div>

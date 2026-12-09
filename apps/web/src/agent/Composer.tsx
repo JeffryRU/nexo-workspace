@@ -1,5 +1,14 @@
 import type { PermissionMode, ProviderInfo } from '@nexo/contracts'
-import { createMemo, createSignal, createUniqueId, For, type JSX, Show } from 'solid-js'
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  type JSX,
+  on,
+  Show,
+} from 'solid-js'
 import { es, format } from '../i18n/es.ts'
 import { Icon } from '../ui/Icon.tsx'
 import { COMPOSER_MAX_ROWS, COMPOSER_MAX_ROWS_COMPACT, useCompact } from './compact.ts'
@@ -45,6 +54,11 @@ export function Composer(props: {
   fallbackCwd?: string | undefined
   /** Se pinta al final de las fichas (en modo compacto, la memoria de la sesión). */
   trailing?: JSX.Element
+  /**
+   * El panel pasa a tener el foco (pestaña nueva, división, foco por teclado): el cursor va al redactor. Se pide una
+   * vez por cambio y se aplica en cuanto se puede escribir; no se lo quita a algo que ya lo tenga dentro del panel.
+   */
+  autoFocus?: boolean
 }) {
   const m = props.model
   let area!: HTMLTextAreaElement
@@ -81,6 +95,25 @@ export function Composer(props: {
   const working = () => m.status() === 'working'
   const waiting = () => m.status() === 'needs-input'
   const canType = () => !dead()
+  let focusRequested = false
+  const applyFocus = () => {
+    if (!focusRequested || !canType() || !area.isConnected) return
+    focusRequested = false
+    const active = document.activeElement
+    const panel = area.closest('.agent-panel')
+    if (active !== null && active !== document.body && panel?.contains(active) === true) return
+    area.focus()
+  }
+  createEffect(
+    on(
+      () => props.autoFocus === true,
+      (wanted) => {
+        focusRequested = wanted
+        applyFocus()
+      },
+    ),
+  )
+  createEffect(on(canType, applyFocus, { defer: true }))
   const readyToSend = () => {
     if (m.busy() || dead() || m.draft().trim() === '') return false
     if (hasSession()) return m.canSend
