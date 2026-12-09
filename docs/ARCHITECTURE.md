@@ -1775,6 +1775,14 @@ El precalentamiento y las raíces del sandbox de archivos usan la misma regla.
 credenciales sin aplicador → `PROVIDER_UNAVAILABLE`), se guarda la carpeta (fallo → `INTERNAL`, sin aplicar nada) y después se aplican
 carpeta y credenciales juntas y se publica el evento.
 
+**Regla de carpetas** (`packages/core/src/folder-rules.ts`, `requireFolder`). Una sola regla para la carpeta de los ajustes, la de un
+espacio (`workspace.create`, `workspace.setCwd`) y la de un agente (`agent.create`, de **cualquier** proveedor, tras resolver el orden
+petición → espacio → predeterminada): `AbsolutePath` y un directorio que exista según el `isDirectory` que inyecta el daemon (si
+lanza, cuenta como «no»). Falla con `INVALID_PARAMS` y uno de los dos motivos de `FOLDER_ERRORS` (contracts): «la ruta debe ser
+absoluta» o «la carpeta no existe o no es un directorio». La interfaz reconoce esos motivos (`isFolderError`) y los muestra junto al
+campo de la carpeta (redactor del agente, formulario del espacio) en vez de en el aviso general. Sin `isDirectory` (pruebas de core) no
+se comprueba nada.
+
 **Daemon** (`apps/daemon/src/settings-file.ts`). La carpeta elegida se guarda en `<estado>/settings.json` (`{ version: 1, defaultCwd? }`,
 escritura atómica, permisos 600). Un archivo enorme (> 16 KiB), corrupto, con otra versión o con campos de más se ignora con un aviso en el
 log; una carpeta guardada que ya no existe vuelve a la del sistema al arrancar (con aviso). Las credenciales **nunca llegan a disco**: viven en
@@ -1837,7 +1845,7 @@ Transporte: WebSocket con mensajes JSON de texto. Tamaño máximo de mensaje: 1 
   nunca en logs. Comparación en tiempo constante.
 
 Métodos de la fase 1 (terminal; los `agent.*` de la F2 se describen en «Agentes»): `auth` (solo como primer mensaje; el daemon lo resuelve antes de despachar), `daemon.info`, `daemon.shutdown` (apagado limpio; solo clientes autenticados), `snapshot`, `events.subscribe`,
-`workspace.{list,create,rename,close}`, `tab.{create,close,focus,move,rename}`,
+`workspace.{list,create,rename,setCwd,close}` (`workspace.setCwd { workspaceId, cwd: ruta | null }` cambia o quita la carpeta del espacio y publica `workspace.changed`; la carpeta de `create` y de `setCwd` sigue la «Regla de carpetas» de «Ajustes en caliente»), `tab.{create,close,focus,move,rename}`,
 `history.{list,read}` (ver «Historial de los proveedores (F4.3)»), `limits.status` y el evento `limits.updated` (ver «Límites de uso de los proveedores (F4.4)»), `pane.{split,close,focus,resize,swap}` y `viewer.open` (`pane.split` admite `kind: 'viewer'` y `path`; los `fs.{stat,read}` están en «Archivos y visor (F4.1)»; `pane.resize` admite dos formas: `{ paneId, delta }`, la frontera de un panel con su hermano directo, y `{ tabId, path, index, delta }`, la frontera entre los hijos `index` e `index+1` del split al que lleva `path`; camino ≤ 64 niveles, delta en [-1, 1], mínimo 5 % por panel; camino inexistente o que no apunta a un split → `NOT_FOUND`), `terminal.{spawn,write,resize,read,kill}`.
 Eventos: `layout.changed`, `workspace.changed`, `terminal.output`, `terminal.exit`, `pane.title`, `pane.attention`,
 `client.resync` (contrapresión, ver "Servidor del daemon"); de la F2: `agent.block`, `agent.delta`, `agent.status`, `agent.session`.
@@ -1985,6 +1993,20 @@ Implementación de la F1.6 (`apps/web/src`):
   `Alt+Shift+D` / `Alt+Shift+S` dividir a la derecha / abajo, `Alt+flechas` mover el foco, `Ctrl+RePág/AvPág` (o
   `Alt+RePág/AvPág`) cambiar de pestaña, `Alt+1..9`, `Ctrl+Shift+F` buscar, `Ctrl+Shift+P` o `?` ayuda. Una
   `Ctrl+<letra>` sin más modificadores siempre va a la terminal.
+  El mapa guarda nombres de `KeyboardEvent.key`; para mostrarlos (ayuda, bienvenida, títulos, franjas) pasan por
+  `shortcuts/key-label.ts`, que los rotula como un teclado español: `Mayús`, `←/→/↑/↓`, `RePág/AvPág`, `Esc`, y la serie
+  `Alt+1…9`. La ayuda añade las teclas fijas que no están en el mapa: `Alt+Mayús+↓/↑` (pendientes del agente), `Esc`
+  (interrumpir desde el redactor), `F2` (renombrar) y `Alt+←` del visor.
+- **Cerrar con agentes en marcha:** cerrar un panel, una pestaña o un espacio (botón, menú o `Alt+Shift+W`) en el que
+  algún agente está `working` o `needs-input` pide confirmación (`ui.confirm` + `ConfirmDialog`, foco en «Cancelar», Esc
+  = no). Las terminales no preguntan: el daemon no sabe si la shell tiene un proceso hijo vivo.
+- **Carpeta de los espacios:** «+» de la barra lateral abre un formulario con la carpeta opcional (vacía = la
+  predeterminada); cada espacio enseña su carpeta debajo del nombre y se cambia o se quita en su sitio
+  (`workspace.setCwd`). El rechazo del daemon sale junto al campo (`role="alert"`, `aria-invalid`).
+- **«Atrás» en el visor:** cada visor tiene una pila en el cliente (`viewer/history.ts`, tope 50) que sigue los cambios
+  de `viewerPath` del estado (de un enlace, un agente o la terminal; volver no apila). Botón en la barra del visor y
+  `Alt+←` con el foco dentro de un visor que tenga archivos anteriores (entonces el atajo global de mover el foco a la
+  izquierda cede).
 - **Divisores:** todos son arrastrables (también el central de una 2×2 y los de subárboles anidados) y manejables con
   las flechas (Mayús = paso grande). Cada uno envía `pane.resize` por camino de nodo (`{ tabId, path, index, delta }`);
   `aria-valuenow` es la posición del divisor dentro de su split. No hay estado optimista: el árbol que se pinta es
@@ -2016,6 +2038,11 @@ Implementación de la F1.6 (`apps/web/src`):
 Un panel con `kind: 'agent'` pinta `AgentPanel` (`apps/web/src/agent/`) en lugar de una terminal. Se crea desde la
 interfaz con el icono de chispa en la barra de pestañas o `Alt+Shift+A` (`tab.create` + `pane.split { kind: 'agent' }` + cerrar el panel
 inicial, igual que la CLI) y con el mismo icono en la cabecera de un panel o `Alt+Shift+E` (divide el panel con un agente).
+
+Los fallos de las órdenes del panel y de la sesión (`agent.send`, `agent.respond`, `agent.renew`, una resincronización que
+falla…) salen en un aviso `role="alert"` dentro del panel, sobre el redactor, que solo se cierra con su «×»; ya no van al aviso
+global que desaparece a los 6 s. Un rechazo de la carpeta al crear la sesión sale junto al campo «Carpeta». En un panel estrecho
+(≤ 560 px, `NARROW_MAX_WIDTH`) las fichas del redactor se pliegan tras «Opciones de la sesión».
 
 - **Estado.** `AgentPaneModel` (uno por panel, en `AppModel.agents`, liberado al cerrarse el panel) envuelve a
   `AgentDocument`: abre la sesión de `pane.agentSessionId` con el cliente actual (el documento se recompone solo
