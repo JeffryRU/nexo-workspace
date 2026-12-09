@@ -83,3 +83,9 @@
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
+
+/* «Atrás» sin archivos anteriores: atenuado y sin cursor de enlace. */
+.viewer-back:disabled {
+  opacity: var(--opacity-dim);
+  cursor: default;
+}

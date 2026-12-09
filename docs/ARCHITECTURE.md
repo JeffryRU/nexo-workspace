@@ -2042,7 +2042,8 @@ inicial, igual que la CLI) y con el mismo icono en la cabecera de un panel o `Al
 Los fallos de las órdenes del panel y de la sesión (`agent.send`, `agent.respond`, `agent.renew`, una resincronización que
 falla…) salen en un aviso `role="alert"` dentro del panel, sobre el redactor, que solo se cierra con su «×»; ya no van al aviso
 global que desaparece a los 6 s. Un rechazo de la carpeta al crear la sesión sale junto al campo «Carpeta». En un panel estrecho
-(≤ 560 px, `NARROW_MAX_WIDTH`) las fichas del redactor se pliegan tras «Opciones de la sesión».
+(≤ 560 px, `NARROW_MAX_WIDTH`) la fila del redactor deja el proveedor y pliega modelo, esfuerzo, permisos y carpeta tras
+«Opciones de la sesión».
 
 - **Estado.** `AgentPaneModel` (uno por panel, en `AppModel.agents`, liberado al cerrarse el panel) envuelve a
   `AgentDocument`: abre la sesión de `pane.agentSessionId` con el cliente actual (el documento se recompone solo

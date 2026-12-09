@@ -15,9 +15,8 @@ import type { MarkdownEnv } from '../agent/markdown-env.ts'
 import { useModel } from '../app/model.tsx'
 import { es, format } from '../i18n/es.ts'
 import { formatBytes } from '../i18n/numbers.ts'
-import { Markdown } from '../ui/lazy-panels.tsx'
 import { keyLabel } from '../shortcuts/key-label.ts'
-import { Icon } from '../ui/Icon.tsx'
+import { Markdown } from '../ui/lazy-panels.tsx'
 import {
   decodeText,
   imageBlobType,
@@ -172,16 +171,17 @@ export function ViewerPane(props: {
         {(path) => (
           <>
             <div class="viewer-bar">
+              {/* Con texto y una flecha tipográfica, como «Recargar»: el visor no pinta SVG propio junto al contenido. */}
               <button
                 type="button"
-                class="icon-button"
+                class="text-button viewer-back"
                 title={`${es.viewer.back} (${keyLabel('Alt+ArrowLeft')})`}
                 aria-label={es.viewer.back}
                 aria-keyshortcuts="Alt+ArrowLeft"
                 disabled={!canGoBack()}
                 onClick={() => void goBack()}
               >
-                <Icon name="arrow-left" />
+                <span aria-hidden="true">←</span> {es.viewer.back}
               </button>
               <span class="viewer-path ellipsis" title={path()}>
                 {path()}

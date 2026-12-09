@@ -52,7 +52,7 @@ export function createCompact(
 
 /**
  * Anchura (px) del panel del agente por debajo de la cual las fichas del redactor (proveedor, modelo, esfuerzo,
- * permisos y carpeta) no caben en una fila y se pliegan tras «Opciones de la sesión».
+ * permisos y carpeta) no caben en una fila: queda el proveedor y lo demás se pliega tras «Opciones de la sesión».
  */
 export const NARROW_MAX_WIDTH = 560
 

@@ -270,19 +270,19 @@ describe('panel estrecho: fichas plegadas tras «Opciones de la sesión» (#13)'
     expect(h.container.querySelector('input[aria-label="Carpeta"]')).not.toBeNull()
   })
 
-  it('estrecho: solo el botón y el proveedor; el botón abre y Esc cierra devolviendo el foco', async () => {
+  it('estrecho: el proveedor y el botón; el botón abre lo demás y Esc lo cierra devolviendo el foco', async () => {
     const h = await mountAgent({ withSession: false })
     resizePanel(800, NARROW_MAX_WIDTH)
     await settle()
     const button = toggle(h.container) as HTMLButtonElement
     expect(button.getAttribute('aria-expanded')).toBe('false')
-    expect(h.container.querySelector('select[aria-label="Proveedor"]')).toBeNull()
+    expect(h.container.querySelector('.chips select[aria-label="Proveedor"]')).not.toBeNull()
+    expect(h.container.querySelector('select[aria-label="Permisos"]')).toBeNull()
     expect(h.container.querySelector('input[aria-label="Carpeta"]')).toBeNull()
     fireEvent.click(button)
     await settle()
     expect(button.getAttribute('aria-expanded')).toBe('true')
     const panel = document.getElementById(button.getAttribute('aria-controls') ?? '')
-    expect(panel?.querySelector('select[aria-label="Proveedor"]')).not.toBeNull()
     expect(panel?.querySelector('select[aria-label="Permisos"]')).not.toBeNull()
     const cwd = panel?.querySelector('input[aria-label="Carpeta"]') as HTMLInputElement
     expect(cwd).not.toBeNull()

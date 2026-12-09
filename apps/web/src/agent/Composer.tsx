@@ -21,9 +21,14 @@ export type ProvidersState = {
   retry: () => void
 }
 
-/** Nombre legible de un esfuerzo; los que no conocemos se muestran tal cual. */
-const effortName = (value: string): string =>
-  (es.agent.effortNames as Readonly<Record<string, string>>)[value] ?? value
+/**
+ * Nombre legible de un esfuerzo; los que no conocemos se muestran tal cual. Solo claves propias: un proveedor que
+ * anuncie `constructor` o `toString` no debe sacar una función del prototipo.
+ */
+export const effortName = (value: string): string => {
+  const names = es.agent.effortNames as Readonly<Record<string, string>>
+  return Object.hasOwn(names, value) ? (names[value] ?? value) : value
+}
 
 /** Aviso de un proveedor no disponible: el motivo ya suele nombrarlo, así que no se repite el nombre. */
 export function unavailableNote(p: Pick<ProviderInfo, 'name' | 'reason'>): string {
@@ -356,7 +361,8 @@ export function Composer(props: {
       </>
     )
 
-  // Panel estrecho y sin sesión: todas las fichas tras «Opciones de la sesión»; en la fila queda el proveedor elegido.
+  // Panel estrecho y sin sesión: en la fila quedan el proveedor (la elección principal, con los no disponibles y su
+  // motivo) y «Opciones de la sesión», que abre modelo, esfuerzo, permisos y carpeta.
   const optionsToggle = () => (
     <button
       ref={moreButton}
@@ -374,21 +380,11 @@ export function Composer(props: {
   const newChips = () =>
     narrow() ? (
       <>
-        {optionsToggle()}
-        <Show
-          when={provider()}
-          fallback={
-            <Show when={all().length > 0}>
-              <span class="chip error">{es.agent.noProviders}</span>
-            </Show>
-          }
-        >
-          {(p) => (
-            <span class="chip fixed ellipsis" title={es.agent.chipProvider}>
-              {p().name}
-            </span>
-          )}
+        <Show when={all().length > 0}>{providerSelect()}</Show>
+        <Show when={provider() === undefined}>
+          <span class="chip error">{es.agent.noProviders}</span>
         </Show>
+        <Show when={provider()}>{optionsToggle()}</Show>
       </>
     ) : compact() ? (
       <>
@@ -480,12 +476,9 @@ export function Composer(props: {
           }}
         >
           <legend class="sr-only">{narrow() ? es.agent.options : es.agent.moreOptions}</legend>
-          <Show when={narrow()}>
-            <Show when={all().length > 0}>{providerSelect()}</Show>
-            <Show when={provider()}>
-              {modelSelect()}
-              {modeSelect()}
-            </Show>
+          <Show when={narrow() && provider() !== undefined}>
+            {modelSelect()}
+            {modeSelect()}
           </Show>
           <Show when={provider()}>
             {effortSelect()}

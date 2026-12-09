@@ -390,12 +390,12 @@ test.describe('accesibilidad (#94)', () => {
       const selected = async () =>
         app.locator('button[role="tab"][aria-selected="true"]').getAttribute('title')
 
-      // Cada combinación que muestra la ayuda sale de DEFAULT_KEYMAP: se comprueba que la ayuda las lista.
+      // Cada combinación que muestra la ayuda sale de DEFAULT_KEYMAP, rotulada como un teclado español.
       await app.keyboard.press('Control+Shift+P')
       const help = dialog(app, 'Atajos de teclado')
       await expect(help).toBeVisible()
-      for (const keys of ['Alt+Shift+T', 'Alt+Shift+A', 'Ctrl+Shift+F', 'Alt+1'])
-        await expect(help).toContainText(keys.replace(/\+/g, '+'))
+      for (const keys of ['Alt+Mayús+T', 'Alt+Mayús+A', 'Ctrl+Mayús+F', 'Alt+1…9'])
+        await expect(help).toContainText(keys)
       await app.keyboard.press('Escape')
 
       await app.keyboard.press('Alt+1')
