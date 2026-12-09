@@ -18,6 +18,7 @@ export {
   boundedBytes,
   DisplayText,
   FORBIDDEN_KEYS,
+  fitsUtf8Bytes,
   hasLoneSurrogate,
   lineText,
   sanitizeBodyText,

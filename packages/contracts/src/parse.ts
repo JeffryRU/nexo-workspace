@@ -4,7 +4,7 @@ import type { ErrorBody, ErrorCode } from './errors.ts'
 import { type EventName, events, type TypedEvent } from './events.ts'
 import { LIMITS } from './limits.ts'
 import { type MethodName, type MethodResult, methods, type TypedRequest } from './methods.ts'
-import { utf8ByteLength } from './text.ts'
+import { fitsUtf8Bytes } from './text.ts'
 
 export type ParseFailure = {
   ok: false
@@ -45,8 +45,8 @@ function safeId(value: unknown): string | undefined {
 function readJson(text: unknown, options: ParseOptions | undefined): ParseResult<unknown> {
   if (typeof text !== 'string') return fail('INVALID_PARAMS', 'el mensaje debe ser texto')
   const max = options?.maxBytes ?? LIMITS.maxMessageBytes
-  // UTF-8 usa como mínimo 1 byte por unidad UTF-16, así que length > max ya excede el tope.
-  if (text.length > max || utf8ByteLength(text) > max) {
+  // Solo se cuentan los bytes si la longitud no lo decide (ver `fitsUtf8Bytes`).
+  if (!fitsUtf8Bytes(text, max)) {
     return fail('PAYLOAD_TOO_LARGE', `el mensaje supera ${max} bytes`)
   }
   try {
