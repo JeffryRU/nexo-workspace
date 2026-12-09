@@ -598,6 +598,14 @@ select.chip {
   overflow: hidden;
   white-space: nowrap;
 }
+/* Panel estrecho: «Opciones de la sesión» abre las fichas plegadas. */
+.chip-options {
+  flex: none;
+  min-height: var(--hit);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-sm);
+  padding: 0 var(--space-4) 0 var(--space-3);
+}
 .chip.error {
   color: var(--danger);
 }

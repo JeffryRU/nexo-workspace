@@ -47,16 +47,42 @@ export function createCompact(
   element: () => HTMLElement | undefined,
   max = COMPACT_MAX_HEIGHT,
 ): Accessor<boolean> {
-  const [compact, setCompact] = createSignal(false)
+  return observeAtMost(element, 'height', max)
+}
+
+/**
+ * Anchura (px) del panel del agente por debajo de la cual las fichas del redactor (proveedor, modelo, esfuerzo,
+ * permisos y carpeta) no caben en una fila y se pliegan tras «Opciones de la sesión».
+ */
+export const NARROW_MAX_WIDTH = 560
+
+/** ¿Es el panel estrecho? Lo provee `AgentPanel`; fuera de él es «no». */
+export const NarrowContext = createContext<Accessor<boolean>>(() => false)
+export const useNarrow = (): Accessor<boolean> => useContext(NarrowContext)
+
+/** Como `createCompact`, con la anchura. */
+export function createNarrow(
+  element: () => HTMLElement | undefined,
+  max = NARROW_MAX_WIDTH,
+): Accessor<boolean> {
+  return observeAtMost(element, 'width', max)
+}
+
+function observeAtMost(
+  element: () => HTMLElement | undefined,
+  dimension: 'width' | 'height',
+  max: number,
+): Accessor<boolean> {
+  const [below, setBelow] = createSignal(false)
   onMount(() => {
     const el = element()
     if (el === undefined || typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver((entries) => {
-      const height = entries[entries.length - 1]?.contentRect.height ?? 0
-      if (height > 0) setCompact(height <= max)
+      const size = entries[entries.length - 1]?.contentRect[dimension] ?? 0
+      if (size > 0) setBelow(size <= max)
     })
     observer.observe(el)
     onCleanup(() => observer.disconnect())
   })
-  return compact
+  return below
 }

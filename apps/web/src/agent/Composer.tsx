@@ -11,7 +11,7 @@ import {
 } from 'solid-js'
 import { es, format } from '../i18n/es.ts'
 import { Icon } from '../ui/Icon.tsx'
-import { COMPOSER_MAX_ROWS, COMPOSER_MAX_ROWS_COMPACT, useCompact } from './compact.ts'
+import { COMPOSER_MAX_ROWS, COMPOSER_MAX_ROWS_COMPACT, useCompact, useNarrow } from './compact.ts'
 import type { AgentPaneModel } from './pane-model.ts'
 
 export type ProvidersState = {
@@ -65,6 +65,9 @@ export function Composer(props: {
   const m = props.model
   let area!: HTMLTextAreaElement
   const compact = useCompact()
+  const narrow = useNarrow()
+  /** Fichas plegadas: en un panel bajo (compacto) o estrecho. */
+  const folded = () => compact() || narrow()
   const moreId = createUniqueId()
 
   const all = () => props.providers.providers
@@ -308,7 +311,7 @@ export function Composer(props: {
   }
 
   const sessionChips = () =>
-    compact() ? (
+    folded() ? (
       <>
         <span class="chip fixed ellipsis chip-summary" title={summaryTitle()}>
           {summary()}
@@ -353,9 +356,41 @@ export function Composer(props: {
       </>
     )
 
+  // Panel estrecho y sin sesión: todas las fichas tras «Opciones de la sesión»; en la fila queda el proveedor elegido.
+  const optionsToggle = () => (
+    <button
+      ref={moreButton}
+      type="button"
+      class="text-button chip-options"
+      aria-expanded={more()}
+      aria-controls={moreId}
+      onClick={() => setMore((v) => !v)}
+    >
+      <Icon name={more() ? 'chevron-down' : 'chevron-right'} />
+      {es.agent.options}
+    </button>
+  )
   // Sin sesión en modo compacto: proveedor, modelo y permisos en la fila; esfuerzo, carpeta y avisos tras «⋯».
   const newChips = () =>
-    compact() ? (
+    narrow() ? (
+      <>
+        {optionsToggle()}
+        <Show
+          when={provider()}
+          fallback={
+            <Show when={all().length > 0}>
+              <span class="chip error">{es.agent.noProviders}</span>
+            </Show>
+          }
+        >
+          {(p) => (
+            <span class="chip fixed ellipsis" title={es.agent.chipProvider}>
+              {p().name}
+            </span>
+          )}
+        </Show>
+      </>
+    ) : compact() ? (
       <>
         <Show when={all().length > 0}>{providerSelect()}</Show>
         <Show when={provider() === undefined}>
@@ -432,7 +467,7 @@ export function Composer(props: {
         </Show>
         {props.trailing}
       </fieldset>
-      <Show when={compact() && !hasSession() && more()}>
+      <Show when={folded() && !hasSession() && more()}>
         <fieldset
           id={moreId}
           class="chips chips-more"
@@ -444,10 +479,19 @@ export function Composer(props: {
             }
           }}
         >
-          <legend class="sr-only">{es.agent.moreOptions}</legend>
-          {effortSelect()}
-          {cwdInput()}
-          {cwdError()}
+          <legend class="sr-only">{narrow() ? es.agent.options : es.agent.moreOptions}</legend>
+          <Show when={narrow()}>
+            <Show when={all().length > 0}>{providerSelect()}</Show>
+            <Show when={provider()}>
+              {modelSelect()}
+              {modeSelect()}
+            </Show>
+          </Show>
+          <Show when={provider()}>
+            {effortSelect()}
+            {cwdInput()}
+            {cwdError()}
+          </Show>
           {unavailableNotes()}
         </fieldset>
       </Show>
