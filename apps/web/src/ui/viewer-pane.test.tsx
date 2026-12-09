@@ -234,3 +234,72 @@ describe('Markdown del visor: enlaces e imágenes', () => {
     expect(app.container.querySelector('img')).toBeNull()
   })
 })
+
+describe('«Atrás» en el visor', () => {
+  const moveTo = (client: FakeClient, path: string, seq: number) => {
+    const tab = mkTab('t1', ['p1'])
+    client.emit(
+      'layout.changed',
+      {
+        workspaceId: 'w1',
+        tabId: 't1',
+        layout: tab.layout,
+        panes: [mkPane('p1', { kind: 'viewer', title: 'visor', viewerPath: path })],
+        focusedPaneId: 'p1',
+      },
+      seq,
+    )
+  }
+
+  it('el botón vuelve al archivo anterior y Alt+← también, sin mover el foco de panel', async () => {
+    const { app, client } = await mountViewer({
+      '/work/docs/LEEME.md': md('# Uno'),
+      '/work/docs/guia.md': md('# Dos'),
+    })
+    const back = await until(() =>
+      app.container.querySelector<HTMLButtonElement>('.viewer-bar button[aria-label="Atrás"]'),
+    )
+    expect(back.disabled).toBe(true)
+    expect(back.getAttribute('aria-keyshortcuts')).toBe('Alt+ArrowLeft')
+    expect(back.title).toBe('Atrás (Alt+←)')
+    moveTo(client, '/work/docs/guia.md', 10)
+    await until(() => !back.disabled)
+    fireEvent.click(back)
+    await until(() => client.callsOf('viewer.open').length === 1)
+    expect(client.callsOf('viewer.open')[0]?.params).toEqual({
+      paneId: 'p1',
+      path: '/work/docs/LEEME.md',
+    })
+    // La vuelta no se apila: tras llegar a LEEME no queda nada atrás.
+    moveTo(client, '/work/docs/LEEME.md', 11)
+    await until(() => back.disabled)
+
+    moveTo(client, '/work/docs/guia.md', 12)
+    await until(() => !back.disabled)
+    const body = app.container.querySelector('.viewer-body') as HTMLElement
+    body.focus()
+    fireEvent.keyDown(body, { key: 'ArrowLeft', code: 'ArrowLeft', altKey: true })
+    await until(() => client.callsOf('viewer.open').length === 2)
+    expect(client.callsOf('viewer.open')[1]?.params).toMatchObject({ path: '/work/docs/LEEME.md' })
+    expect(client.callsOf('pane.focus')).toHaveLength(0)
+  })
+
+  it('adversarial: si el daemon rechaza la vuelta, el archivo sigue en la pila', async () => {
+    const { app, client } = await mountViewer({ '/work/docs/LEEME.md': md('# Uno') })
+    client.handlers.set('viewer.open', () => {
+      throw new Error('fuera del espacio')
+    })
+    moveTo(client, '/work/docs/otro.md', 10)
+    const back = await until(() =>
+      app.container.querySelector<HTMLButtonElement>(
+        '.viewer-bar button[aria-label="Atrás"]:not([disabled])',
+      ),
+    )
+    fireEvent.click(back)
+    await until(() => client.callsOf('viewer.open').length === 1)
+    await tick()
+    await tick()
+    expect(back.disabled).toBe(false)
+    expect(app.container.querySelector('.toast')?.textContent).toContain('fuera del espacio')
+  })
+})

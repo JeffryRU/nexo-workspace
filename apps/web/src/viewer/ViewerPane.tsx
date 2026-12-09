@@ -16,6 +16,8 @@ import { useModel } from '../app/model.tsx'
 import { es, format } from '../i18n/es.ts'
 import { formatBytes } from '../i18n/numbers.ts'
 import { Markdown } from '../ui/lazy-panels.tsx'
+import { keyLabel } from '../shortcuts/key-label.ts'
+import { Icon } from '../ui/Icon.tsx'
 import {
   decodeText,
   imageBlobType,
@@ -29,6 +31,13 @@ import { basename, dirname } from './paths.ts'
 import type { PdfLoader } from './pdf.ts'
 import { chunkLines } from './text-chunks.ts'
 import './viewer.css'
+
+/** Alt+← sin otros modificadores: «Atrás» en el visor. */
+export function isBackKey(
+  e: Pick<KeyboardEvent, 'key' | 'altKey' | 'ctrlKey' | 'shiftKey' | 'metaKey'>,
+) {
+  return e.key === 'ArrowLeft' && e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey
+}
 
 /** Imágenes de un Markdown: más grandes que esto no se cargan dentro del texto. */
 const MAX_INLINE_IMAGE_BYTES = 8 * 1024 * 1024
@@ -121,17 +130,59 @@ export function ViewerPane(props: {
     }
   })
 
+  const canGoBack = () => app.viewerHistory.canGoBack(props.paneId)
+  const goBack = async () => {
+    const previous = app.viewerHistory.back(props.paneId)
+    if (previous === undefined) return
+    const client = app.agentClient()
+    try {
+      if (client === undefined) throw new Error(es.status.offline)
+      await client.call('viewer.open', { paneId: props.paneId, path: previous })
+    } catch (error) {
+      app.viewerHistory.restore(props.paneId, previous)
+      app.ui.showError(
+        format(es.errors.generic, {
+          message: error instanceof Error ? error.message : String(error),
+        }),
+      )
+    }
+  }
+
   const errorMessage = () => {
     const e = file.error as unknown
     return e instanceof Error ? e.message : String(e)
   }
 
   return (
-    <div class="viewer" data-testid="viewer" aria-busy={file.loading}>
+    // biome-ignore lint/a11y/noStaticElementInteractions: recoge Alt+← («Atrás») dentro del visor
+    <div
+      class="viewer"
+      data-testid="viewer"
+      data-can-go-back={canGoBack() ? 'true' : undefined}
+      aria-busy={file.loading}
+      onKeyDown={(e) => {
+        if (isBackKey(e) && canGoBack()) {
+          e.preventDefault()
+          e.stopPropagation()
+          void goBack()
+        }
+      }}
+    >
       <Show when={props.path} fallback={<p class="viewer-notice">{es.viewer.noFile}</p>}>
         {(path) => (
           <>
             <div class="viewer-bar">
+              <button
+                type="button"
+                class="icon-button"
+                title={`${es.viewer.back} (${keyLabel('Alt+ArrowLeft')})`}
+                aria-label={es.viewer.back}
+                aria-keyshortcuts="Alt+ArrowLeft"
+                disabled={!canGoBack()}
+                onClick={() => void goBack()}
+              >
+                <Icon name="arrow-left" />
+              </button>
               <span class="viewer-path ellipsis" title={path()}>
                 {path()}
               </span>

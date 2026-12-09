@@ -100,6 +100,9 @@ export function installShortcuts(
       (el.matches('input, textarea, select') || (el as HTMLElement).isContentEditable)
     const action = matchShortcut(e, model.ui.keymap, { inTerminal, inEditable })
     if (action === undefined) return
+    // Dentro de un visor con archivos anteriores, Alt+← es «Atrás» (como en un navegador): lo atiende el visor.
+    if (action === 'pane.focus-left' && el?.closest('.viewer[data-can-go-back="true"]') != null)
+      return
     e.preventDefault()
     e.stopPropagation()
     runShortcut(action, model)
