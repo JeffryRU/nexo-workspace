@@ -1,7 +1,7 @@
 import type { HistoryProject, HistorySession } from '@nexo/contracts'
 import { createEffect, createMemo, createSignal, For, Show, untrack } from 'solid-js'
 import { AgentModelContext, BlockView, estimateHeight } from '../agent/blocks.tsx'
-import { MarkdownEnvContext } from '../agent/markdown.tsx'
+import { MarkdownEnvContext } from '../agent/markdown-env.ts'
 import { VirtualList, type VirtualListApi } from '../agent/VirtualList.tsx'
 import '../agent/agent.css'
 import { useModel } from '../app/model.tsx'

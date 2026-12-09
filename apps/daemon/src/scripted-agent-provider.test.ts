@@ -54,6 +54,17 @@ describe('ScriptedAgentProvider', () => {
     expect(huge.events.filter((e) => e.type === 'block-end')).toHaveLength(9000)
   })
 
+  it('markdown n emite un único bloque de Markdown en n trozos, acotado a 1 000', async () => {
+    const { events } = await collect('markdown 12')
+    expect(events.filter((e) => e.type === 'block-delta')).toHaveLength(12)
+    const end = events.find((e) => e.type === 'block-end') as { block: { text: string } }
+    expect(end.block.text).toContain('**negrita**')
+    expect(end.block.text).toContain('- [ ] tarea 0')
+    expect(end.block.text).toContain('```ts')
+    const huge = await collect('markdown 99999999', 0)
+    expect(huge.events.filter((e) => e.type === 'block-delta')).toHaveLength(1000)
+  })
+
   it('charla n emite n párrafos de 10 trozos', async () => {
     const { events } = await collect('charla 3')
     expect(events.filter((e) => e.type === 'block-end')).toHaveLength(3)

@@ -1,6 +1,5 @@
 import { Lexer, type Token, type Tokens } from 'marked'
 import {
-  createContext,
   createMemo,
   createResource,
   For,
@@ -14,22 +13,10 @@ import { Dynamic } from 'solid-js/web'
 import { es } from '../i18n/es.ts'
 import { watchScroll } from '../ui/scroll-region.ts'
 import { classifyHref } from '../viewer/paths.ts'
+import { type MarkdownEnv, MarkdownEnvContext } from './markdown-env.ts'
 import { safeHref } from './safe-url.ts'
 
-/**
- * Entorno opcional del Markdown (F4.2): con él, los enlaces a archivos locales se abren en el visor y, si trae
- * `loadImage`, las imágenes locales se leen por `fs.read` (nunca se pide nada a la red). Sin entorno, solo
- * se admiten enlaces absolutos `http(s)`/`mailto` y no hay imágenes.
- */
-export type MarkdownEnv = {
-  /** Carpeta contra la que se resuelven las rutas relativas. */
-  baseDir: string | undefined
-  openFile(path: string): void
-  /** URL local (`blob:`) de la imagen en `path`, o `undefined` si no se puede mostrar. */
-  loadImage?(path: string): Promise<string | undefined>
-}
-
-export const MarkdownEnvContext = createContext<MarkdownEnv | undefined>(undefined)
+export { type MarkdownEnv, MarkdownEnvContext } from './markdown-env.ts'
 
 /**
  * Markdown seguro. `marked` solo se usa como analizador (`Lexer.lex`): las fichas se convierten en nodos de
@@ -94,21 +81,43 @@ export function splitChunks(text: string): { text: string; fenced: boolean }[] {
   return chunks
 }
 
-export function parseMarkdown(text: string): MarkdownTokens {
+/**
+ * Fichas ya analizadas de cada trozo, por su texto. Mientras una respuesta llega por streaming solo cambia el
+ * último trozo: los demás se reutilizan sin volver a pasar por `Lexer.lex` (con 120 KB, de ~85 ms por
+ * actualización a lo que cuesta el último trozo). Solo guarda los trozos del último análisis.
+ */
+export type ChunkCache = Map<string, Token[]>
+
+function lexChunk(chunk: { text: string; fenced: boolean }): Token[] {
+  if (!chunk.fenced && chunk.text.length > MAX_CHUNK_CHARS) {
+    return [{ type: 'plain', raw: chunk.text, text: chunk.text }]
+  }
+  return Lexer.lex(chunk.text, { gfm: true, breaks: false })
+}
+
+export function parseMarkdown(text: string, cache?: ChunkCache): MarkdownTokens {
   if (text.length > MAX_MARKDOWN_CHARS) return { tokens: [], failed: true }
   try {
     if (text.length <= FULL_PARSE_CHARS) {
+      cache?.clear()
       return { tokens: Lexer.lex(text, { gfm: true, breaks: false }), failed: false }
     }
     const tokens: Token[] = []
+    const used: ChunkCache = new Map()
     for (const chunk of splitChunks(text)) {
-      if (!chunk.fenced && chunk.text.length > MAX_CHUNK_CHARS) {
-        tokens.push({ type: 'plain', raw: chunk.text, text: chunk.text })
-      } else tokens.push(...Lexer.lex(chunk.text, { gfm: true, breaks: false }))
+      const key = `${chunk.fenced ? 'f' : 'p'}${chunk.text}`
+      const lexed = used.get(key) ?? cache?.get(key) ?? lexChunk(chunk)
+      used.set(key, lexed)
+      for (const t of lexed) tokens.push(t)
+    }
+    if (cache !== undefined) {
+      cache.clear()
+      for (const [key, value] of used) cache.set(key, value)
     }
     return { tokens, failed: false }
   } catch {
     // Anidamiento extremo (RangeError) u otro fallo: se muestra como texto plano.
+    cache?.clear()
     return { tokens: [], failed: true }
   }
 }
@@ -118,8 +127,9 @@ export function Markdown(props: { text: string; env?: MarkdownEnv }) {
   const env = () => props.env ?? inherited
   // Los bloques cuyo texto no cambió conservan su ficha (y por tanto su DOM): al llegar texto solo se repinta el final.
   let known = new Map<string, Token>()
+  const chunks: ChunkCache = new Map()
   const parsed = createMemo((): MarkdownTokens => {
-    const p = parseMarkdown(props.text)
+    const p = parseMarkdown(props.text, chunks)
     if (p.failed) return p
     const next = new Map<string, Token>()
     const tokens = p.tokens.map((t) => {

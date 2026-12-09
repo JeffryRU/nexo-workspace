@@ -25,6 +25,8 @@ import {
  * - `charla [n]`: n párrafos cortos (20 por omisión, hasta 5 000) de 10 trozos cada uno: una conversación larga y continua, sin
  *   un único bloque enorme (a diferencia de `lento 10000`).
  * - `bloques [n]`: n bloques de texto completos (100 por omisión, hasta 9 000) para documentos largos.
+ * - `markdown [n]`: una sola respuesta larga en Markdown (párrafos, listas y código) de n trozos (120 por omisión, hasta
+ *   1 000) cada `chunkMs`: el texto crece en streaming hasta ~n × 330 caracteres.
  * - `memoria`: responde con el bloque de memoria con el que se abrió la sesión (`ninguna` si no lo hubo).
  * - cualquier otro: `Eco: <texto>`.
  */
@@ -190,6 +192,15 @@ export class ScriptedSession implements AgentProviderSession {
       const n = Math.min(10_000, Math.max(1, Number(text.split(/\s+/)[1] ?? 30) || 30))
       await this.#text(
         Array.from({ length: n }, () => 'palabra '),
+        epoch,
+        this.#chunkMs,
+      )
+      return
+    }
+    if (word === 'markdown') {
+      const n = Math.min(1000, Math.max(1, Number(text.split(/\s+/)[1] ?? 120) || 120))
+      await this.#text(
+        Array.from({ length: n }, (_, i) => markdownPart(i)),
         epoch,
         this.#chunkMs,
       )
@@ -396,4 +407,15 @@ export class ScriptedAgentProvider implements AgentProviderPort {
     this.sessions.push(session)
     return session
   }
+}
+
+/** Trozo `i` de la respuesta `markdown`: un párrafo con formato y, de vez en cuando, una lista o código. */
+function markdownPart(i: number): string {
+  const lf = String.fromCharCode(10)
+  const para = `Párrafo ${i} con **negrita**, \`código\` y un [enlace](https://example.com/${i}) para el analizador.`
+  if (i % 5 === 0)
+    return `${para}${lf}${lf}- uno${lf}- dos con *énfasis*${lf}- [ ] tarea ${i}${lf}${lf}`
+  if (i % 9 === 0)
+    return `${para}${lf}${lf}\`\`\`ts${lf}const x = ${i}${lf}console.log(x)${lf}\`\`\`${lf}${lf}`
+  return `${para}${lf}${lf}`
 }

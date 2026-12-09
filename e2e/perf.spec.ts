@@ -459,6 +459,49 @@ test('desplazamiento fluido en un documento de 5 000 bloques', async ({ stack, a
   expect(frames.p95).toBeLessThan(SCROLL_FRAME_P95_MS)
 })
 
+// Respuesta larga en streaming (~115 KB de Markdown en 1 000 trozos): ningún fotograma se bloquea analizando de nuevo
+// todo el texto en cada delta (el Markdown solo vuelve a analizar el último trozo).
+const MARKDOWN_PARTS = Number(process.env.NEXO_PERF_MD_PARTS ?? '1000')
+
+test('respuesta larga de Markdown en streaming sin tareas largas', async ({ stack, app }) => {
+  await stack.newTab('base', EMITTER)
+  await app.goto(stack.url())
+  await expect(app.getByRole('tab')).toHaveCount(1)
+  await openAgent(app)
+  await say(app, 'hola')
+  await expect(visiblePanel(app).locator('.usage')).toHaveCount(1)
+  await app.evaluate(() => {
+    const w = globalThis as unknown as { __md?: { longs: number[] } }
+    w.__md = { longs: [] }
+    const md = w.__md
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) md.longs.push(e.duration)
+    }).observe({ type: 'longtask' })
+  })
+  const t0 = Date.now()
+  await say(app, `markdown ${MARKDOWN_PARTS}`)
+  // El documento es virtual: el uso del primer turno puede salir de la ventana, así que se espera al último párrafo.
+  await expect(visiblePanel(app).getByText(`Párrafo ${MARKDOWN_PARTS - 1} con`)).toBeVisible({
+    timeout: 120_000,
+  })
+  const elapsedMs = Date.now() - t0
+  const longs = await app.evaluate(
+    () => (globalThis as unknown as { __md?: { longs: number[] } }).__md?.longs ?? [],
+  )
+  const longest = Math.round(Math.max(0, ...longs))
+  const result = {
+    parts: MARKDOWN_PARTS,
+    elapsedMs,
+    limitLongTaskMs: LONGTASK_MAX_MS,
+    longTasks: longs.length,
+    longTaskTotalMs: Math.round(longs.reduce((a, b) => a + b, 0)),
+    longestTaskMs: longest,
+  }
+  save('agent-markdown-streaming', result)
+  console.log(`markdown en streaming: ${JSON.stringify(result)}`)
+  expect(longest).toBeLessThan(LONGTASK_MAX_MS)
+})
+
 test('cambiar de pestaña con agentes activos emitiendo: p95 < 16 ms', async ({ stack, app }) => {
   test.setTimeout(420_000)
   const AGENTS = 4
