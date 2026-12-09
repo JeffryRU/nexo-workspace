@@ -370,7 +370,7 @@ describe('panel de agente: redactor', () => {
       session: { model: 'm1', effort: 'high', permissionMode: 'plan', cwd: '/proyecto' },
     })
     const chips = [...h.container.querySelectorAll('.chip.fixed')].map((c) => c.textContent)
-    expect(chips).toEqual(['Proveedor falso', 'Modelo uno', 'high', 'Solo planificar', '/proyecto'])
+    expect(chips).toEqual(['Proveedor falso', 'Modelo uno', 'Alto', 'Solo planificar', '/proyecto'])
     expect(h.container.querySelectorAll('select.chip')).toHaveLength(0)
   })
 

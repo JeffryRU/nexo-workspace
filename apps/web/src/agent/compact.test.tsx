@@ -201,7 +201,7 @@ describe('modo compacto: panel de agente', () => {
     resizePanel(300)
     await settle()
     const summary = h.container.querySelector('.chip-summary')
-    expect(summary?.textContent).toBe('Proveedor falso · Modelo uno · low')
+    expect(summary?.textContent).toBe('Proveedor falso · Modelo uno · Bajo')
     expect(summary?.getAttribute('title')).toContain('Modelo: Modelo uno')
     const folder = h.container.querySelector('.chip-icon[role="img"]')
     expect(folder?.getAttribute('aria-label')).toBe('Carpeta: /work/proyecto')
