@@ -61,7 +61,7 @@ export function Dialog(props: {
   // (`onEscape={paso ? a : b}`) no crea un memo sin dueño en cada pulsación.
   const onEscape = createMemo(() => props.onEscape)
   const onClose = createMemo(() => props.onClose)
-  const escape = () => (onEscape() ?? onClose())()
+  const runEscape = () => (onEscape() ?? onClose())()
   // Si el foco se sale de la caja (cae al documento al deshabilitarse el botón que lo tenía, o se pulsa fuera), el
   // teclado debe seguir funcionando: Esc cierra y Tab vuelve a la caja.
   const onWindowKey = (e: KeyboardEvent) => {
@@ -72,7 +72,7 @@ export function Dialog(props: {
     if (e.key === 'Escape') {
       e.preventDefault()
       e.stopPropagation()
-      escape()
+      runEscape()
     } else if (e.key === 'Tab') {
       e.preventDefault()
       box.focus()
@@ -109,7 +109,7 @@ export function Dialog(props: {
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
             e.stopPropagation()
-            escape()
+            runEscape()
           } else trapTab(box, e)
         }}
       >
