@@ -55,7 +55,7 @@ describe('requireFolder (adversarial y propiedades)', () => {
   it('cambios de carpeta a la vez dejan una carpeta válida y un aviso por cambio aplicado', async () => {
     const valid = new Set(['/a', '/b', '/c'])
     const isDirectory = async (path: string) => {
-      await new Promise((r) => setTimeout(r, Math.random() * 5))
+      for (let i = Math.floor(Math.random() * 8); i > 0; i--) await Promise.resolve()
       return valid.has(path)
     }
     const h = createHarness({ isDirectory })
