@@ -36,6 +36,16 @@ export const es = {
     hide: 'Ocultar espacios',
     closeMenu: 'Cerrar el menú de espacios',
     drawerLabel: 'Menú de espacios',
+    newWorkspaceFolder: 'Carpeta del espacio nuevo (opcional)',
+    create: 'Crear',
+    save: 'Guardar',
+    changeFolder: 'Cambiar la carpeta del espacio',
+    folderDefault: 'Carpeta predeterminada',
+    folderPlaceholder: 'Ruta absoluta, p. ej. /home/ana/proyecto',
+    folderHint:
+      'Las terminales y los agentes nuevos del espacio empiezan aquí. Vacío: la carpeta predeterminada de Ajustes.',
+    folderClear: 'Quitar carpeta',
+    folderCancel: 'Cancelar',
   },
   stage: { label: 'Área de trabajo' },
   welcome: {

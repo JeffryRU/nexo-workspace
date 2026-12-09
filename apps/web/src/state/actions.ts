@@ -48,6 +48,10 @@ export function chunkText(data: string, maxChars: number): string[] {
 /** `terminal.write` admite 64 KiB UTF-8: 16 000 unidades UTF-16 caben siempre (≤ 4 bytes cada par). */
 const WRITE_CHUNK_CHARS = 16_000
 
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
 export type Actions = ReturnType<typeof createActions>
 
 /** Órdenes del usuario hacia el daemon. Todas pasan por `@nexo/client`, que valida con zod. */
@@ -98,6 +102,44 @@ export function createActions(deps: {
       if (created === undefined) return
       ui.setActiveWorkspaceId(created.workspace.id)
       await run((c) => c.call('tab.create', { workspaceId: created.workspace.id }))
+    },
+
+    /**
+     * Espacio nuevo con carpeta opcional, desde el formulario de la barra lateral. Devuelve el motivo del fallo (para
+     * mostrarlo junto al campo, no en un aviso lejano) o `undefined` si se creó.
+     */
+    async newWorkspaceIn(cwd: string | undefined): Promise<string | undefined> {
+      const client = deps.client()
+      if (client === undefined) return es.status.offline
+      const n = store.snapshot().workspaces.length + 1
+      const name = `${es.sidebar.workspaceDefaultName} ${n}`
+      let created: { workspace: { id: WorkspaceId } }
+      try {
+        created = await client.call('workspace.create', {
+          name,
+          ...(cwd === undefined ? {} : { cwd }),
+        })
+      } catch (error) {
+        return errorText(error)
+      }
+      ui.setActiveWorkspaceId(created.workspace.id)
+      await run((c) => c.call('tab.create', { workspaceId: created.workspace.id }))
+      return undefined
+    },
+
+    /** Cambia (o quita, con `null`) la carpeta de un espacio. Devuelve el motivo del fallo o `undefined`. */
+    async setWorkspaceCwd(
+      workspaceId: WorkspaceId,
+      cwd: string | null,
+    ): Promise<string | undefined> {
+      const client = deps.client()
+      if (client === undefined) return es.status.offline
+      try {
+        await client.call('workspace.setCwd', { workspaceId, cwd })
+        return undefined
+      } catch (error) {
+        return errorText(error)
+      }
     },
 
     /** Primer arranque: un espacio nuevo cuya primera pestaña es un agente (sin dejar una terminal de más). */

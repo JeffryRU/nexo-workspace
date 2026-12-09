@@ -56,6 +56,9 @@ describe('barra lateral', () => {
     const { getByLabelText, client } = await mountApp(snapshotOf([]))
     client.handlers.set('workspace.create', () => ({ workspace: mkWorkspace('nuevo') }))
     fireEvent.click(getByLabelText('Nuevo espacio'))
+    // «+» abre el formulario con la carpeta opcional; Intro con el campo vacío crea el espacio sin carpeta.
+    const form = getByLabelText('Carpeta del espacio nuevo (opcional)', { selector: 'form' })
+    fireEvent.submit(form)
     await tick()
     await tick()
     expect(client.callsOf('workspace.create')[0]?.params).toEqual({ name: 'Espacio 1' })

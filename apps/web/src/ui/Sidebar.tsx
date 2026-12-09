@@ -1,14 +1,17 @@
-import { For, Show } from 'solid-js'
+import { createSignal, For, Show } from 'solid-js'
 import { useModel } from '../app/model.tsx'
 import { es } from '../i18n/es.ts'
 import { activeTabOf } from '../state/store.ts'
 import { Icon } from './Icon.tsx'
 import { AttentionCount, AttentionDot, InlineEdit, useCurrentWorkspaceId } from './parts.tsx'
+import { FolderField } from './WorkspaceFolder.tsx'
 import './Sidebar.css'
 
 export function Sidebar(props: { onClose?: () => void }) {
   const { store, ui, actions, attention } = useModel()
   const current = useCurrentWorkspaceId()
+  // «+» abre el formulario de espacio nuevo (carpeta opcional); Intro con el campo vacío lo crea sin carpeta.
+  const [creating, setCreating] = createSignal(false)
 
   return (
     <nav class="sidebar" aria-label={es.sidebar.label}>
@@ -19,7 +22,8 @@ export function Sidebar(props: { onClose?: () => void }) {
           class="icon-button"
           title={es.sidebar.newWorkspace}
           aria-label={es.sidebar.newWorkspace}
-          onClick={() => void actions.newWorkspace()}
+          aria-expanded={creating()}
+          onClick={() => setCreating(true)}
         >
           <Icon name="plus" />
         </button>
@@ -37,8 +41,22 @@ export function Sidebar(props: { onClose?: () => void }) {
           )}
         </Show>
       </header>
+      <Show when={creating()}>
+        <div class="ws-create">
+          <FolderField
+            label={es.sidebar.newWorkspaceFolder}
+            submitLabel={es.sidebar.create}
+            onSubmit={async (cwd) => {
+              const failure = await actions.newWorkspaceIn(cwd)
+              if (failure === undefined) setCreating(false)
+              return failure
+            }}
+            onCancel={() => setCreating(false)}
+          />
+        </div>
+      </Show>
       <Show
-        when={store.state.workspaces.length > 0}
+        when={store.state.workspaces.length > 0 || creating()}
         fallback={
           <div class="sidebar-empty">
             <p class="sidebar-empty-title">{es.sidebar.empty}</p>
@@ -87,6 +105,42 @@ export function Sidebar(props: { onClose?: () => void }) {
                     <Icon name="x" />
                   </button>
                 </div>
+                <Show
+                  when={ui.editing() === `wsdir:${w.id}`}
+                  fallback={
+                    <button
+                      type="button"
+                      class="ws-folder"
+                      title={w.cwd ?? es.sidebar.folderDefault}
+                      aria-label={`${es.sidebar.changeFolder}: ${w.cwd ?? es.sidebar.folderDefault}`}
+                      onClick={() => ui.setEditing(`wsdir:${w.id}`)}
+                    >
+                      <Icon name="folder" />
+                      <span class="ellipsis">{w.cwd ?? es.sidebar.folderDefault}</span>
+                    </button>
+                  }
+                >
+                  <FolderField
+                    label={`${es.sidebar.changeFolder}: ${w.name}`}
+                    {...(w.cwd === undefined ? {} : { initial: w.cwd })}
+                    submitLabel={es.sidebar.save}
+                    onSubmit={async (cwd) => {
+                      const failure = await actions.setWorkspaceCwd(w.id, cwd ?? null)
+                      if (failure === undefined) ui.setEditing(undefined)
+                      return failure
+                    }}
+                    {...(w.cwd === undefined
+                      ? {}
+                      : {
+                          onClear: async () => {
+                            const failure = await actions.setWorkspaceCwd(w.id, null)
+                            if (failure === undefined) ui.setEditing(undefined)
+                            return failure
+                          },
+                        })}
+                    onCancel={() => ui.setEditing(undefined)}
+                  />
+                </Show>
                 <ul class="tab-list">
                   <For each={w.tabs}>
                     {(t) => (
