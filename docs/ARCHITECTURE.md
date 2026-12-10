@@ -56,6 +56,7 @@ packages/contracts   esquemas zod del protocolo y del dominio compartido (sin de
 packages/core        dominio + casos de uso + puertos (interfaces). Sin Node, sin I/O.
         ▲
 packages/jsonrpc     JSON-RPC 2.0 por líneas (puro, sin Node): lo usan los adaptadores de Codex y ACP
+packages/adapter-kit piezas comunes de los adaptadores de proveedores (con Node): redactor, texto, procesos, stderr
         ▲
 packages/adapters/*  implementan los puertos: pty-node, pty-host, provider-claude, provider-codex, provider-acp,
                      provider-antigravity, provider-ollama, store-memory-fs, summarizer-ollama, store-fs, notifier, fs-sandbox, ...
@@ -70,6 +71,8 @@ apps/*               raíces de composición: daemon (une core + adaptadores), w
 - `adapters/*` importan `core` y `contracts` (y, los que hablan JSON-RPC, `jsonrpc`); nunca otro adaptador ni una app.
 - `jsonrpc` es puro: sin `node:*`, solo `zod`; solo lo importan los adaptadores (`jsonrpc-puro` y `jsonrpc-solo-adaptadores` en
   `tools/depcruise/rules.mjs`).
+- `adapter-kit` puede usar `node:*` (lanza procesos) pero del repo solo importa `contracts`, y solo lo importan los
+  adaptadores (`adapter-kit-solo-contracts` y `adapter-kit-solo-adaptadores`). Ver «Paquete común de los adaptadores».
 - `apps/*` importan lo que necesiten; ninguna app importa a otra.
 - `packages/client` (SDK tipado del protocolo) lo usan `web`, `cli` y `mcp`; solo importa `contracts`. Su núcleo
   funciona en navegador/WebView y Node (sin `node:*`); lo específico de Node vive en el subpath
@@ -496,8 +499,8 @@ que haya en el entorno del daemon (se le pasa una copia de `process.env`):
 `@anthropic-ai/claude-agent-sdk-<plataforma>` que trae el SDK, o `pathToClaudeCodeExecutable`); no hace llamadas de red
 ni comprueba credenciales. Un fallo de credenciales (`authentication_failed`, `Invalid API key`, `Please run /login`...,
 también cuando el proceso muere con ese mensaje en stderr) se muestra como un bloque `error` en español que nombra las
-dos opciones. Los logs y errores pasan por un redactor de secretos propio del adaptador (`redact.ts`; el del daemon vive
-en `apps/`): tacha los valores literales de las variables sensibles del entorno (`*KEY*`, `*TOKEN*`...) y los patrones
+dos opciones. Los logs y errores pasan por el redactor de secretos de los adaptadores (`createSecretRedactor` de
+`@nexo/adapter-kit`; el del daemon vive en `apps/`): tacha los valores literales de las variables sensibles del entorno (`*KEY*`, `*TOKEN*`...) y los patrones
 habituales (`sk-...`, `Bearer ...`, JWT), y el mismo valor literal se tacha del texto del agente (mejor esfuerzo: un
 secreto partido entre dos deltas no se detecta).
 
@@ -617,10 +620,11 @@ notificación `initialized`; las notificaciones son `item/started`, `item/comple
 
 **Capas.** (1) `translator.ts` + `items.ts` + `approvals.ts`: traducción pura de notificaciones y solicitudes a
 `ProviderEvent` (máquina de estados sin E/S). (2) `@nexo/jsonrpc` (ver abajo). (3) `process.ts`: lanza `codex app-server`
-con `spawn(cmd, args[])` sin shell, con stdout y stderr como texto; es una interfaz pequeña (`CodexLauncher`) para poder
-probar con un proceso falso. En POSIX el proceso encabeza su propio grupo (`detached`) y cerrarlo señala al grupo entero
-(`SIGTERM` y, tras el plazo de gracia, `SIGKILL`), así que los comandos que lanzó el agente no quedan huérfanos; el adaptador ACP
-hace lo mismo. (4) `client.ts`: une proceso y conexión (guarda el final de stderr, redactado). (5)
+con `spawnTextProcess` de `@nexo/adapter-kit` (`spawn(cmd, args[])` sin shell, stdout y stderr como texto); es una interfaz
+pequeña (`CodexLauncher`) para poder probar con un proceso falso. En POSIX el proceso encabeza su propio grupo (`detached`) y
+cerrarlo señala al grupo entero (`SIGTERM` y, tras el plazo de gracia, `SIGKILL`); en Windows se termina el árbol con
+`taskkill /T /F`. Así los comandos que lanzó el agente no quedan huérfanos; los adaptadores ACP y Antigravity hacen lo mismo
+(es el mismo código). (4) `client.ts`: une proceso y conexión (guarda el final de stderr, redactado, con `StderrTail`). (5)
 `session.ts`: hilo, turnos, aprobaciones, interrupción, muerte del proceso. (6) `provider.ts`: validación,
 disponibilidad y capacidades. (7) `resolve.ts`: resuelve el ejecutable.
 
@@ -739,6 +743,28 @@ cuando se cierra, y la conexión escribe líneas con `write(línea)`.
 Pruebas: unitarias, propiedades con fast-check (el resultado no depende de cómo se parta el flujo; cada solicitud recibe
 su respuesta en cualquier orden; basura arbitraria nunca lanza) y adversariales (`connection.adversarial.test.ts`).
 
+#### Paquete común de los adaptadores (`packages/adapter-kit`)
+
+Lo que los adaptadores de proveedores repetían igual, en un solo sitio. A diferencia de `jsonrpc`, **puede usar `node:*`**
+(lanza procesos), pero del repo solo importa `contracts`, y solo lo importan los adaptadores (reglas
+`adapter-kit-solo-contracts` y `adapter-kit-solo-adaptadores` de dependency-cruiser). No es un adaptador: no implementa
+ningún puerto.
+
+| Pieza                                                     | Qué hace                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Lo usan                         |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------- |
+| `createSecretRedactor`                                    | Tacha los valores literales de las variables sensibles del entorno, los patrones habituales (`sk-...`, `Bearer ...`, JWT...) y, si se le pasa `live`, credenciales que cambian en caliente (Claude). `redactEnv` enmascara un entorno para mostrarlo                                                                                                                                                                                                               | Claude, Codex, ACP, Antigravity |
+| `line`, `body`, `splitDelta`, `TextCarry`, `truncateUtf8` | Texto válido para el contrato: una línea sin control y con tope, cuerpo saneado con tope en bytes, deltas partidos sin romper caracteres, trozos que acaban a mitad de un par sustituto                                                                                                                                                                                                                                                                            | todos los proveedores           |
+| `spawnTextProcess`                                        | `spawn(cmd, args[])` sin shell, stdio como texto UTF-8. En POSIX el hijo encabeza su grupo (`detached`) y las señales van al grupo entero; en Windows se termina el árbol con `taskkill /T /F`. `interrupt` (SIGINT) y `kill` (cierra stdin y SIGTERM) programan un `SIGKILL` al grupo tras el plazo de gracia, también si el hijo ya salió y un nieto sigue vivo. El fin llega una vez: por `close` o, si un nieto retiene las tuberías, 500 ms después de `exit` | Codex, ACP, Antigravity         |
+| `StderrTail`                                              | Guarda los últimos 4 KiB de stderr y lleva las primeras 100 líneas al log (`debug`), redactadas y recortadas                                                                                                                                                                                                                                                                                                                                                       | Codex, ACP, Antigravity         |
+
+Cada adaptador conserva su interfaz pequeña de proceso (`CodexLauncher`, `AgentLauncher`, `AgyLauncher`) para probar con
+procesos falsos; solo la implementación real es común. No se unificaron `client.ts` ni `session.ts`: la lógica de sesión de
+cada protocolo es distinta, y lo común (la cola de stderr) ya está en `StderrTail`. `resolve.ts` (buscar el ejecutable en el
+`PATH`) sigue duplicado en Codex, ACP y Antigravity. Pruebas: unitarias, propiedades (un secreto literal nunca sobrevive,
+esté donde esté; los textos no dependen de cómo se partan) y adversariales (un secreto que contiene a otro, ReDoS,
+`__proto__`, cientos de credenciales; nietos que ignoran `SIGTERM` o retienen las tuberías, stdin cerrado por el hijo,
+8 MiB por stdin, UTF-8 partido).
+
 ### Proveedor ACP (F3.3)
 
 `packages/adapters/provider-acp` (`createAcpProvider({ agent: { id, name, command, args, env? }, env, log })`) implementa
@@ -758,8 +784,8 @@ marcado como obsoleto en su `config.ts`; la documentación actual de Gemini CLI 
 
 **Capas.** (1) `translator.ts` + `permissions.ts` + `diff.ts`: traducción pura de `session/update` y de
 `session/request_permission` a `ProviderEvent`. (2) `@nexo/jsonrpc`. (3) `process.ts`: `spawn(cmd, args[])` sin shell, con una
-interfaz pequeña (`AgentLauncher`) para probar con un proceso falso. (4) `client.ts`: proceso + conexión (guarda el final de
-stderr, redactado) y el `initialize`. (5) `session.ts`: sesión, turnos, permisos, interrupción, muerte del proceso. (6)
+interfaz pequeña (`AgentLauncher`) para probar con un proceso falso; envuelve `spawnTextProcess` de `@nexo/adapter-kit`. (4)
+`client.ts`: proceso + conexión (guarda el final de stderr, redactado, con `StderrTail`) y el `initialize`. (5) `session.ts`: sesión, turnos, permisos, interrupción, muerte del proceso. (6)
 `provider.ts`: validación, disponibilidad, capacidades y modos. (7) `resolve.ts`: resuelve el ejecutable. (8) `config.ts`:
 `NEXO_ACP_AGENTS`.
 
@@ -853,9 +879,8 @@ La interfaz no cambia: el selector lista `agent.providers`. Un valor inválido h
 
 **Limitaciones.** Un proceso por sesión (`warmup: false`). Sin `fs` ni `terminal` para el agente (capacidades en falso), sin
 elicitation, sin imágenes ni audio, sin `session/resume`, `session/list` ni `session/close`, sin `plan_removed`, sin niveles de
-esfuerzo. Una línea JSON-RPC de más de 32 MiB se descarta (se informa en el log y el turno sigue). La duplicación de `text.ts`,
-`redact.ts` y `process.ts` con `provider-codex` es deliberada (así ya lo hacen Claude, Codex y Ollama: un adaptador no importa a
-otro); si crece, se moverá a un paquete puro común (`packages/adapter-kit`), lo que exige reglas nuevas en dependency-cruiser.
+esfuerzo. Una línea JSON-RPC de más de 32 MiB se descarta (se informa en el log y el turno sigue). El texto, el redactor y la
+gestión del proceso vienen de `@nexo/adapter-kit` (ver «Paquete común de los adaptadores»); `resolve.ts` sigue duplicado.
 
 **Probar de verdad.** `NEXO_LIVE_ACP=1 pnpm --filter @nexo/adapter-provider-acp test:live` (usa la sesión del usuario en el agente,
 por omisión Gemini CLI, y consume cuota; `NEXO_LIVE_ACP_COMMAND` y `NEXO_LIVE_ACP_ARGS` cambian el agente). No corre en el CI. Las
@@ -963,7 +988,8 @@ sesión por ti.»), o falla por otra causa. Una lista de modelos ilegible no imp
 
 **Limitaciones.** Un proceso nuevo por turno (arranque de `agy` en cada mensaje; sin `warmup`); sin imágenes; el nombre de las
 herramientas y la ruta de los archivos son supuestos hasta la prueba en vivo; sin `--json-schema`; las líneas de stdout de más de 8 MiB
-se descartan. `text.ts`, `redact.ts`, `resolve.ts` y `process.ts` se duplican de `provider-codex` (deliberado, igual que los demás).
+se descartan. El texto, el redactor y la gestión del proceso vienen de `@nexo/adapter-kit`; `resolve.ts` se duplica de
+`provider-codex` (deliberado: un adaptador no importa a otro).
 
 **Probar de verdad.** `NEXO_LIVE_AGY=1 pnpm --filter @nexo/adapter-provider-antigravity test:live` (usa la sesión del usuario en `agy` y
 consume cuota; comprueba la lista de modelos, un turno `plan`, que la ficha es un UUID y que `--conversation` reanuda). No corre en el CI.
