@@ -193,6 +193,7 @@ export const es = {
     closed: 'La sesión se cerró. Cierra el panel o abre uno nuevo.',
     jumpToEnd: 'Ir al final',
     truncated: 'Contenido recortado por su tamaño.',
+    compacted: 'Contenido antiguo recortado para ahorrar memoria: la sesión es muy larga.',
     hiddenLines: '… {count} líneas anteriores ocultas',
     reasoning: 'Razonamiento',
     thinking: 'Pensando…',

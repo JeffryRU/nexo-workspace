@@ -181,6 +181,16 @@ describe('AgentSession y capacidades', () => {
     expect(AgentSession.safeParse({ ...session, model: 'llama3.2:3b' }).success).toBe(true)
     expect(AgentSession.safeParse({ ...session, model: 'con espacio' }).success).toBe(false)
   })
+  it('compactedBelow es opcional, entero y no pasa del tope de bloques', () => {
+    expect(AgentSession.parse({ ...session, compactedBelow: 0 }).compactedBelow).toBe(0)
+    expect(AgentSession.safeParse({ ...session, compactedBelow: 9_990 }).success).toBe(true)
+    expect(
+      AgentSession.safeParse({ ...session, compactedBelow: LIMITS.maxBlocksPerSession }).success,
+    ).toBe(true)
+    for (const bad of [-1, 1.5, LIMITS.maxBlocksPerSession + 1, '3', null]) {
+      expect(AgentSession.safeParse({ ...session, compactedBelow: bad }).success).toBe(false)
+    }
+  })
   it('valida las capacidades', () => {
     const caps = {
       models: [{ id: 'm' }],

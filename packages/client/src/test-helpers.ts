@@ -1,4 +1,5 @@
 import { type AgentSession, AgentSessionId, type Block, BlockId, PaneId } from '@nexo/contracts'
+import type { AgentDocumentClient } from './agent-document.ts'
 import type { Transport } from './transport.ts'
 
 export type Request = { v: 1; id: string; method: string; params: unknown }
@@ -153,4 +154,45 @@ export function snapshotServer(server: FakeServer, blocks: () => Block[], pageLe
     }
   }
   return requests
+}
+
+type Handler = (data: never) => void
+
+/** Cliente mínimo: `call` lo decide la prueba (sin `onResult`, como un cliente que no lo soporta) y los eventos se empujan a mano. */
+export function fakeClient(
+  snapshot: (from: number) => { blocks: Block[]; nextIndex: number | null; session?: AgentSession },
+) {
+  const handlers = new Map<string, Set<Handler>>()
+  const calls: number[] = []
+  let failNext: Error | undefined
+  const client = {
+    async call(_method: string, params: { fromIndex?: number }) {
+      const from = params.fromIndex ?? 0
+      calls.push(from)
+      if (failNext !== undefined) {
+        const e = failNext
+        failNext = undefined
+        throw e
+      }
+      const r = snapshot(from)
+      return { session: r.session ?? session(), blocks: r.blocks, nextIndex: r.nextIndex }
+    },
+    on: (event: string, handler: Handler) => {
+      const set = handlers.get(event) ?? new Set<Handler>()
+      handlers.set(event, set)
+      set.add(handler)
+      return () => set.delete(handler)
+    },
+  } as unknown as AgentDocumentClient
+  const emit = (event: string, data: unknown) => {
+    for (const h of [...(handlers.get(event) ?? [])]) h(data as never)
+  }
+  return {
+    client,
+    emit,
+    calls,
+    fail: (e: Error) => {
+      failNext = e
+    },
+  }
 }

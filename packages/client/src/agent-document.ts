@@ -95,6 +95,18 @@ export class AgentDocument {
   /** Índice desde el que hay que volver a sincronizar cuando termine la actual. */
   #again: number | undefined
   #running: Promise<void> | undefined
+  /**
+   * `compactedBelow` del daemon que este documento ya refleja: por debajo, los bloques cerrados que el daemon
+   * compactó ya llegaron compactados (por `agent.block` o en una página).
+   */
+  #compacted = 0
+  /** Mayor `compactedBelow` visto en las páginas de la sincronización en curso. */
+  #pageCompacted = 0
+  /**
+   * Tras un `resync` del cliente se pudieron perder `agent.block` de compactación: hasta terminar de sincronizar,
+   * un `agent.session` en vivo no basta para dar por recibidos los bloques compactados.
+   */
+  #compactStale = false
 
   private constructor(
     client: AgentDocumentClient,
@@ -200,7 +212,9 @@ export class AgentDocument {
       c.on('agent.status', (data) => this.#onStatus(data)),
       c.on('agent.session', (data) => this.#onSession(data)),
       c.on('resync', () => {
-        if (!this.#removed) this.#request(this.#resyncFrom())
+        if (this.#removed) return
+        this.#compactStale = true
+        this.#request(this.#resyncFrom())
       }),
     )
   }
@@ -209,7 +223,8 @@ export class AgentDocument {
    * Desde dónde releer tras un `resync` (reconexión, hueco de `seq` o contrapresión). Por contrato, un bloque de un
    * turno anterior al último solo cambia si sigue abierto (texto sin completar, acción en curso, permiso o pregunta
    * pendiente): todo lo anterior al primer bloque abierto, al primero del último turno conocido o al primer hueco ya
-   * está consolidado y no se vuelve a pedir.
+   * está consolidado y no se vuelve a pedir. La compactación del daemon (que sí cambia bloques viejos) la cubre
+   * `#applyPage`: si la sesión trae un `compactedBelow` mayor que el conocido, se relee desde el conocido.
    */
   #resyncFrom(): number {
     let from = this.#firstMissing()
@@ -294,6 +309,10 @@ export class AgentDocument {
     }
     if (data.session.id !== this.sessionId || this.#removed) return
     this.#session = data.session
+    // En vivo y sin eventos perdidos, los `agent.block` de la compactación llegaron antes que esta sesión.
+    if (!this.#compactStale) {
+      this.#compacted = Math.max(this.#compacted, data.session.compactedBelow ?? 0)
+    }
     this.#emit({ type: 'session', session: data.session })
   }
 
@@ -309,11 +328,15 @@ export class AgentDocument {
     }
     const run = (async () => {
       let from: number | undefined = fromIndex
+      this.#pageCompacted = 0
       while (from !== undefined && !this.#disposed && !this.#removed) {
         this.#again = undefined
         await this.#pages(from)
         from = this.#again
       }
+      // Las páginas cubrieron desde el `compactedBelow` conocido (o se volvió a pedir desde él): ya está al día.
+      this.#compacted = Math.max(this.#compacted, this.#pageCompacted)
+      this.#compactStale = false
     })()
     this.#running = run
     const done = () => {
@@ -375,6 +398,12 @@ export class AgentDocument {
     }
     this.#session = result.session
     this.#emit({ type: 'session', session: result.session })
+    const compacted = result.session.compactedBelow ?? 0
+    if (compacted > this.#compacted && this.#syncFrom > this.#compacted) {
+      // El daemon compactó bloques que esta sincronización no relee: los que tenemos pueden ser la copia completa.
+      this.#again = Math.min(this.#again ?? Number.POSITIVE_INFINITY, this.#compacted)
+    }
+    this.#pageCompacted = Math.max(this.#pageCompacted, compacted)
     let previous = wanted - 1
     for (const block of result.blocks) {
       // Páginas fuera de orden o repetidas: el servidor no cumple el contrato.

@@ -223,7 +223,9 @@ y Ollama (F3) se traducen a los mismos bloques y eventos. Los esquemas viven en 
 ### AgentSession
 
 `{ id, provider, providerSessionId?, resumedFrom?, paneId, title?, model?, effort?, permissionMode, cwd, status, turn,
-blockCount, createdAt, updatedAt }`. `resumedFrom` (opcional, aditivo) es la ficha de la sesión del historial de la que viene una
+blockCount, compactedBelow?, createdAt, updatedAt }`. `compactedBelow` (opcional, aditivo) es el índice por debajo del cual el
+daemon puede haber compactado bloques cerrados para no pasar del presupuesto de contenido de la sesión (ver «Presupuesto de contenido» en
+AgentService); falta mientras no se ha compactado nada. `resumedFrom` (opcional, aditivo) es la ficha de la sesión del historial de la que viene una
 sesión reanudada con `agent.create { resume }`: la interfaz la lee con `history.read` para pintar la conversación previa. `provider`, `model`, `effort` y `providerSessionId` son cadenas abiertas con
 forma acotada (para que un proveedor nuevo no cambie el contrato); lo que acepta cada uno lo declara su
 `ProviderCapabilities`. `permissionMode` sí es un enum normalizado: `ask`, `accept-edits`, `plan`, `bypass` (cada
@@ -260,7 +262,8 @@ proveedor. Los esquemas de agentes son estrictos: una clave extra o `__proto__` 
 
 **Límites** (`LIMITS`): texto de bloque, salida y diff 128 KiB (bytes UTF-8); entrada de acción y detalle de permiso
 16 KiB; delta 32 KiB; 10 000 bloques por sesión; 64 sesiones por daemon; 200 bloques por página de
-`agent.snapshot`; 16 opciones, 4 preguntas, 256 entradas de plan. Un campo de 128 KiB con escapes JSON puede
+`agent.snapshot`; 16 opciones, 4 preguntas, 256 entradas de plan; 32 MiB de contenido por sesión
+(`maxSessionContentBytes`, ver «Presupuesto de contenido»). Un campo de 128 KiB con escapes JSON puede
 ocupar hasta 768 KiB, así que el daemon comprueba el tamaño serializado de cada `agent.block` contra
 `maxMessageBytes` antes de enviarlo y, si no cabe, recorta (`truncated: true`).
 
@@ -330,6 +333,11 @@ solo `exit`, y bloques abiertos con `block-start` antes de cualquier delta.
 `AgentService` (`packages/core/src/agent-service.ts`) implementa `AgentHandlers` (`service.handlers` va a
 `createDispatcher({ agents })`; el daemon lo compone en F2.4) y sale de puertos inyectados: proveedores, `EventBusPort`,
 `ClockPort`, `IdPort` (ahora con `agentSession()` y `block()`) y `AgentPaneDirectory` (lo implementa `LayoutService`).
+El servicio conserva el ciclo de vida, el documento y los eventos del proveedor, y reparte el resto en módulos de `core`
+sin cambiar su API: `agent-entry.ts` (estado de cada sesión y las operaciones que comparten los módulos),
+`agent-requests.ts` (permisos y preguntas: abrir, cancelar y `agent.respond`), `agent-renewal.ts` (estimación de contexto
+y renovación automática o manual), `agent-budget.ts` (presupuesto de contenido), `agent-block-fit.ts` (`fitBlock`) y
+`agent-text.ts` (textos y errores).
 
 **Ciclo de vida de la sesión.** `agent.create` valida el panel (`kind: 'agent'`, sin otra sesión viva) y reserva el
 cupo antes de abrir el proceso, de modo que las aperturas simultáneas no pasan de `maxAgentSessions` (`CONFLICT`); el
@@ -369,6 +377,20 @@ recontar el texto ni serializar la acción entera en cada delta, el servicio acu
 solo cuando la cota pasa del tamaño se serializa el bloque para decidir. Un `plan`
 con `markdown` y entradas enormes se recorta sin marca (el tipo no la tiene). `agent.snapshot` empaqueta bloques hasta
 ese presupuesto, así que puede devolver menos que `limit`, pero siempre al menos uno.
+
+**Presupuesto de contenido.** Cada sesión lleva la cuenta incremental de los bytes UTF-8 de su contenido (texto de
+`user`/`text`/`reasoning`, `input`, `output` y `diff.patch` de las acciones, `detail` de los permisos y `markdown` de los
+planes): por bloque y en total, con los bytes que ya devuelve `applyBlockDelta`, sin recontar nunca el documento
+(`stats().contentBytes`). Si el total pasa de `maxSessionContentBytes` (32 MiB; `maxSessionBytes` en la configuración solo
+puede bajarlo), `AgentBudget` compacta los bloques más antiguos hasta dejar la cuenta en 3/4 del presupuesto: los
+`text`, `reasoning` y `action` **cerrados** de más de 2 KiB se recortan a un prefijo de 2 KiB en total (sin partir
+caracteres; en una acción, repartido entre sus campos) y quedan `truncated: true`. No se tocan los bloques abiertos, los
+últimos 64 bloques ni los `user`, `plan` y `permission` (no tienen marca de recorte); un bloque que el cursor pasó abierto
+se compacta al cerrarse. Los índices, ids y el orden no cambian. Cada bloque compactado sale como `agent.block` y, al
+final de la pasada, un `agent.session` con el nuevo `compactedBelow` (el cursor solo avanza); `agent.snapshot` ya
+devuelve lo compactado. Es un objetivo, no un tope duro: lo abierto, lo reciente y los restos de 2 KiB pueden quedar por
+encima. La estimación de contexto para la renovación no baja por compactar (se suman los tokens recortados hasta la
+siguiente renovación).
 
 **Límites.** `maxAgentSessions` y `maxBlocksPerSession` dan `CONFLICT` (en `create` y en `send`). Las últimas
 `reservedBlocks` (8) posiciones solo las usan permisos, preguntas, errores y `usage`: los bloques ordinarios del
@@ -428,7 +450,10 @@ error); tras cualquier `resync` del cliente (reconexión, hueco de `seq` o contr
 primer hueco de `index`, el primer bloque del último turno conocido y el primer bloque aún abierto (texto o razonamiento sin
 `complete`, acción `pending`/`running`, permiso o pregunta `pending`), no desde el 0; `resync()` a mano sí relee todo. Se
 apoya en este **contrato del daemon**: un bloque de un turno anterior al último solo cambia si sigue abierto (al cerrar el
-turno, `AgentService` completa o da por fallido lo que el proveedor dejó abierto y suelta sus referencias). Cada página del snapshot se
+turno, `AgentService` completa o da por fallido lo que el proveedor dejó abierto y suelta sus referencias) o si lo compacta
+el presupuesto de contenido. Para esto último el documento recuerda el `compactedBelow` ya absorbido (por `agent.session`
+en directo o al terminar una relectura); si tras un `resync` la sesión trae uno mayor, vuelve a pedir desde el conocido para
+no quedarse con la copia completa de lo compactado. Cada página del snapshot se
 aplica de forma síncrona al llegar su respuesta (`CallOptions.onResult`), de modo que los eventos anteriores quedan
 reemplazados y los posteriores se aplican encima. El llamador debe haber hecho `client.subscribe()` antes. API:
 `blocks()`, `pending()`, `session`, `subscribe(listener)` (eventos `block`, `delta`, `session`, `status`, `removed`, `synced`,
@@ -1177,7 +1202,8 @@ cerrar las sesiones. Con `enabled: false` no escucha ni llama a nadie, pero `mem
 - **Disponibilidad.** Antes de trabajar comprueba `isAvailable()` (el resultado positivo vale 60 s). Si el resumidor no está disponible, o
   no hay ninguno configurado, la memoria queda en pausa con su motivo: nunca es un error fatal ni impide arrancar el daemon.
 - **Cancelación.** `stop()` aborta la llamada en curso (la `AbortSignal` llega al adaptador) y las esperas de reintento, y espera a que las
-  colas terminen; el daemon lo llama al apagarse. Tras `stop()` el servicio no vuelve a escuchar.
+  colas terminen; el daemon lo llama al apagarse. Tras `stop()` el servicio no vuelve a escuchar. El acceso al resumidor (disponibilidad,
+  pausa, espera cancelable y parada) vive en `SummarizerGate` (`packages/core/src/memory-summarizer-gate.ts`).
 - **Contabilidad.** Cada llamada suma en el proyecto (`ProjectMemory.usage`, persistente) y en memoria por papel (`roles.observer` y
   `roles.reflector`, desde que arrancó el daemon): llamadas, tokens de entrada y salida y costo, según lo que informe el resumidor.
 - **Seguridad.** El servicio solo entrega al resumidor la transcripción escapada y trata lo que devuelve como datos: pasa por
@@ -2116,7 +2142,8 @@ global que desaparece a los 6 s. Un rechazo de la carpeta al crear la sesión sa
   `ansi-fg-N`; 256 colores y 24 bits se consumen sin efecto); se descartan cursor, borrado, OSC (títulos, enlaces), DCS y todo
   control (salvo `\n` y `\t`); `\r` suelto reescribe la línea. Se pintan como mucho las últimas 1 500 líneas (y 2 000 de un diff).
   El diff unificado (`diff.ts`) se clasifica línea a línea (añadida, borrada, hunk, cabecera).
-- **Bloques.** `user` (burbuja de texto), `text` (Markdown, cursor mientras no está completo, aviso si está recortado), `reasoning`
+- **Bloques.** `user` (burbuja de texto), `text` (Markdown, cursor mientras no está completo, aviso si está recortado: «por su tamaño» o, si
+  está cerrado y por debajo de `compactedBelow`, «contenido antiguo recortado para ahorrar memoria»), `reasoning`
   (plegado), `action` (plegable: estado `pending`/`running`/`ok`/`error`, tipo, título, código de salida y duración; cuerpo con ruta,
   entrada, diff, salida), `permission` (opciones en línea: clic, teclas `1`-`9`, flechas/Inicio/Fin mueven el foco; resuelto muestra
   la opción elegida), `question` (radio o casillas, texto libre si se permite, validación con `validateAnswers` antes de habilitar
