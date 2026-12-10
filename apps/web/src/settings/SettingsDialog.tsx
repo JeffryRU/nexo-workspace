@@ -9,6 +9,12 @@ import { SETTINGS_KEY, useSettings } from './queries.ts'
 import './settings.css'
 
 const PROVIDERS_TIMEOUT_MS = 60_000
+/** «la de tu sistema (Windows)»: el nombre del sistema, nunca su id (`win32`); uno desconocido no se nombra. */
+export function systemSourceText(platform: SettingsView['platform']): string {
+  if (platform === 'other') return es.settings.sourceSystemOther
+  return format(es.settings.sourceSystem, { platform: es.settings.platformNames[platform] })
+}
+
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 /**
@@ -71,9 +77,7 @@ export function SettingsDialog() {
     if (canSave()) configure.mutate(trimmed())
   }
   const sourceText = (s: SettingsView) =>
-    s.defaultCwdSource === 'system'
-      ? format(es.settings.sourceSystem, { platform: s.platform })
-      : es.settings.sourceUser
+    s.defaultCwdSource === 'system' ? systemSourceText(s.platform) : es.settings.sourceUser
   const credential = (on: boolean) => (on ? es.settings.credentialSet : es.settings.credentialUnset)
 
   return (

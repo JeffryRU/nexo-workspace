@@ -465,6 +465,9 @@ export const es = {
     folderLabel: 'Carpeta predeterminada',
     folderCurrent: 'Ahora: {cwd}',
     sourceSystem: 'la de tu sistema ({platform})',
+    sourceSystemOther: 'la de tu sistema',
+    /** Nombre de cada sistema para las personas (el daemon manda el id de Node: `linux`, `win32`, `darwin`). */
+    platformNames: { linux: 'Linux', win32: 'Windows', darwin: 'macOS' },
     sourceUser: 'elegida por ti',
     save: 'Guardar',
     useSystem: 'Usar la del sistema',
