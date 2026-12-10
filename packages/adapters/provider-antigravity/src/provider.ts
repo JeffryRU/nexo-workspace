@@ -1,4 +1,5 @@
 import { statSync } from 'node:fs'
+import { createSecretRedactor, line } from '@nexo/adapter-kit'
 import {
   type ModelInfo,
   type PermissionMode,
@@ -17,7 +18,6 @@ import { AntigravityMemoryInjection } from './memory-injection.ts'
 import { parseModels } from './models.ts'
 import { type AgyLauncher, runAgy, spawnAgyProcess } from './process.ts'
 import { AGY_VERIFIED_VERSION } from './protocol.ts'
-import { createSecretRedactor } from './redact.ts'
 import { type AgyCommand, type ResolveFs, resolveAgyCommand } from './resolve.ts'
 import {
   AgySession,
@@ -26,7 +26,6 @@ import {
   PERMISSION_FLAGS,
   type SessionLimits,
 } from './session.ts'
-import { line } from './text.ts'
 
 /** Esfuerzos de `--effort` que usa Nexo (`agy` 1.5.17 admite además xhigh|max). */
 export const AGY_EFFORTS = ['low', 'medium', 'high'] as const

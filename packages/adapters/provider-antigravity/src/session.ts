@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { type LogEntry, type SecretRedactor, StderrTail } from '@nexo/adapter-kit'
 import { type PermissionMode, type ProviderEvent, Token } from '@nexo/contracts'
 import {
   AgentProviderError,
@@ -9,11 +10,10 @@ import {
 import { LineSplitter } from './lines.ts'
 import type { AgyLauncher, AgyProcess, ExitInfo } from './process.ts'
 import { userMessageLine } from './protocol.ts'
-import type { SecretRedactor } from './redact.ts'
 import type { AgyCommand } from './resolve.ts'
 import { AgyTranslator, classifyError, errorMessage } from './translator.ts'
 
-export type LogEntry = { level: 'debug' | 'info' | 'warn' | 'error'; message: string }
+export type { LogEntry }
 
 export type SessionLimits = {
   /** Sin ninguna salida de `agy` durante este tiempo el turno falla. */
@@ -59,8 +59,7 @@ type Turn = {
   interrupting: boolean
   done: boolean
   idle: ReturnType<typeof setTimeout> | undefined
-  stderr: string
-  stderrLogged: number
+  stderr: StderrTail
   splitter: LineSplitter
   exit: ExitInfo | undefined
   settled: Promise<void>
@@ -71,9 +70,6 @@ const delay = (ms: number) =>
   new Promise<void>((resolve) => {
     setTimeout(resolve, ms).unref()
   })
-
-const STDERR_TAIL = 4096
-const STDERR_LOG_LINES = 100
 
 /** Mensaje de la línea `AGY_ERROR: {...}` que `agy` escribe en stderr cuando un turno acaba por un fallo (exit 3). */
 export function agyErrorLine(stderr: string): string | undefined {
@@ -205,8 +201,7 @@ export class AgySession implements AgentProviderSession {
       interrupting: false,
       done: false,
       idle: undefined,
-      stderr: '',
-      stderrLogged: 0,
+      stderr: new StderrTail({ redact: (t) => this.#redactor.redact(t), log: this.#log }),
       splitter: new LineSplitter({
         maxLength: this.#maxLineLength,
         onLine: (l) => this.#onLine(turn, l),
@@ -301,17 +296,7 @@ export class AgySession implements AgentProviderSession {
 
   #onStderr(turn: Turn, chunk: string): void {
     this.#touch(turn)
-    turn.stderr = (turn.stderr + chunk).slice(-STDERR_TAIL)
-    if (turn.stderrLogged >= STDERR_LOG_LINES) return
-    for (const l of chunk.split('\n')) {
-      const clean = l.trim()
-      if (clean === '' || turn.stderrLogged >= STDERR_LOG_LINES) continue
-      turn.stderrLogged++
-      this.#log({
-        level: 'debug',
-        message: `stderr: ${this.#redactor.redact(clean).slice(0, 500)}`,
-      })
-    }
+    turn.stderr.push(chunk)
   }
 
   #onProcessExit(turn: Turn, info: ExitInfo): void {
@@ -345,7 +330,7 @@ export class AgySession implements AgentProviderSession {
       this.#emitExit(info)
       return
     }
-    const tail = this.#redactor.redact(turn.stderr).trim()
+    const tail = turn.stderr.text()
     const fromLine = agyErrorLine(tail)
     const how = `terminó sin dar un resultado (código ${info.exitCode ?? 'ninguno'}${info.signal === null ? '' : `, señal ${info.signal}`})`
     const problem =

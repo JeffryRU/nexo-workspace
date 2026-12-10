@@ -1,3 +1,4 @@
+import { line, splitDelta, TextCarry, truncateUtf8 } from '@nexo/adapter-kit'
 import {
   LIMITS,
   type PermissionMode,
@@ -15,7 +16,6 @@ import {
   type AgyToolInfo,
   type AgyUsage,
 } from './protocol.ts'
-import { line, splitDelta, TextCarry, truncateUtf8 } from './text.ts'
 import { describeTool, type ToolDescription } from './tools.ts'
 
 /**

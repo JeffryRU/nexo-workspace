@@ -1,5 +1,5 @@
+import { line } from '@nexo/adapter-kit'
 import { LIMITS, type ModelInfo, Token } from '@nexo/contracts'
-import { line } from './text.ts'
 
 type Json = Record<string, unknown>
 const isRecord = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)
