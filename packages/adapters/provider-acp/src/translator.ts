@@ -1,3 +1,4 @@
+import { line, splitDelta, TextCarry, truncateUtf8 } from '@nexo/adapter-kit'
 import {
   type BlockDraft,
   LIMITS,
@@ -21,7 +22,6 @@ import {
   SessionNotification,
   ToolCallFields,
 } from './protocol.ts'
-import { line, splitDelta, TextCarry, truncateUtf8 } from './text.ts'
 
 /**
  * Traducción pura de las notificaciones `session/update` de ACP a `ProviderEvent`. Sin E/S: una máquina de

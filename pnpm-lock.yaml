@@ -380,6 +380,9 @@ importers:
 
   packages/adapters/provider-acp:
     dependencies:
+      '@nexo/adapter-kit':
+        specifier: workspace:*
+        version: link:../../adapter-kit
       '@nexo/contracts':
         specifier: workspace:*
         version: link:../../contracts

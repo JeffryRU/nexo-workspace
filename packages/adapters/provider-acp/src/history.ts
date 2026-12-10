@@ -1,3 +1,4 @@
+import { line } from '@nexo/adapter-kit'
 import { LIMITS } from '@nexo/contracts'
 import {
   HistoryError,
@@ -11,7 +12,6 @@ import { RpcClosedError, RpcError, RpcTimeoutError } from '@nexo/jsonrpc'
 import type { AcpClient } from './client.ts'
 import { SessionListResult, SessionSummary } from './protocol.ts'
 import type { AgentCommand } from './resolve.ts'
-import { line } from './text.ts'
 
 const MAX_PAGES = 20
 
