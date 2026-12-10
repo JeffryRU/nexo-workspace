@@ -32,7 +32,7 @@ export async function bootClaude(
     ids: h.ids,
     panes: h.layout,
   })
-  const { workspace } = h.workspaces.create({ name: 'proyecto', cwd: '/work' })
+  const { workspace } = await h.workspaces.create({ name: 'proyecto', cwd: '/work' })
   const { tab } = h.workspaces.createTab({ workspaceId: workspace.id })
   const first = tab.panes[0]?.id as PaneId
   const paneId = h.workspaces.split({ paneId: first, direction: 'row', kind: 'agent' }).pane.id

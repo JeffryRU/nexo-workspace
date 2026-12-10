@@ -7,6 +7,7 @@ import {
   COMPACT_MAX_HEIGHT,
   COMPOSER_MAX_ROWS,
   COMPOSER_MAX_ROWS_COMPACT,
+  NARROW_MAX_WIDTH,
   pendingPosition,
 } from './compact.ts'
 import { blocks, mountAgent, settle } from './test-helpers.ts'
@@ -31,13 +32,13 @@ class FakeResizeObserver {
   }
 }
 
-/** Dice a los observadores del panel (y solo a ellos) que su altura es `height`. */
-function resizePanel(height: number) {
+/** Dice a los observadores del panel (y solo a ellos) que mide `height` de alto y `width` de ancho. */
+function resizePanel(height: number, width = 800) {
   for (const o of observers) {
     for (const el of o.targets) {
       if (!el.classList.contains('agent-panel')) continue
       o.cb(
-        [{ target: el, contentRect: { height, width: 400 } } as unknown as ResizeObserverEntry],
+        [{ target: el, contentRect: { height, width } } as unknown as ResizeObserverEntry],
         o as unknown as ResizeObserver,
       )
     }
@@ -136,7 +137,7 @@ describe('modo compacto: panel de agente', () => {
     expect(counters).toEqual(['1 de 2', '2 de 2'])
     const next = h.container.querySelector<HTMLButtonElement>('.perm .pending-nav button')
     expect(next?.getAttribute('aria-label')).toBe('Ir al siguiente')
-    expect(next?.title).toContain('Alt+Shift+↓')
+    expect(next?.title).toContain('Alt+Mayús+↓')
     expect(next?.getAttribute('aria-keyshortcuts')).toBe('Alt+Shift+ArrowDown')
   })
 
@@ -252,5 +253,58 @@ describe('modo compacto: panel de agente', () => {
     resizePanel(900)
     await settle()
     expect(area.rows).toBe(8)
+  })
+})
+
+describe('panel estrecho: fichas plegadas tras «Opciones de la sesión» (#13)', () => {
+  const toggle = (root: HTMLElement) =>
+    [...root.querySelectorAll<HTMLButtonElement>('button.chip-options')].find(
+      (b) => b.textContent === 'Opciones de la sesión',
+    )
+
+  it('con anchura normal las fichas siguen en la fila y no hay botón', async () => {
+    const h = await mountAgent({ withSession: false })
+    resizePanel(800, NARROW_MAX_WIDTH + 1)
+    await settle()
+    expect(toggle(h.container)).toBeUndefined()
+    expect(h.container.querySelector('input[aria-label="Carpeta"]')).not.toBeNull()
+  })
+
+  it('estrecho: el proveedor y el botón; el botón abre lo demás y Esc lo cierra devolviendo el foco', async () => {
+    const h = await mountAgent({ withSession: false })
+    resizePanel(800, NARROW_MAX_WIDTH)
+    await settle()
+    const button = toggle(h.container) as HTMLButtonElement
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    expect(h.container.querySelector('.chips select[aria-label="Proveedor"]')).not.toBeNull()
+    expect(h.container.querySelector('select[aria-label="Permisos"]')).toBeNull()
+    expect(h.container.querySelector('input[aria-label="Carpeta"]')).toBeNull()
+    fireEvent.click(button)
+    await settle()
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+    const panel = document.getElementById(button.getAttribute('aria-controls') ?? '')
+    expect(panel?.querySelector('select[aria-label="Permisos"]')).not.toBeNull()
+    const cwd = panel?.querySelector('input[aria-label="Carpeta"]') as HTMLInputElement
+    expect(cwd).not.toBeNull()
+    fireEvent.keyDown(cwd, { key: 'Escape' })
+    await settle()
+    expect(h.container.querySelector('input[aria-label="Carpeta"]')).toBeNull()
+    expect(document.activeElement).toBe(button)
+  })
+
+  it('una sesión abierta en un panel estrecho usa la fila resumida', async () => {
+    const h = await mountAgent()
+    resizePanel(800, 300)
+    await settle()
+    expect(h.container.querySelector('.chip-summary')).not.toBeNull()
+  })
+
+  it('adversarial: anchura 0 (panel oculto) no cambia el modo', async () => {
+    const h = await mountAgent({ withSession: false })
+    resizePanel(800, NARROW_MAX_WIDTH)
+    await settle()
+    resizePanel(0, 0)
+    await settle()
+    expect(toggle(h.container)).not.toBeUndefined()
   })
 })

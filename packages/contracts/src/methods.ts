@@ -126,6 +126,11 @@ export const methods = {
     params: z.strictObject({ workspaceId: WorkspaceId, name: DisplayText }),
     result: Ok,
   },
+  /** Cambia la carpeta del espacio (`null` la quita). El daemon exige una carpeta absoluta y existente. */
+  'workspace.setCwd': {
+    params: z.strictObject({ workspaceId: WorkspaceId, cwd: Path.nullable() }),
+    result: Ok,
+  },
   'workspace.close': { params: z.strictObject({ workspaceId: WorkspaceId }), result: Ok },
   'tab.create': {
     params: z.strictObject({

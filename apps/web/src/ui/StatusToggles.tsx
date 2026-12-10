@@ -1,6 +1,7 @@
 import { useModel } from '../app/model.tsx'
 import { es, format } from '../i18n/es.ts'
 import { useMemoryStatus } from '../memory/queries.ts'
+import { keyLabel } from '../shortcuts/key-label.ts'
 import { Icon } from './Icon.tsx'
 import { type DialogName, preload } from './lazy-dialogs.tsx'
 
@@ -93,7 +94,8 @@ export function SettingsToggle() {
 /** Botón de la barra de estado que abre la ayuda: los atajos se descubren sin tener que adivinar «?». */
 export function HelpToggle() {
   const { ui } = useModel()
-  const title = () => format(es.help.openHint, { key: ui.keymap['help.toggle'][0] ?? '?' })
+  const title = () =>
+    format(es.help.openHint, { key: keyLabel(ui.keymap['help.toggle'][0] ?? '?') })
   return (
     <button
       type="button"

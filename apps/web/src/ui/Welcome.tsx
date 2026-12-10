@@ -1,6 +1,7 @@
 import { For } from 'solid-js'
 import { useModel } from '../app/model.tsx'
 import { es } from '../i18n/es.ts'
+import { keyLabel } from '../shortcuts/key-label.ts'
 import type { ShortcutAction } from '../shortcuts/keymap.ts'
 import { EmptyState } from './EmptyState.tsx'
 import { Icon } from './Icon.tsx'
@@ -29,7 +30,7 @@ export function Welcome() {
                   <>
                     <dt>{es.shortcuts[action]}</dt>
                     <dd>
-                      <kbd>{ui.keymap[action][0]}</kbd>
+                      <kbd>{keyLabel(ui.keymap[action][0] ?? '')}</kbd>
                     </dd>
                   </>
                 )}

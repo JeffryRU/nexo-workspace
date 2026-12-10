@@ -102,6 +102,6 @@ describe('crear paneles de agente desde la interfaz', () => {
     press({ key: 'P', code: 'KeyP', ctrlKey: true, shiftKey: true })
     await settle()
     expect(container.textContent).toContain('Nueva pestaña de agente')
-    expect(container.textContent).toContain('Alt+Shift+A')
+    expect(container.textContent).toContain('Alt+Mayús+A')
   })
 })

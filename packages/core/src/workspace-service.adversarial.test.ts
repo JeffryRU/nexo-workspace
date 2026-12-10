@@ -20,6 +20,16 @@ function code(run: () => unknown): string {
   return 'OK'
 }
 
+async function codeAsync(run: () => Promise<unknown>): Promise<string> {
+  try {
+    await run()
+  } catch (error) {
+    if (error instanceof DomainError) return error.code
+    throw error
+  }
+  return 'OK'
+}
+
 /** Ids que repiten el valor `n` veces antes de avanzar. */
 function repeatingIds(kind: 'workspace' | 'tab' | 'pane'): IdPort {
   const base = new SequentialIds()
@@ -101,20 +111,20 @@ describe('WorkspaceService (adversarial): últimos elementos', () => {
 })
 
 describe('WorkspaceService (adversarial): ids repetidos y límites', () => {
-  it('un IdPort que repite id de espacio, de pestaña o de panel da CONFLICT', () => {
+  it('un IdPort que repite id de espacio, de pestaña o de panel da CONFLICT', async () => {
     const ws = createHarness({ ids: repeatingIds('workspace') })
-    ws.workspaces.create({ name: 'a' })
-    expect(code(() => ws.workspaces.create({ name: 'b' }))).toBe('CONFLICT')
+    await ws.workspaces.create({ name: 'a' })
+    expect(await codeAsync(() => ws.workspaces.create({ name: 'b' }))).toBe('CONFLICT')
     expect(ws.snapshot.snapshot().workspaces).toHaveLength(1)
 
     const tab = createHarness({ ids: repeatingIds('tab') })
-    const w = tab.workspaces.create({ name: 'a' }).workspace
+    const w = (await tab.workspaces.create({ name: 'a' })).workspace
     tab.workspaces.createTab({ workspaceId: w.id })
     expect(code(() => tab.workspaces.createTab({ workspaceId: w.id }))).toBe('CONFLICT')
     expect(tab.snapshot.snapshot().workspaces[0]?.tabs).toHaveLength(1)
 
     const pane = createHarness({ ids: repeatingIds('pane') })
-    const pw = pane.workspaces.create({ name: 'a' }).workspace
+    const pw = (await pane.workspaces.create({ name: 'a' })).workspace
     const first = pane.workspaces.createTab({ workspaceId: pw.id }).tab
     expect(code(() => pane.workspaces.createTab({ workspaceId: pw.id }))).toBe('CONFLICT')
     expect(
@@ -123,11 +133,11 @@ describe('WorkspaceService (adversarial): ids repetidos y límites', () => {
     expect(pane.snapshot.snapshot().workspaces[0]?.tabs[0]?.panes).toHaveLength(1)
   })
 
-  it('el máximo de espacios y de pestañas mantiene el snapshot válido', () => {
+  it('el máximo de espacios y de pestañas mantiene el snapshot válido', async () => {
     const h = createHarness()
     let last = '' as WorkspaceId
-    for (let i = 0; i < 1024; i++) last = h.workspaces.create({ name: 'w' }).workspace.id
-    expect(code(() => h.workspaces.create({ name: 'extra' }))).toBe('CONFLICT')
+    for (let i = 0; i < 1024; i++) last = (await h.workspaces.create({ name: 'w' })).workspace.id
+    expect(await codeAsync(() => h.workspaces.create({ name: 'extra' }))).toBe('CONFLICT')
     for (let i = 0; i < 1024; i++) h.workspaces.createTab({ workspaceId: last })
     expect(code(() => h.workspaces.createTab({ workspaceId: last }))).toBe('CONFLICT')
     expect(methods.snapshot.result.safeParse(h.snapshot.snapshot()).success).toBe(true)

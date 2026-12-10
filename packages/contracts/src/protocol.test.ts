@@ -70,6 +70,7 @@ describe('parseRequest', () => {
       'workspace.list': {},
       'workspace.create': { name: 'w' },
       'workspace.rename': { workspaceId: 'w1', name: 'n' },
+      'workspace.setCwd': { workspaceId: 'w1', cwd: null },
       'workspace.close': { workspaceId: 'w1' },
       'tab.create': { workspaceId: 'w1' },
       'tab.close': { tabId: 't1' },

@@ -86,7 +86,7 @@ describe('franja de memoria del panel de agente', () => {
     expect(renewButton(h)?.disabled).toBe(true)
   })
 
-  it('un error del daemon al renovar sale en la barra de errores y la franja vuelve a quedar libre', async () => {
+  it('un error del daemon al renovar sale en el aviso del panel y la franja vuelve a quedar libre', async () => {
     const h = await mountMemory({
       setup: (client) => {
         client.handlers.set('agent.renew', () => {
@@ -97,7 +97,9 @@ describe('franja de memoria del panel de agente', () => {
     await settle(8)
     renewButton(h)?.click()
     await settle(8)
-    expect(h.container.querySelector('.toast')?.textContent).toContain('no hay memoria que sembrar')
+    expect(h.container.querySelector('.agent-error[role="alert"]')?.textContent).toContain(
+      'no hay memoria que sembrar',
+    )
     expect(renewButton(h)?.disabled).toBe(false)
   })
 })

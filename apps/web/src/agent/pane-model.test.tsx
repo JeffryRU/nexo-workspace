@@ -102,14 +102,15 @@ describe('AgentPaneModel con el daemon falso', () => {
     expect(h.model.docState()).toBe('live')
   })
 
-  it('send respeta el estado y no envía vacío; los fallos del daemon van a la barra de errores', async () => {
+  it('send respeta el estado y no envía vacío; los fallos del daemon se avisan dentro del panel', async () => {
     const h = await mountAgent({ blocks: [], session: { status: 'done' } })
     expect(await h.model.send('   ')).toBe(false)
     h.client.handlers.set('agent.send', () => {
       throw new Error('CONFLICT: turno en curso')
     })
     expect(await h.model.send('hola')).toBe(false)
-    expect(h.appModel.ui.error()).toContain('CONFLICT')
+    expect(h.model.error()).toContain('CONFLICT')
+    expect(h.appModel.ui.error()).toBeUndefined()
     h.client.handlers.set('agent.send', () => ({ blockId: bid(5), index: 5, turn: 2 }))
     expect(await h.model.send('  hola  ')).toBe(true)
     expect(h.client.callsOf('agent.send').at(-1)?.params).toEqual({ sessionId: SID, text: 'hola' })
@@ -143,7 +144,8 @@ describe('AgentPaneModel con el daemon falso', () => {
       throw new Error('PROVIDER_UNAVAILABLE')
     })
     expect(await h.model.create({ provider: 'fake' }, 'hola')).toBe(false)
-    expect(h.appModel.ui.error()).toContain('PROVIDER_UNAVAILABLE')
+    expect(h.model.error()).toContain('PROVIDER_UNAVAILABLE')
+    expect(h.model.cwdError()).toBeUndefined()
     expect(h.model.busy()).toBe(false)
     expect(h.model.sessionId).toBeUndefined()
   })
@@ -153,7 +155,6 @@ describe('AgentPaneModel con el daemon falso', () => {
       paneId: 'x',
       getClient: () => undefined,
       frame: (cb) => cb(),
-      onError: () => {},
     })
     expect(await m.create({ provider: 'fake' })).toBe(false)
     expect(await m.respondPermission(bid(0), 'a')).toBe(false)

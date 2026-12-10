@@ -18,7 +18,7 @@ describe('primer arranque (#99)', () => {
     expect(buttons).toEqual(['Crear un espacio', 'Abrir un agente', 'Ver todos los atajos'])
     // Los atajos que se enseñan salen del mapa de teclas, no de un texto fijo.
     const keys = [...(welcome as Element).querySelectorAll('kbd')].map((k) => text(k))
-    expect(keys).toEqual(['Alt+Shift+T', 'Alt+Shift+A', 'Alt+Shift+D'])
+    expect(keys).toEqual(['Alt+Mayús+T', 'Alt+Mayús+A', 'Alt+Mayús+D'])
   })
 
   it('«Crear un espacio» crea espacio y pestaña', async () => {
@@ -51,7 +51,7 @@ describe('primer arranque (#99)', () => {
     const { getByText, findByRole } = await mountApp(snapshotOf([]))
     fireEvent.click(getByText('Ver todos los atajos'))
     expect((await findByRole('dialog', { name: 'Atajos de teclado' })).textContent).toContain(
-      'Alt+Shift+T',
+      'Alt+Mayús+T',
     )
   })
 
@@ -59,7 +59,7 @@ describe('primer arranque (#99)', () => {
     const { container, findByRole } = await mountApp(snapshotOf([]))
     const help = q<HTMLButtonElement>(container, '.statusbar .help-toggle')
     expect(help?.getAttribute('aria-label')).toBe('Ayuda')
-    expect(help?.title).toBe('Atajos de teclado (Ctrl+Shift+P)')
+    expect(help?.title).toBe('Atajos de teclado (Ctrl+Mayús+P)')
     fireEvent.click(help as HTMLElement)
     expect(await findByRole('dialog', { name: 'Atajos de teclado' })).not.toBeNull()
   })

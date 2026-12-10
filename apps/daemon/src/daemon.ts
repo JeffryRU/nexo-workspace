@@ -303,6 +303,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
           panes: layout,
           logger,
           defaultCwd,
+          isDirectory,
           // La memoria se crea después (necesita las sesiones): se resuelve al usarla.
           memory: {
             newSession: (cwd) => memory.newSession(cwd),
@@ -380,6 +381,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
     layout,
     terminals,
     ...(agentService === undefined ? {} : { agents: agentService }),
+    isDirectory,
   })
   // Raíces del sandbox de archivos: las carpetas de los espacios de trabajo abiertos, leídas en cada llamada. Un
   // espacio sin carpeta trabaja en la predeterminada, que entonces también cuenta.

@@ -10,6 +10,7 @@ import { LimitsIndicator } from './limits/LimitsIndicator.tsx'
 import { useMemoryEvents } from './memory/queries.ts'
 import { useSettingsEvents } from './settings/queries.ts'
 import { installShortcuts } from './shortcuts/handler.ts'
+import { ConfirmDialog } from './ui/ConfirmDialog.tsx'
 import {
   CompanionDialog,
   HelpDialog,
@@ -38,6 +39,7 @@ import {
 import { TabBar } from './ui/TabBar.tsx'
 import { createNarrow } from './ui/use-narrow.ts'
 import { UpdateIndicator } from './update/UpdateIndicator.tsx'
+import { useViewerHistoryTracking } from './viewer/history.ts'
 import './styles/app.css'
 
 export type AppProps =
@@ -75,6 +77,7 @@ function Workbench(props: { model: AppModel }) {
   const everOpened = createMemo<boolean>((was) => was || status() === 'open', false)
 
   useAttentionEffects(props.model)
+  useViewerHistoryTracking(props.model.viewerHistory, () => props.model.store.state.workspaces)
   useMemoryEvents()
   useSettingsEvents()
   const companion = createCompanionModel(props.model)
@@ -172,6 +175,7 @@ function Workbench(props: { model: AppModel }) {
           <Show when={ui.settingsOpen()}>
             <SettingsDialog />
           </Show>
+          <ConfirmDialog />
           <Toast />
         </div>
       </CompanionProvider>

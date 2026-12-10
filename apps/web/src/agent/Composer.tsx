@@ -11,7 +11,7 @@ import {
 } from 'solid-js'
 import { es, format } from '../i18n/es.ts'
 import { Icon } from '../ui/Icon.tsx'
-import { COMPOSER_MAX_ROWS, COMPOSER_MAX_ROWS_COMPACT, useCompact } from './compact.ts'
+import { COMPOSER_MAX_ROWS, COMPOSER_MAX_ROWS_COMPACT, useCompact, useNarrow } from './compact.ts'
 import type { AgentPaneModel } from './pane-model.ts'
 
 export type ProvidersState = {
@@ -21,9 +21,14 @@ export type ProvidersState = {
   retry: () => void
 }
 
-/** Nombre legible de un esfuerzo; los que no conocemos se muestran tal cual. */
-const effortName = (value: string): string =>
-  (es.agent.effortNames as Readonly<Record<string, string>>)[value] ?? value
+/**
+ * Nombre legible de un esfuerzo; los que no conocemos se muestran tal cual. Solo claves propias: un proveedor que
+ * anuncie `constructor` o `toString` no debe sacar una función del prototipo.
+ */
+export const effortName = (value: string): string => {
+  const names = es.agent.effortNames as Readonly<Record<string, string>>
+  return Object.hasOwn(names, value) ? (names[value] ?? value) : value
+}
 
 /** Aviso de un proveedor no disponible: el motivo ya suele nombrarlo, así que no se repite el nombre. */
 export function unavailableNote(p: Pick<ProviderInfo, 'name' | 'reason'>): string {
@@ -65,6 +70,9 @@ export function Composer(props: {
   const m = props.model
   let area!: HTMLTextAreaElement
   const compact = useCompact()
+  const narrow = useNarrow()
+  /** Fichas plegadas: en un panel bajo (compacto) o estrecho. */
+  const folded = () => compact() || narrow()
   const moreId = createUniqueId()
 
   const all = () => props.providers.providers
@@ -241,12 +249,15 @@ export function Composer(props: {
         })),
       (v) => m.permissionMode.set(v as PermissionMode),
     )
+  const cwdErrorId = createUniqueId()
   const cwdInput = () => (
     <input
       type="text"
       class="chip chip-cwd"
       aria-label={es.agent.chipCwd}
       title={es.agent.chipCwd}
+      aria-invalid={m.cwdError() === undefined ? undefined : 'true'}
+      aria-describedby={m.cwdError() === undefined ? undefined : cwdErrorId}
       placeholder={
         props.defaultCwd ??
         (props.fallbackCwd === undefined
@@ -255,8 +266,21 @@ export function Composer(props: {
       }
       value={m.cwd.get()}
       maxLength={1024}
-      onInput={(e) => m.cwd.set(e.currentTarget.value)}
+      onInput={(e) => {
+        m.cwd.set(e.currentTarget.value)
+        m.clearCwdError()
+      }}
     />
+  )
+  // El motivo va justo detrás del campo (en la misma fila de fichas o en las opciones plegadas).
+  const cwdError = () => (
+    <Show when={m.cwdError()}>
+      {(message) => (
+        <span id={cwdErrorId} class="chip error chip-cwd-error" role="alert">
+          {message()}
+        </span>
+      )}
+    </Show>
   )
 
   // Modo compacto con sesión: una sola fila resumida; el modelo y el esfuerzo van juntos con el proveedor y la
@@ -281,6 +305,10 @@ export function Composer(props: {
     ].join(' · ')
 
   const [more, setMore] = createSignal(false)
+  // Un rechazo de la carpeta abre las opciones plegadas: el motivo se ve junto al campo.
+  createEffect(() => {
+    if (m.cwdError() !== undefined) setMore(true)
+  })
   let moreButton!: HTMLButtonElement
   const closeMore = () => {
     setMore(false)
@@ -288,7 +316,7 @@ export function Composer(props: {
   }
 
   const sessionChips = () =>
-    compact() ? (
+    folded() ? (
       <>
         <span class="chip fixed ellipsis chip-summary" title={summaryTitle()}>
           {summary()}
@@ -333,9 +361,32 @@ export function Composer(props: {
       </>
     )
 
+  // Panel estrecho y sin sesión: en la fila quedan el proveedor (la elección principal, con los no disponibles y su
+  // motivo) y «Opciones de la sesión», que abre modelo, esfuerzo, permisos y carpeta.
+  const optionsToggle = () => (
+    <button
+      ref={moreButton}
+      type="button"
+      class="text-button chip-options"
+      aria-expanded={more()}
+      aria-controls={moreId}
+      onClick={() => setMore((v) => !v)}
+    >
+      <Icon name={more() ? 'chevron-down' : 'chevron-right'} />
+      {es.agent.options}
+    </button>
+  )
   // Sin sesión en modo compacto: proveedor, modelo y permisos en la fila; esfuerzo, carpeta y avisos tras «⋯».
   const newChips = () =>
-    compact() ? (
+    narrow() ? (
+      <>
+        <Show when={all().length > 0}>{providerSelect()}</Show>
+        <Show when={provider() === undefined}>
+          <span class="chip error">{es.agent.noProviders}</span>
+        </Show>
+        <Show when={provider()}>{optionsToggle()}</Show>
+      </>
+    ) : compact() ? (
       <>
         <Show when={all().length > 0}>{providerSelect()}</Show>
         <Show when={provider() === undefined}>
@@ -370,6 +421,7 @@ export function Composer(props: {
           {effortSelect()}
           {modeSelect()}
           {cwdInput()}
+          {cwdError()}
         </Show>
       </>
     )
@@ -411,7 +463,7 @@ export function Composer(props: {
         </Show>
         {props.trailing}
       </fieldset>
-      <Show when={compact() && !hasSession() && more()}>
+      <Show when={folded() && !hasSession() && more()}>
         <fieldset
           id={moreId}
           class="chips chips-more"
@@ -423,9 +475,16 @@ export function Composer(props: {
             }
           }}
         >
-          <legend class="sr-only">{es.agent.moreOptions}</legend>
-          {effortSelect()}
-          {cwdInput()}
+          <legend class="sr-only">{narrow() ? es.agent.options : es.agent.moreOptions}</legend>
+          <Show when={narrow() && provider() !== undefined}>
+            {modelSelect()}
+            {modeSelect()}
+          </Show>
+          <Show when={provider()}>
+            {effortSelect()}
+            {cwdInput()}
+            {cwdError()}
+          </Show>
           {unavailableNotes()}
         </fieldset>
       </Show>

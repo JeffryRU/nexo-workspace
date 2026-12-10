@@ -10,6 +10,7 @@ import { createSettings, type Settings, type SettingsStorage } from '../state/se
 import { PaneSession, SessionRegistry } from '../terminal/pane-session.ts'
 import type { XtermFactory } from '../terminal/xterm-adapter.ts'
 import { readyXtermLoader, type XtermLoader } from '../terminal/xterm-loader.ts'
+import { createViewerHistory, type ViewerHistory } from '../viewer/history.ts'
 
 export type AppModel = DaemonSession & {
   sessions: SessionRegistry
@@ -20,6 +21,8 @@ export type AppModel = DaemonSession & {
   settings: Settings
   notifications: Notifications
   frame: (cb: () => void) => void
+  /** Pila «Atrás» de cada visor. */
+  viewerHistory: ViewerHistory
 }
 
 const defaultFrame = (cb: () => void) => {
@@ -77,7 +80,6 @@ export function createAppModel(
         paneId,
         getClient: () => session.agentClient(),
         frame,
-        onError: (message) => session.ui.showError(message),
       }),
   )
   const attention = createAttentionModel({ store: session.store, agents })
@@ -87,7 +89,17 @@ export function createAppModel(
     settings,
     showError: (message) => session.ui.showError(message),
   })
-  return { ...session, sessions, xtermLoader, agents, attention, settings, notifications, frame }
+  return {
+    ...session,
+    sessions,
+    xtermLoader,
+    agents,
+    attention,
+    settings,
+    notifications,
+    frame,
+    viewerHistory: createViewerHistory(),
+  }
 }
 
 const Context = createContext<AppModel>()

@@ -52,6 +52,15 @@
 .agent-banner.error {
   color: var(--danger);
 }
+/* El aviso de un fallo no se cierra solo: el texto ocupa la fila y la «×» queda al final. */
+.agent-error-text {
+  flex: 1;
+  min-width: 0;
+}
+.chip.chip-cwd-error {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 kbd {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
@@ -588,6 +597,14 @@ select.chip {
   color: var(--fg-muted);
   overflow: hidden;
   white-space: nowrap;
+}
+/* Panel estrecho: «Opciones de la sesión» abre las fichas plegadas. */
+.chip-options {
+  flex: none;
+  min-height: var(--hit);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-sm);
+  padding: 0 var(--space-4) 0 var(--space-3);
 }
 .chip.error {
   color: var(--danger);

@@ -1,6 +1,7 @@
 import { createEffect, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import { useModel } from '../app/model.tsx'
 import { es } from '../i18n/es.ts'
+import { keyLabel } from '../shortcuts/key-label.ts'
 import { findWorkspace } from '../state/store.ts'
 import { Icon } from './Icon.tsx'
 import { AttentionCount, AttentionDot, InlineEdit, useCurrentWorkspaceId } from './parts.tsx'
@@ -189,7 +190,7 @@ export function TabBar() {
         <button
           type="button"
           class="icon-button"
-          title={`${es.agent.newTab} (${ui.keymap['agent.new-tab'][0] ?? ''})`}
+          title={`${es.agent.newTab} (${keyLabel(ui.keymap['agent.new-tab'][0] ?? '')})`}
           aria-label={es.agent.newTab}
           onClick={() => void actions.newAgentTab()}
         >

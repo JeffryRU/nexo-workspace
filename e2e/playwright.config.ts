@@ -36,6 +36,7 @@ export default defineConfig({
         'accesibilidad.spec.ts',
         'contraste.spec.ts',
         'primer-arranque.spec.ts',
+        'uso-interfaz.spec.ts',
       ],
       use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } },
     },

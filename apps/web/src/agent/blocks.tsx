@@ -11,6 +11,7 @@ import {
   useContext,
 } from 'solid-js'
 import { es, format } from '../i18n/es.ts'
+import { keyLabel } from '../shortcuts/key-label.ts'
 import { Icon, type IconName } from '../ui/Icon.tsx'
 import { PathLink } from '../viewer/PathLink.tsx'
 import { ansiClass, parseAnsi, tailLines } from './ansi.ts'
@@ -304,7 +305,7 @@ function PendingCounter(props: { id: string }) {
           <button
             type="button"
             class="icon-button"
-            title={`${es.agent.goToPending} (Alt+Shift+↓)`}
+            title={`${es.agent.goToPending} (${keyLabel('Alt+Shift+ArrowDown')})`}
             aria-label={es.agent.goToPending}
             aria-keyshortcuts="Alt+Shift+ArrowDown"
             onClick={() => nav?.go(1)}

@@ -15,7 +15,7 @@ import type {
   PermissionMode,
   QuestionAnswer,
 } from '@nexo/contracts'
-import { AgentSessionId as AgentSessionIdSchema, BlockId } from '@nexo/contracts'
+import { AgentSessionId as AgentSessionIdSchema, BlockId, isFolderError } from '@nexo/contracts'
 import { type Accessor, createSignal, type Setter } from 'solid-js'
 import { toBlock } from '../history/view.ts'
 import { locateBlock } from '../memory/view.ts'
@@ -27,8 +27,6 @@ export type AgentPaneDeps = {
   /** El cliente actual del daemon (solo cuando hay conexión). */
   getClient: () => AgentClient | undefined
   frame: (cb: () => void) => void
-  /** Aviso al usuario de un fallo (la barra de errores de la interfaz). */
-  onError: (message: string) => void
   /** Texto de un error del cliente; la interfaz lo traduce. */
   describeError?: (error: unknown) => string
 }
@@ -73,6 +71,10 @@ export class AgentPaneModel {
   readonly #docError = signal<string | undefined>(undefined)
   readonly #syncing = signal(false)
   readonly #busy = signal(false)
+  /** Último fallo de una orden o de la sesión: se ve dentro del panel hasta que el usuario lo cierra. */
+  readonly #error = signal<string | undefined>(undefined)
+  /** Rechazo de la carpeta al crear la sesión: se ve junto al campo «Carpeta». */
+  readonly #cwdError = signal<string | undefined>(undefined)
   readonly #expanded = new Map<string, Signal<boolean>>()
   readonly #draft = signal('')
   readonly #pendingBlocks = new Map<string, Block>()
@@ -131,6 +133,19 @@ export class AgentPaneModel {
   }
   get syncing(): Accessor<boolean> {
     return this.#syncing.get
+  }
+  get error(): Accessor<string | undefined> {
+    return this.#error.get
+  }
+  get cwdError(): Accessor<string | undefined> {
+    return this.#cwdError.get
+  }
+  dismissError(): void {
+    this.#error.set(undefined)
+  }
+  /** Al editar la carpeta el aviso de la anterior ya no vale. */
+  clearCwdError(): void {
+    this.#cwdError.set(undefined)
   }
   /** `true` mientras se envía o se crea (evita enviar dos veces). */
   get busy(): Accessor<boolean> {
@@ -405,7 +420,7 @@ export class AgentPaneModel {
         this.#schedule()
         return
       case 'error':
-        this.#deps.onError(this.#describe(e.error))
+        this.#error.set(this.#describe(e.error))
         return
     }
   }
@@ -452,13 +467,17 @@ export class AgentPaneModel {
 
   // ---- órdenes ----
 
-  async #run<T>(fn: (api: AgentApi) => Promise<T>): Promise<T | undefined> {
+  /** `handled` decide si un fallo tiene ya otro sitio (p. ej. junto al campo de la carpeta) y no va al aviso. */
+  async #run<T>(
+    fn: (api: AgentApi) => Promise<T>,
+    handled?: (error: unknown) => boolean,
+  ): Promise<T | undefined> {
     const client = this.#deps.getClient()
     if (client === undefined) return undefined
     try {
       return await fn(agentApi(client))
     } catch (error) {
-      this.#deps.onError(this.#describe(error))
+      if (handled?.(error) !== true) this.#error.set(this.#describe(error))
       return undefined
     }
   }
@@ -476,7 +495,15 @@ export class AgentPaneModel {
         ...(options.permissionMode === undefined ? {} : { permissionMode: options.permissionMode }),
         ...(options.cwd === undefined || options.cwd === '' ? {} : { cwd: options.cwd }),
       }
-      const created = await this.#run((api) => api.create(params))
+      this.#cwdError.set(undefined)
+      const created = await this.#run(
+        (api) => api.create(params),
+        (error) => {
+          if (!isFolderError(error)) return false
+          this.#cwdError.set(this.#describe(error))
+          return true
+        },
+      )
       if (created === undefined) return false
       const client = this.#deps.getClient()
       if (client === undefined) return false

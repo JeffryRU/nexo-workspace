@@ -14,10 +14,10 @@ function code(fn: () => unknown): string {
 }
 
 describe('WorkspaceService: espacios y pestañas', () => {
-  it('crea, lista, renombra y cierra espacios', () => {
+  it('crea, lista, renombra y cierra espacios', async () => {
     const h = createHarness()
-    const { workspace } = h.workspaces.create({ name: 'uno', cwd: '/x' })
-    h.workspaces.create({ name: 'dos' })
+    const { workspace } = await h.workspaces.create({ name: 'uno', cwd: '/x' })
+    await h.workspaces.create({ name: 'dos' })
     expect(h.workspaces.list().workspaces.map((w) => w.name)).toEqual(['uno', 'dos'])
     h.workspaces.rename({ workspaceId: workspace.id, name: 'UNO' })
     expect(h.workspaces.list().workspaces[0]).toMatchObject({ name: 'UNO', cwd: '/x' })
@@ -29,9 +29,9 @@ describe('WorkspaceService: espacios y pestañas', () => {
     )
   })
 
-  it('crea, enfoca, renombra y cierra pestañas', () => {
+  it('crea, enfoca, renombra y cierra pestañas', async () => {
     const h = createHarness()
-    const { workspace } = h.workspaces.create({ name: 'p' })
+    const { workspace } = await h.workspaces.create({ name: 'p' })
     const a = h.workspaces.createTab({ workspaceId: workspace.id, title: 'a' }).tab
     const b = h.workspaces.createTab({ workspaceId: workspace.id }).tab
     expect(h.workspaces.list().workspaces[0]?.activeTabId).toBe(b.id)
@@ -49,10 +49,10 @@ describe('WorkspaceService: espacios y pestañas', () => {
     )
   })
 
-  it('mueve pestañas dentro de un espacio (índice acotado) y entre espacios', () => {
+  it('mueve pestañas dentro de un espacio (índice acotado) y entre espacios', async () => {
     const h = createHarness()
-    const w1 = h.workspaces.create({ name: 'w1' }).workspace
-    const w2 = h.workspaces.create({ name: 'w2' }).workspace
+    const w1 = (await h.workspaces.create({ name: 'w1' })).workspace
+    const w2 = (await h.workspaces.create({ name: 'w2' })).workspace
     const [a, b, c] = [1, 2, 3].map(
       (i) => h.workspaces.createTab({ workspaceId: w1.id, title: `t${i}` }).tab,
     )
