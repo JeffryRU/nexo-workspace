@@ -1,14 +1,21 @@
-import { readFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { LsOutput, NewOutput, ReadOutput, SplitOutput } from './schemas.ts'
 import { ECHO_SCRIPT, isAlive, Sandbox, waitUntil } from './test-helpers.ts'
 
 let sandbox: Sandbox | undefined
+// Carpetas de proyecto de las pruebas: se borran después de parar el daemon, porque en Windows una carpeta que
+// sigue siendo el cwd de una terminal viva no se puede borrar (EBUSY).
+const projectDirs: string[] = []
 afterEach(async () => {
   // Todos los de la prueba, aunque haya fallado o creado más de uno.
   await Sandbox.cleanupAll()
   sandbox = undefined
+  for (const dir of projectDirs.splice(0)) {
+    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
 })
 
 async function fresh(): Promise<Sandbox> {
@@ -105,6 +112,31 @@ describe('CLI contra un daemon real', () => {
     const created = NewOutput.parse(await sb.json(['new']))
     await sb.nexo(['send', created.paneId, '--enter', 'echo marca-nexo-123'])
     await readUntil(sb, created.paneId, 'marca-nexo-123')
+  })
+
+  it('un archivo que no existe: el error dice qué ruta se pidió (fs stat, fs cat y open)', async () => {
+    const sb = await fresh()
+    await sb.startDaemon()
+    const project = await mkdtemp(join(tmpdir(), 'nexo-cli-proyecto-'))
+    projectDirs.push(project)
+    await writeFile(join(project, 'LEEME.md'), '# hola\n')
+    NewOutput.parse(
+      await sb.json(['new', '--cwd', project, '--workspace', 'p', '--', 'node', '-e', ECHO_SCRIPT]),
+    )
+    const missing = join(project, 'falta.md')
+    for (const args of [
+      ['fs', 'stat', missing],
+      ['fs', 'cat', missing],
+      ['open', missing],
+    ]) {
+      const r = await sb.nexo(args)
+      expect(r.code, args.join(' ')).toBe(2)
+      // Antes solo decía «nexo: no existe».
+      expect(r.stderr.trim()).toBe(`nexo: no existe: ${missing}`)
+    }
+    // Fuera de las carpetas de los espacios no se cita nada (ni se dice si existe).
+    const outside = await sb.nexo(['fs', 'stat', join(tmpdir(), 'nexo-no-existe-fuera.md')])
+    expect(outside.stderr).not.toContain('nexo-no-existe-fuera')
   })
 
   it('kill termina el proceso y el panel sigue legible', async () => {

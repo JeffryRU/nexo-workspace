@@ -212,6 +212,12 @@ test.describe('primer arranque y estados vacíos (#99)', () => {
           const companions = app.getByRole('dialog', { name: 'Mascota' })
           await expect(companions.locator('.companion-empty .empty-icon svg')).toBeVisible()
           await expect(companions.getByText('Aún no hay mascotas')).toBeVisible()
+          // La ruta real donde copiar un paquete, con su botón (no «docs/mascotas.md» ni un «directorio de datos»).
+          await expect(companions.locator('.companion-folder-path')).toHaveText(
+            join(stack.dir, 'companions'),
+          )
+          await expect(companions.getByRole('button', { name: 'Copiar la ruta' })).toBeVisible()
+          await expect(companions).not.toContainText('docs/mascotas.md')
           await checks(app, 'mascotas-vacias', size.name)
           await app.keyboard.press('Escape')
 

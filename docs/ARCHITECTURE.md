@@ -1413,7 +1413,10 @@ petición de un cliente.
   Sustituye al antiguo `FileSystemPort` genérico (lectura, escritura y borrado), que nadie usaba.
 - `FileService` traduce esos errores al protocolo: `INVALID_PATH`, `INVALID_RANGE` y `NOT_A_FILE` → `INVALID_PARAMS`; `FORBIDDEN` →
   `FORBIDDEN` (código nuevo del protocolo); `NOT_FOUND`; `TOO_LARGE` → `PAYLOAD_TOO_LARGE`; `CONFLICT`; `IO` y lo inesperado →
-  `INTERNAL` sin mensaje (puede traer rutas). Los mensajes de error nunca incluyen la ruta pedida.
+  `INTERNAL` sin mensaje (puede traer rutas). Solo `NOT_FOUND` cita la ruta **pedida** (la que mandó el cliente, sin controles ni
+  marcas de dirección y acotada a 512 caracteres: «no existe: /home/ana/falta.md»), para que la CLI y el visor digan qué
+  faltaba; nunca la que resolvió el sandbox (`realpath`, el ancestro que existe) ni el mensaje del puerto. Los demás errores no
+  citan rutas. Un `NOT_FOUND` solo sale dentro de las raíces (fuera es `FORBIDDEN`), así que citarla no revela nada nuevo.
 - `file-rules.ts` (puro, sin `node:*`) reúne las reglas que comparten el adaptador real y el falso del testkit: sintaxis de rutas
   (`checkPathSyntax`), rutas sensibles (`isSensitivePath`), contención (`isWithin`), tipo (`detectFileType`) y límites UTF-8.
   `file-read.ts` (`statFile`, `readFileChunk`) implementa los topes, las codificaciones y los trozos sobre un `FileSource` que
@@ -2067,8 +2070,12 @@ Implementación de la F1.6 (`apps/web/src`):
   El mapa guarda nombres de `KeyboardEvent.key`; para mostrarlos (ayuda, bienvenida, títulos, franjas) pasan por
   `shortcuts/key-label.ts`, que los rotula como un teclado español: `Mayús`, `←/→/↑/↓`, `RePág/AvPág`, `Esc`, y la serie
   `Alt+1…9`. La ayuda añade las teclas fijas que no están en el mapa: `Alt+Mayús+↓/↑` (pendientes del agente), `Esc`
-  (interrumpir desde el redactor), `F2` (renombrar) y `Alt+←` del visor.
-- **Cerrar con agentes en marcha:** cerrar un panel, una pestaña o un espacio (botón, menú o `Alt+Shift+W`) en el que
+  (interrumpir desde el redactor), `F2` (renombrar), `Supr` (cerrar) y `Alt+←` del visor. `F2` y `Supr` las atiende la
+  pestaña o el nombre del espacio con el foco (lo anuncian con `aria-keyshortcuts`): la «×» de una pestaña está fuera del
+  árbol de accesibilidad y del orden de Tab (un `tablist` solo contiene pestañas), así que `Supr` es su camino con
+  teclado. Tras cerrar con `Supr` el foco sigue en la lista: en la pestaña que queda elegida o en el espacio que queda a
+  la vista (sin espacios, en «Nuevo espacio»). Sin modificadores y sin repetición: mantenerla pulsada cierra una sola.
+- **Cerrar con agentes en marcha:** cerrar un panel, una pestaña o un espacio (botón, menú, `Alt+Shift+W` o `Supr`) en el que
   algún agente está `working` o `needs-input` pide confirmación (`ui.confirm` + `ConfirmDialog`, foco en «Cancelar», Esc
   = no). Las terminales no preguntan: el daemon no sabe si la shell tiene un proceso hijo vivo.
 - **Carpeta de los espacios:** «+» de la barra lateral abre un formulario con la carpeta opcional (vacía = la
@@ -2178,6 +2185,11 @@ publica con `pane.attention`; **no sabe quién lo ha visto**. Todo lo demás es 
 - **Contador de pendientes.** `needs-input` cuenta los permisos y preguntas pendientes de cada panel
   (`app.agents.get(paneId).pendingIds()`, o 1 si el modelo del panel aún no existe); se suma por pestaña y por espacio y se
   pinta como una insignia (`AttentionCount`). La pestaña lleva `data-attention` y subraya con el color del estado.
+- **Lector de pantalla.** En las pestañas, los espacios y las filas de pestaña de la barra lateral (`AttentionLabel`) el
+  punto y la insignia son decorativos (`aria-hidden`): el nombre accesible es solo el título («permiso») y el estado y los
+  pendientes van en la descripción (`aria-describedby` a un texto oculto: «Necesita tu respuesta, 1 pendiente»), así se
+  leen después del nombre y separados. En reposo y sin pendientes no hay descripción. El punto suelto de la cabecera de un
+  panel sigue siendo una imagen con el estado por nombre.
 - **Título del documento.** `(N) Nexo Workspace`, con N = paneles que reclaman atención (`needs-input`, `error` o `done` sin
   ver). El título de la ventana nativa del escritorio sigue al del documento solo si el shell lo sincroniza: no se pidió el
   permiso `core:window:allow-set-title` para no ampliar la capability.
@@ -2607,7 +2619,7 @@ SVG es útil (mascotas vectoriales pequeñas) pero es el único formato que pued
 
 | Método             | Parámetros       | Resultado                                                                                                             |
 | ------------------ | ---------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `companion.list`   | —                | `{ companions[], invalid[{ id, reason }], selected }`                                                                 |
+| `companion.list`   | —                | `{ companions[], invalid[{ id, reason }], selected, dir? }`; `dir`: carpeta absoluta de los paquetes (para enseñarla) |
 | `companion.get`    | `{ id }`         | `{ companion: { manifest, assets[{ path, mime, bytes }], totalBytes } }` (valida el paquete entero)                   |
 | `companion.select` | `{ id \| null }` | `{ selected }`; `null` = sin mascota. Se guarda en `<estado>/companion-settings.json`; `NOT_FOUND` / `INVALID_PARAMS` |
 | `companion.asset`  | `{ id, path }`   | `{ mime, bytes, data }`: el recurso en base64 (hasta 512 KiB, una sola respuesta), ya validado                        |
@@ -2698,7 +2710,11 @@ un `<img>` roto) y el selector avisa «No se pudieron leer las imágenes de la m
 Botón **Mascota** en la barra de estado → ventana modal (`role="dialog"`, foco al abrir, Escape cierra) con un grupo de radios: **«Sin mascota»
 primero** (y marcado por omisión), luego los paquetes válidos (nombre, versión, autor, licencia, descripción) y, aparte, los no válidos con su motivo.
 Elegir llama a `companion.select` (lo guarda el daemon); si lo rechaza (`NOT_FOUND`) se dice y no cambia nada; no hay dos elecciones a la vez. Los
-nombres, autores y motivos son texto ajeno: se pintan como texto plano.
+nombres, autores y motivos son texto ajeno: se pintan como texto plano. El grupo de radios se llama «Elige la mascota» solo para el lector de
+pantalla (un título «Mascota» a la vista dentro de la ventana «Mascota» sobraba). Sin ninguna mascota instalada, el estado vacío enseña la **ruta
+real** de la carpeta de paquetes (`dir` de `companion.list`; el daemon la resuelve, así que vale también para quien instaló la aplicación y no
+tiene el repositorio) con un botón «Copiar la ruta»; si el portapapeles no está o lo rechaza, la ruta queda seleccionada para copiarla a mano. Un
+daemon que no da `dir` deja el texto genérico. `nexo companion list` también la dice.
 
 **Decisión: ocultar es una preferencia de la ventana, no del daemon.** El interruptor «Mostrar la mascota en la ventana» y el `×` de la mascota
 escriben `companionHidden` en los ajustes de la interfaz que ya existen (`state/settings.ts`, `localStorage`, junto a las notificaciones). Alternativa

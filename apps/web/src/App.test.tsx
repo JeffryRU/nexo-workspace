@@ -49,7 +49,11 @@ describe('barra lateral', () => {
     expect(getByText('Proyecto')).toBeTruthy()
     const dots = container.querySelectorAll('.sidebar .attention-dot')
     expect([...dots].map((d) => d.getAttribute('data-attention'))).toContain('needs-input')
-    expect(container.querySelector('.sidebar [aria-label="Necesita tu respuesta"]')).not.toBeNull()
+    expect(container.querySelector('.sidebar .attention-dot[aria-hidden="true"]')).not.toBeNull()
+    const described = [...container.querySelectorAll('.sidebar [aria-describedby]')].map((el) =>
+      document.getElementById(el.getAttribute('aria-describedby') ?? '')?.textContent?.trim(),
+    )
+    expect(described).toContain('Necesita tu respuesta, 1 pendiente')
   })
 
   it('crear espacio llama a workspace.create y tab.create', async () => {
@@ -70,6 +74,8 @@ describe('barra lateral', () => {
     fireEvent.dblClick(getByText('Proyecto'))
     const input = container.querySelector('.sidebar input.inline-edit') as HTMLInputElement
     expect(input.value).toBe('Proyecto')
+    // El campo se nombra por lo que contiene, no por la pista del ratón ni por la lista.
+    expect(input.getAttribute('aria-label')).toBe('Nombre del espacio')
     input.value = '  Nuevo   nombre  '
     fireEvent.keyDown(input, { key: 'Enter' })
     await tick()
@@ -163,6 +169,7 @@ describe('pestañas', () => {
     const { getAllByRole, getByLabelText, container, client } = await mountApp(twoWorkspaces())
     fireEvent.dblClick(getAllByRole('tab')[0] as HTMLElement)
     const input = container.querySelector('.tablist input.inline-edit') as HTMLInputElement
+    expect(input.getAttribute('aria-label')).toBe('Nombre de la pestaña')
     input.value = 'Build'
     fireEvent.keyDown(input, { key: 'Enter' })
     await tick()

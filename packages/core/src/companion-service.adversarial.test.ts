@@ -143,6 +143,24 @@ describe('CompanionService: entradas hostiles', () => {
     for (const i of invalid) expect(hasControl(i.reason)).toBe(false)
   })
 
+  it('una carpeta de paquetes relativa, con controles o enorme no se publica en list', async () => {
+    const { port, store, bus, clock } = await rig()
+    const hostile = [
+      '',
+      'companions',
+      '../companions',
+      '/a\u001b]8;;http://x\u0007b',
+      '/a\nb',
+      `/${'a'.repeat(LIMITS.maxPathLength + 10)}`,
+    ]
+    for (const dir of hostile) {
+      const service = new CompanionService({ port, store, bus, clock, dir })
+      const list = await service.list()
+      expect(list, JSON.stringify(dir).slice(0, 40)).not.toHaveProperty('dir')
+      service.close()
+    }
+  })
+
   it('asset con rutas hostiles nunca devuelve bytes', async () => {
     const { service } = await rig()
     for (const path of [

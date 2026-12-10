@@ -156,6 +156,30 @@ test.describe('accesibilidad (#94)', () => {
     }
   })
 
+  test('nombres accesibles: primero el nombre; el estado y los pendientes, después y separados', async ({
+    browser,
+  }) => {
+    const { app, context } = await open(browser, SIZES[0])
+    try {
+      // Antes se leía «Necesita tu respuesta permiso 1»: el estado delante y el contador pegado al nombre.
+      const permiso = app.getByRole('tab', { name: 'permiso', exact: true })
+      await expect(permiso).toHaveAccessibleName('permiso')
+      await expect(permiso).toHaveAccessibleDescription('Necesita tu respuesta, 1 pendiente')
+      const nav = app.getByRole('navigation', { name: 'Espacios de trabajo' })
+      const workspace = nav.getByRole('button', { name: 'tienda-web', exact: true })
+      await expect(workspace).toHaveAccessibleDescription(/^Necesita tu respuesta, \d+ pendientes$/)
+      await expect(
+        nav.getByRole('button', { name: 'permiso', exact: true }),
+      ).toHaveAccessibleDescription('Necesita tu respuesta, 1 pendiente')
+      // Una terminal en reposo no lleva descripción de estado.
+      await expect(app.getByRole('tab', { name: 'base', exact: true })).not.toHaveAttribute(
+        'aria-describedby',
+      )
+    } finally {
+      await context.close()
+    }
+  })
+
   // --- Teclado ---------------------------------------------------------------------------------------------
 
   type Stop = { id: string; area: string; visible: string | null }
@@ -394,7 +418,7 @@ test.describe('accesibilidad (#94)', () => {
       await app.keyboard.press('Control+Shift+P')
       const help = dialog(app, 'Atajos de teclado')
       await expect(help).toBeVisible()
-      for (const keys of ['Alt+Mayús+T', 'Alt+Mayús+A', 'Ctrl+Mayús+F', 'Alt+1…9'])
+      for (const keys of ['Alt+Mayús+T', 'Alt+Mayús+A', 'Ctrl+Mayús+F', 'Alt+1…9', 'F2', 'Supr'])
         await expect(help).toContainText(keys)
       await app.keyboard.press('Escape')
 
@@ -414,8 +438,25 @@ test.describe('accesibilidad (#94)', () => {
       await app.keyboard.press('Alt+Shift+A')
       await expect(app.getByLabel('Proveedor')).toBeVisible()
       await expect(tabs).toHaveCount(before + 1)
-      await app.locator('.tab-wrap.selected .tab-close').click()
+      // Supr sobre la pestaña enfocada la cierra (la «×» está fuera del orden de Tab) y el foco sigue en la lista.
+      const current = app.locator('button[role="tab"][aria-selected="true"]')
+      const opened = await current.getAttribute('id')
+      await current.focus()
+      await app.keyboard.press('Delete')
       await expect(tabs).toHaveCount(before)
+      await expect(app.locator(`[id="${opened}"]`)).toHaveCount(0)
+      await expect(current).toBeFocused()
+
+      // Con un agente esperando respuesta, Supr pregunta antes; Esc no cierra y el foco vuelve a la pestaña.
+      await tab(app, 'permiso').focus()
+      await app.keyboard.press('Delete')
+      const confirm = dialog(app, 'Hay agentes en marcha')
+      await expect(confirm).toBeVisible()
+      await expect(confirm.getByRole('button', { name: 'Cancelar' })).toBeFocused()
+      await app.keyboard.press('Escape')
+      await expect(confirm).toHaveCount(0)
+      await expect(tabs).toHaveCount(before)
+      await expect(tab(app, 'permiso')).toBeFocused()
 
       await tab(app, 'base').click()
       const panes = app.locator('.tab-panel:visible .pane')

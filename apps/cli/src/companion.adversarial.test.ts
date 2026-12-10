@@ -17,12 +17,14 @@ describe('nexo companion: contenido hostil', () => {
       ],
       invalid: [{ id: 'x\u001b[1m', reason: '\u001b[2Jmotivo\u0007' }],
       selected: null,
+      dir: '/datos\u001b]0;pwned\u0007/companions',
     }))
     expect(await runCli(['companion', 'list'], env.deps)).toBe(0)
     expect(env.cap.out).not.toContain('\u001b')
     expect(env.cap.out).not.toContain('\u0007')
     expect(env.cap.out).toContain('rojo')
     expect(env.cap.out).toContain('motivo')
+    expect(env.cap.out).toContain('carpeta: /datos')
   })
 
   it('un id con forma rara se manda tal cual al daemon (que lo valida) y su error no escapa terminal', async () => {
