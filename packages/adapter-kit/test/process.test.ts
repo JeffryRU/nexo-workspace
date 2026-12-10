@@ -23,6 +23,13 @@ function collect(proc: TextProcess) {
   return { exit, out: () => stdout, err: () => stderr }
 }
 
+/** Espera a que el proceso escriba algo: ya ha arrancado y, si los tenía, instalado sus atendedores de señales. */
+function started(proc: TextProcess): Promise<void> {
+  return new Promise((resolve) => proc.onStdout(() => resolve()))
+}
+
+const POSIX = process.platform !== 'win32'
+
 const ECHO =
   "process.stdin.setEncoding('utf8'); let s=''; process.stdin.on('data', d => { s += d }); process.stdin.on('end', () => { process.stdout.write('eco:' + s); process.stderr.write('fin'); process.exit(3) })"
 
@@ -91,5 +98,31 @@ describe('spawnTextProcess', () => {
     proc.kill(2000)
     const info = await c.exit
     expect(info.exitCode === null || info.exitCode !== 0).toBe(true)
+  })
+
+  it('interrupt corta el proceso (SIGINT en POSIX, el árbol en Windows) y no se repite', async () => {
+    const proc = node("process.stdout.write('listo'); setInterval(() => {}, 1000)")
+    const c = collect(proc)
+    await started(proc)
+    proc.interrupt(5000)
+    proc.interrupt(5000)
+    const info = await c.exit
+    expect(info.exitCode).not.toBe(0)
+    if (POSIX) expect(info.signal).toBe('SIGINT')
+    expect(() => proc.interrupt()).not.toThrow()
+  })
+
+  it('un proceso que no atiende la señal de fin muere al vencer el plazo de gracia', async () => {
+    const proc = node(
+      "process.on('SIGTERM', () => {}); process.stdout.write('listo'); setInterval(() => {}, 1000)",
+    )
+    const c = collect(proc)
+    await started(proc)
+    proc.kill(100)
+    const info = await c.exit
+    expect(info.exitCode).not.toBe(0)
+    if (POSIX) expect(info.signal).toBe('SIGKILL')
+    // El plazo vence también tras la salida (en Windows `taskkill /F` ya lo mató): no debe hacer nada ni lanzar.
+    await new Promise((resolve) => setTimeout(resolve, 200))
   })
 })
