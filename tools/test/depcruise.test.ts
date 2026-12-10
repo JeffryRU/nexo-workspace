@@ -34,6 +34,8 @@ describe('reglas de dependency-cruiser', () => {
     const rules = [...found.keys()].sort()
     expect(rules).toEqual(
       [
+        'adapter-kit-solo-adaptadores',
+        'adapter-kit-solo-contracts',
         'adapters-aislados',
         'adapters-sin-apps',
         'apps-aisladas',
@@ -63,6 +65,19 @@ describe('reglas de dependency-cruiser', () => {
     expect((found.get('jsonrpc-puro') ?? []).join('\n')).toMatch(/jsonrpc\/src\/bad\.ts -> fs$/m)
     expect((found.get('jsonrpc-solo-adaptadores') ?? []).join('\n')).toContain(
       'core/src/uses-jsonrpc.ts',
+    )
+  })
+
+  it('adapter-kit usa node:* y contracts, nada más, y solo lo usan los adaptadores', async () => {
+    const found = await violationsOf('violations')
+    const kit = (found.get('adapter-kit-solo-contracts') ?? []).join('\n')
+    expect(kit).toMatch(/adapter-kit\/src\/bad\.ts -> \S*fast-check/)
+    expect(kit).toContain(
+      'adapter-kit/src/bad.ts -> tools/depcruise/fixtures/violations/packages/core/',
+    )
+    expect(kit).not.toMatch(/-> (node:)?child_process$/m)
+    expect((found.get('adapter-kit-solo-adaptadores') ?? []).join('\n')).toContain(
+      'core/src/uses-kit.ts',
     )
   })
 

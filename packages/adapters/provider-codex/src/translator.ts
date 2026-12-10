@@ -1,3 +1,4 @@
+import { line, splitDelta, TextCarry } from '@nexo/adapter-kit'
 import {
   LIMITS,
   type ProviderEvent,
@@ -20,7 +21,6 @@ import {
   TokenUsageNotification,
   TurnNotification,
 } from './protocol.ts'
-import { line, splitDelta, TextCarry } from './text.ts'
 
 /**
  * Traducción pura de las notificaciones de `codex app-server` (items, deltas, uso, fin de turno) a

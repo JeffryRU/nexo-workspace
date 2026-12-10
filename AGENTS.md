@@ -11,6 +11,8 @@ Estas reglas valen para cualquier agente (y persona) que trabaje en este reposit
    - `packages/adapters/*` importan `core` y `contracts`; nunca otro adaptador ni una app.
    - `packages/jsonrpc` (JSON-RPC 2.0 por líneas, reutilizable por los adaptadores de Codex y ACP) es puro: sin
      `node:*`, solo `zod`, y solo lo importan los adaptadores (no `contracts`, `core`, `client`, `testkit` ni `apps`).
+   - `packages/adapter-kit` (redactor, texto, procesos y stderr comunes a los adaptadores de proveedores) puede usar
+     `node:*`, del repo solo importa `contracts`, y solo lo importan los adaptadores.
    - `apps/*` no se importan entre sí. `packages/client` solo importa `contracts`.
    - El código de producción no importa `packages/testkit`.
 3. **zod en los bordes**: todo lo que cruza un proceso se valida al recibirlo con los esquemas de

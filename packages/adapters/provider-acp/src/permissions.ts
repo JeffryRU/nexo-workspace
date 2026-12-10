@@ -1,7 +1,7 @@
+import { line, truncateUtf8 } from '@nexo/adapter-kit'
 import { LIMITS, type PermissionOption, sanitizeBodyText } from '@nexo/contracts'
 import { unifiedDiff } from './diff.ts'
 import { permissionOptions, RequestPermissionParams, readToolContent } from './protocol.ts'
-import { line, truncateUtf8 } from './text.ts'
 
 /** Respuesta a `session/request_permission` (esquema `RequestPermissionResponse`). */
 export type PermissionOutcome =

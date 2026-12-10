@@ -77,6 +77,34 @@ export function buildRules(prefix = '') {
       to: { path: p('packages/jsonrpc/') },
     },
     {
+      name: 'adapter-kit-solo-contracts',
+      comment:
+        'adapter-kit (piezas comunes de los adaptadores de proveedores) puede usar node:*, pero del repo solo importa contracts y ninguna libreria.',
+      severity: error,
+      from: { path: p('packages/adapter-kit/src/'), pathNot: TEST_FILE },
+      to: {
+        dependencyTypesNot: ['core'],
+        pathNot: [p('packages/adapter-kit/'), p('packages/contracts/')],
+      },
+    },
+    {
+      name: 'adapter-kit-solo-adaptadores',
+      comment:
+        'Solo los adaptadores (y el propio adapter-kit) usan adapter-kit; contracts, core, jsonrpc, client, testkit y apps no.',
+      severity: error,
+      from: {
+        path: [
+          p('packages/contracts/'),
+          p('packages/core/'),
+          p('packages/jsonrpc/'),
+          p('packages/client/'),
+          p('packages/testkit/'),
+          p('apps/'),
+        ],
+      },
+      to: { path: p('packages/adapter-kit/') },
+    },
+    {
       name: 'adapters-aislados',
       comment: 'Un adaptador no importa a otro adaptador.',
       severity: error,

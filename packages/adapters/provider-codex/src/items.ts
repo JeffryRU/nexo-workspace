@@ -1,3 +1,4 @@
+import { line, truncateUtf8 } from '@nexo/adapter-kit'
 import { type BlockDraft, LIMITS, sanitizeBodyText } from '@nexo/contracts'
 import {
   CollabItem,
@@ -9,7 +10,6 @@ import {
   McpItem,
   WebSearchItem,
 } from './protocol.ts'
-import { line, truncateUtf8 } from './text.ts'
 
 export type ActionDraft = Extract<BlockDraft, { type: 'action' }>
 type Status = ActionDraft['status']

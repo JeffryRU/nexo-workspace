@@ -1,4 +1,5 @@
 import { stat } from 'node:fs/promises'
+import { createSecretRedactor, line, type SecretRedactor } from '@nexo/adapter-kit'
 import {
   type ModelInfo,
   type PermissionMode,
@@ -15,10 +16,8 @@ import {
 import { ClaudeHistory } from './history.ts'
 import { ClaudeUsageLimits } from './limits.ts'
 import { ClaudeMemoryInjection } from './memory-injection.ts'
-import { createSecretRedactor, type SecretRedactor } from './redact.ts'
 import { createSdkTransport } from './sdk-transport.ts'
 import { ClaudeSession, type LogEntry } from './session.ts'
-import { line } from './text.ts'
 import { ClaudeTranslator } from './translator.ts'
 import {
   type ClaudePermissionMode,

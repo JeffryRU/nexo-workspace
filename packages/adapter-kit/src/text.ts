@@ -1,4 +1,4 @@
-import { LIMITS, sanitizeBodyText, truncateUtf8, utf8ByteLength } from '@nexo/contracts'
+import { LIMITS, sanitizeBodyText, utf8ByteLength } from '@nexo/contracts'
 
 /** Texto de varias líneas válido para el contrato: sin NUL ni sustitutos sueltos, con tope en bytes. */
 export function body(value: string, maxBytes: number): { text: string; truncated: boolean } {
@@ -6,7 +6,7 @@ export function body(value: string, maxBytes: number): { text: string; truncated
   if (clean.length <= maxBytes && utf8ByteLength(clean) <= maxBytes) {
     return { text: clean, truncated: false }
   }
-  return { text: truncateUtf8(clean, maxBytes), truncated: true }
+  return { text: truncateUtf8(clean, maxBytes).text, truncated: true }
 }
 
 /** Texto de una línea: control y espacios repetidos pasan a un espacio; recorta sin partir pares. */
@@ -80,4 +80,19 @@ export class TextCarry {
     this.#carry = ''
     return rest
   }
+}
+
+/** Recorta `text` a `maxBytes` UTF-8 sin partir un carácter; `truncated` indica si se perdió algo. */
+export function truncateUtf8(text: string, maxBytes: number): { text: string; truncated: boolean } {
+  if (text.length <= maxBytes / 3 || utf8ByteLength(text) <= maxBytes) {
+    return { text, truncated: false }
+  }
+  let bytes = 0
+  let index = 0
+  for (const ch of text) {
+    bytes += utf8ByteLength(ch)
+    if (bytes > maxBytes) break
+    index += ch.length
+  }
+  return { text: text.slice(0, index), truncated: true }
 }

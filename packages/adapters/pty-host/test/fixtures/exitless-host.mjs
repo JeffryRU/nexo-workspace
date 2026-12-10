@@ -3,8 +3,12 @@
 import process from 'node:process'
 import { createHostHandler } from '../../src/host-handler.ts'
 
-const send = (event) => {
-  if (process.connected) process.send(event)
+const send = (event, onSent) => {
+  if (!process.connected) {
+    onSent()
+    return true
+  }
+  return process.send(event, undefined, undefined, () => onSent())
 }
 const handler = createHostHandler({
   platform: process.platform,
@@ -19,6 +23,8 @@ const handler = createHostHandler({
       write() {},
       resize() {},
       kill() {},
+      pause() {},
+      resume() {},
       onData() {},
       onExit(listener) {
         onExit = listener
@@ -28,4 +34,4 @@ const handler = createHostHandler({
 })
 process.on('message', handler)
 process.on('disconnect', () => process.exit(0))
-send({ t: 'ready' })
+send({ t: 'ready' }, () => {})

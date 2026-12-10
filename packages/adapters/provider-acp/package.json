@@ -11,6 +11,7 @@
     "test:live": "vitest run --config live.vitest.config.ts"
   },
   "dependencies": {
+    "@nexo/adapter-kit": "workspace:*",
     "@nexo/contracts": "workspace:*",
     "@nexo/core": "workspace:*",
     "@nexo/jsonrpc": "workspace:*",

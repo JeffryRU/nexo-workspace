@@ -1,5 +1,5 @@
+import { line } from '@nexo/adapter-kit'
 import type { ProviderError } from '@nexo/contracts'
-import { line } from './text.ts'
 
 /**
  * Nexo no implementa ningún inicio de sesión ni lee credenciales de claude.ai: el SDK usa lo que haya en el

@@ -1,5 +1,5 @@
+import { line, truncateUtf8 } from '@nexo/adapter-kit'
 import { type ActionKind, LIMITS } from '@nexo/contracts'
-import { line, truncateUtf8 } from './text.ts'
 
 /**
  * Herramientas de `agy` → clase de acción, título, ruta, entrada y diff. De la documentación solo consta el

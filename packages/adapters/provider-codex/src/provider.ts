@@ -1,4 +1,5 @@
 import { statSync } from 'node:fs'
+import { createSecretRedactor, line } from '@nexo/adapter-kit'
 import {
   LIMITS,
   type ModelInfo,
@@ -21,10 +22,8 @@ import { CodexUsageLimits } from './limits.ts'
 import { CodexMemoryInjection } from './memory-injection.ts'
 import { type CodexLauncher, spawnCodexProcess } from './process.ts'
 import { AccountResult, CODEX_PROTOCOL_VERSION, ModelListResult, ThreadResult } from './protocol.ts'
-import { createSecretRedactor } from './redact.ts'
 import { type CodexCommand, type ResolveFs, resolveCodexCommand } from './resolve.ts'
 import { CodexSession, DEFAULT_LIMITS, type SessionLimits } from './session.ts'
-import { line } from './text.ts'
 
 /**
  * Modos de permiso normalizados → política de aprobación y sandbox de Codex (`thread/start`). Es parte del
