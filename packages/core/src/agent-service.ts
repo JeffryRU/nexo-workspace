@@ -5,7 +5,6 @@ import {
   type Block,
   type BlockDraft,
   type BlockId,
-  blockIssues,
   LIMITS,
   type MethodParams,
   type MethodResult,
@@ -14,16 +13,16 @@ import {
   ProviderEvent,
   ProviderInfo,
   ProviderSessionToken,
-  sanitizeBodyText,
-  truncateUtf8,
-  utf8ByteLength,
-  validateAnswers,
 } from '@nexo/contracts'
+import { DELTA_JSON_SLACK, fitBlock, JSON_BYTES_PER_UNIT, jsonBytes } from './agent-block-fit.ts'
+import { type AgentStats, type Entry, identity, remember, type SessionOps } from './agent-entry.ts'
+import { type AgentMemorySource, AgentRenewal } from './agent-renewal.ts'
+import { AgentRequests } from './agent-requests.ts'
+import { bodyMessage, errorText, mapProviderError, oneLine, safeReason } from './agent-text.ts'
 import type { AgentHandlers } from './dispatcher.ts'
 import { DomainError } from './errors.ts'
 import { type DirectoryCheck, requireFolder } from './folder-rules.ts'
 import type { AgentPaneDirectory } from './layout-service.ts'
-import { blocksContextTokens } from './memory-select.ts'
 import { estimateTokens } from './memory-tokens.ts'
 import { OutputBatcher } from './output-batcher.ts'
 import {
@@ -32,7 +31,10 @@ import {
   type AgentProviderSession,
 } from './ports/agent.ts'
 import type { ClockPort, EventBusPort, IdPort, LoggerPort } from './ports/misc.ts'
-import type { Unsubscribe } from './ports/pty.ts'
+
+export { fitBlock } from './agent-block-fit.ts'
+export type { AgentStats } from './agent-entry.ts'
+export type { AgentMemorySource } from './agent-renewal.ts'
 
 export type AgentServiceConfig = {
   /** Sesiones de agente a la vez (por omisión `LIMITS.maxAgentSessions`). */
@@ -58,16 +60,6 @@ export type AgentServiceConfig = {
   renewAtTokens?: number
 }
 
-/** Lo que `AgentService` necesita de la memoria: el bloque (ya armado y escapado) o `null` si no hay o está apagada. */
-export type AgentMemorySource = {
-  /** Bloque para una sesión nueva en `cwd`. */
-  newSession(cwd: string): Promise<string | null>
-  /** Bloque para renovar una sesión: memoria del proyecto más sus últimos turnos tal cual. */
-  renewal(cwd: string, sessionId: AgentSessionId, blocks: readonly Block[]): Promise<string | null>
-  /** Umbral vigente de renovación automática (puede cambiar en caliente); sin él vale `config.renewAtTokens`. */
-  renewAtTokens?(): number | undefined
-}
-
 export type AgentServiceDeps = {
   providers: readonly AgentProviderPort[]
   bus: EventBusPort
@@ -90,15 +82,6 @@ export type AgentServiceDeps = {
   config?: AgentServiceConfig
 }
 
-export type AgentStats = {
-  /** Eventos del proveedor descartados por inválidos (esquema, orden o `ref` desconocida). */
-  invalidEvents: number
-  /** Bloques que no cupieron en el documento (tope blando). */
-  droppedBlocks: number
-  /** Deltas descartados (bloque ya recortado, o campo que no corresponde). */
-  droppedDeltas: number
-}
-
 export const DEFAULT_AGENT_BATCH_MS = 16
 export const DEFAULT_RESERVED_BLOCKS = 8
 export const DEFAULT_MAX_CONSECUTIVE_INVALID = 20
@@ -106,164 +89,6 @@ export const DEFAULT_INTERRUPT_TIMEOUT_MS = 5000
 /** Margen del sobre del mensaje (versión, nombre del evento, sesión...) sobre el bloque serializado. */
 const ENVELOPE_MARGIN = 8 * 1024
 const MAX_DROPPED_REFS = 1024
-const MAX_TOMBSTONES = 256
-
-type Request = { blockId: BlockId; kind: 'permission' | 'question' }
-
-type Entry = {
-  id: AgentSessionId
-  provider: AgentProviderSession
-  providerId: string
-  paneId: PaneId
-  providerSessionId?: string
-  resumedFrom?: ProviderSessionToken
-  title?: string
-  model?: string
-  effort?: string
-  permissionMode: AgentSession['permissionMode']
-  cwd: string
-  status: AgentSession['status']
-  reason?: string
-  turn: number
-  createdAt: number
-  updatedAt: number
-  blocks: Block[]
-  byId: Map<BlockId, number>
-  /** `ref` del proveedor de los bloques abiertos. */
-  refs: Map<string, BlockId>
-  droppedRefs: Set<string>
-  requests: Map<string, Request>
-  cancelledRequests: Set<string>
-  responding: Set<BlockId>
-  active: boolean
-  dead: boolean
-  closing: boolean
-  turnUsage?: Extract<ProviderEvent, { type: 'usage' }>['usage']
-  batcher: OutputBatcher
-  target?: { blockId: BlockId; field: 'text' | 'output' }
-  /**
-   * Tamaños del bloque que recibe los deltas, acumulados delta a delta para no recontar su texto ni serializarlo
-   * entero cada vez: `field` son los bytes exactos del campo y `json` una cota superior del bloque serializado.
-   */
-  deltaSizes?: { blockId: BlockId; field: number; json: number } | undefined
-  watchdog?: Unsubscribe
-  offEvents?: Unsubscribe
-  stats: AgentStats
-  invalidStreak: number
-  /** Bloques con `index` hasta este valor ya no cuentan para el contexto (se renovó la sesión ahí). */
-  renewBase: number
-  /** Tokens de la siembra con la que se abrió la sesión actual del proveedor. */
-  seedTokens: number
-  renewing: boolean
-  /** Se inyectó memoria al abrir la sesión (o al renovarla). */
-  seeded: boolean
-  renewals: number
-  /** La renovación falló o no había nada que sembrar: no se reintenta. */
-  renewOff: boolean
-}
-
-/** Un mensaje de una sola línea para `reason` (sin control ni sustitutos sueltos). */
-function isControl(code: number): boolean {
-  return code < 0x20 || (code >= 0x7f && code <= 0x9f) || code === 0x2028 || code === 0x2029
-}
-
-function oneLine(text: string, max = 200): string {
-  let clean = ''
-  for (const ch of sanitizeBodyText(text)) clean += isControl(ch.charCodeAt(0)) ? ' ' : ch
-  const cut = truncateUtf8(clean.trim(), max)
-  return cut.length === 0 ? 'error' : cut
-}
-
-function bodyMessage(text: string): string {
-  const cut = truncateUtf8(sanitizeBodyText(text), 8 * 1024)
-  return cut.length === 0 ? 'error' : cut
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : 'error desconocido'
-}
-
-function mapProviderError(error: unknown): DomainError {
-  if (error instanceof DomainError) return error
-  if (error instanceof AgentProviderError) {
-    switch (error.code) {
-      case 'UNAVAILABLE':
-        return new DomainError('PROVIDER_UNAVAILABLE', oneLine(error.message))
-      case 'INVALID_OPTIONS':
-        return new DomainError('INVALID_PARAMS', oneLine(error.message))
-      case 'BUSY':
-      case 'CLOSED':
-      case 'UNKNOWN_REQUEST':
-        return new DomainError('CONFLICT', oneLine(error.message))
-      default:
-        return new DomainError('INTERNAL', oneLine(error.message))
-    }
-  }
-  return new DomainError('INTERNAL', 'falló el proveedor de agente')
-}
-
-const jsonBytes = (value: unknown): number => utf8ByteLength(JSON.stringify(value))
-
-/**
- * Lo que un delta puede añadir al bloque serializado además de su texto: un dígito más en `seq`,
- * `,"truncated":true` y `,"output":""` si la acción aún no tenía salida. Cada unidad UTF-16 del texto ocupa como
- * mucho 6 bytes en JSON (`\uXXXX`).
- */
-const DELTA_JSON_SLACK = 64
-const JSON_BYTES_PER_UNIT = 6
-
-type Cut = { size: number; apply: (bytes: number) => Block }
-
-/** Campos de texto recortables de un bloque, con lo que hace falta para recortarlos. */
-function cuts(block: Block): Cut[] {
-  const out: Cut[] = []
-  const flag = block.type === 'text' || block.type === 'reasoning' || block.type === 'action'
-  const record = block as Record<string, unknown>
-  for (const key of ['text', 'output', 'input', 'detail', 'markdown']) {
-    const value = record[key]
-    if (typeof value !== 'string' || value.length === 0) continue
-    out.push({
-      size: utf8ByteLength(value),
-      apply: (bytes) =>
-        ({
-          ...block,
-          [key]: truncateUtf8(value, bytes),
-          ...(flag ? { truncated: true } : {}),
-        }) as Block,
-    })
-  }
-  if (block.type === 'action' && block.diff !== undefined) {
-    const { diff } = block
-    out.push({
-      size: utf8ByteLength(diff.patch),
-      apply: (bytes) =>
-        ({
-          ...block,
-          diff: { ...diff, patch: truncateUtf8(diff.patch, bytes) },
-          truncated: true,
-        }) as Block,
-    })
-  }
-  return out
-}
-
-/**
- * Recorta los campos de texto más grandes (sin partir caracteres) hasta que el bloque serializado cabe en
- * `limit`. Cada byte UTF-8 ocupa al menos un byte en JSON, así que quitar `exceso` bytes de texto basta.
- */
-export function fitBlock(block: Block, limit: number): Block {
-  let current = block
-  for (let i = 0; i < 8; i++) {
-    const size = jsonBytes(current)
-    if (size <= limit) return current
-    const excess = size - limit
-    const biggest = cuts(current).sort((a, b) => b.size - a.size)[0]
-    if (biggest === undefined || biggest.size === 0) return current
-    current = biggest.apply(Math.max(0, biggest.size - excess))
-  }
-  return current
-}
-
 const FALLBACK_CAPABILITIES: ProviderCapabilities = {
   models: [],
   efforts: [],
@@ -283,6 +108,9 @@ const FALLBACK_CAPABILITIES: ProviderCapabilities = {
  * Ciclo de vida de una sesión: `idle` → (`send`) `working` ⇄ `needs-input` → (`turn-end`) `done`/`idle`/`error`.
  * `exit` sin pedirlo, un error fatal o un proveedor que no cumple el protocolo la dejan en `error` (legible,
  * sin más turnos) hasta `agent.close`, que la quita.
+ *
+ * Los permisos y preguntas viven en `AgentRequests` (`agent-requests.ts`) y la memoria al abrir y la renovación en
+ * `AgentRenewal` (`agent-renewal.ts`); el estado de cada sesión (`Entry`) en `agent-entry.ts`.
  */
 export class AgentService {
   readonly #deps: AgentServiceDeps
@@ -297,7 +125,8 @@ export class AgentService {
   readonly #blockLimit: number
   readonly #maxInvalid: number
   readonly #interruptTimeoutMs: number
-  readonly #renewAtConfig: number
+  readonly #requests: AgentRequests
+  readonly #renewal: AgentRenewal
 
   constructor(deps: AgentServiceDeps) {
     this.#deps = deps
@@ -318,7 +147,24 @@ export class AgentService {
     this.#blockLimit = Math.max(1024, maxMessage - ENVELOPE_MARGIN)
     this.#maxInvalid = c.maxConsecutiveInvalid ?? DEFAULT_MAX_CONSECUTIVE_INVALID
     this.#interruptTimeoutMs = c.interruptTimeoutMs ?? DEFAULT_INTERRUPT_TIMEOUT_MS
-    this.#renewAtConfig = c.renewAtTokens !== undefined && c.renewAtTokens > 0 ? c.renewAtTokens : 0
+    const ops: SessionOps = {
+      add: (e, draft, soft) => this.#add(e, draft, soft),
+      replace: (e, block) => this.#replace(e, block),
+      blockOf: (e, blockId) => this.#blockOf(e, blockId),
+      refreshStatus: (e) => this.#refreshStatus(e),
+      reject: (e, reason) => this.#reject(e, reason),
+      publishSession: (e) => this.#publishSession(e),
+    }
+    this.#requests = new AgentRequests(ops)
+    this.#renewal = new AgentRenewal({
+      providers: this.#providers,
+      memory: deps.memory,
+      clock: deps.clock,
+      logger: deps.logger,
+      renewAtTokens: c.renewAtTokens !== undefined && c.renewAtTokens > 0 ? c.renewAtTokens : 0,
+      publishSession: ops.publishSession,
+      listen: (e, session) => session.onEvent((event) => this.#onProviderEvent(e, event)),
+    })
   }
 
   /** Los manejadores de `agent.*` para `createDispatcher({ agents })`. */
@@ -397,7 +243,7 @@ export class AgentService {
       // La misma regla que Ajustes para todos los proveedores (antes solo Claude miraba la carpeta, y relativa al daemon).
       if (this.#deps.isDirectory !== undefined) await requireFolder(cwd, this.#deps.isDirectory)
       // Una sesión reanudada ya tiene su contexto: no se le inyecta memoria. Un fallo de memoria nunca impide abrir.
-      if (params.resume === undefined) memoryText = await this.#memoryFor(port, cwd)
+      if (params.resume === undefined) memoryText = await this.#renewal.memoryFor(port, cwd)
       provider = await port.open({
         cwd,
         ...(memoryText === undefined ? {} : { memory: memoryText }),
@@ -521,59 +367,13 @@ export class AgentService {
     } catch (error) {
       throw mapProviderError(error)
     } finally {
-      if (!e.dead && !e.closing) this.#cancelRequests(e)
+      if (!e.dead && !e.closing) this.#requests.cancelAll(e)
     }
     return {}
   }
 
   async respond(params: MethodParams<'agent.respond'>): Promise<MethodResult<'agent.respond'>> {
-    const e = this.#get(params.sessionId)
-    const index = e.byId.get(params.blockId)
-    const block = index === undefined ? undefined : e.blocks[index]
-    if (block === undefined)
-      throw new DomainError('NOT_FOUND', `bloque inexistente: ${params.blockId}`)
-    if (block.type !== params.type) {
-      throw new DomainError('INVALID_PARAMS', `el bloque no es de tipo ${params.type}`)
-    }
-    if (block.type !== 'permission' && block.type !== 'question') {
-      throw new DomainError('INVALID_PARAMS', 'el bloque no admite respuesta')
-    }
-    if (block.state !== 'pending') {
-      throw new DomainError('CONFLICT', `la solicitud ya se resolvió (${block.state})`)
-    }
-    if (e.dead || e.closing) throw new DomainError('CONFLICT', 'la sesión está cerrada o en error')
-    const entry = [...e.requests.entries()].find(([, r]) => r.blockId === block.id)
-    if (entry === undefined || e.responding.has(block.id)) {
-      throw new DomainError('CONFLICT', 'la solicitud ya no está pendiente')
-    }
-    const requestId = entry[0]
-
-    let chosen: { kind: string } | undefined
-    if (params.type === 'permission' && block.type === 'permission') {
-      chosen = block.options.find((o) => o.id === params.optionId)
-      if (chosen === undefined) throw new DomainError('INVALID_PARAMS', 'opción desconocida')
-    } else if (params.type === 'question' && block.type === 'question') {
-      const problem = validateAnswers(block.questions, params.answers)
-      if (problem !== null) throw new DomainError('INVALID_PARAMS', problem)
-    }
-
-    e.responding.add(block.id)
-    try {
-      await e.provider.respond(
-        params.type === 'permission'
-          ? { type: 'permission', requestId, optionId: params.optionId }
-          : { type: 'question', requestId, answers: params.answers },
-      )
-    } catch (error) {
-      if (error instanceof AgentProviderError && error.code === 'UNKNOWN_REQUEST') {
-        this.#resolve(e, requestId, 'cancelled')
-      }
-      throw mapProviderError(error)
-    } finally {
-      e.responding.delete(block.id)
-    }
-    if (e.requests.get(requestId) === undefined) return {}
-    this.#resolve(e, requestId, 'answered', params, chosen?.kind)
+    await this.#requests.respond(this.#get(params.sessionId), params)
     return {}
   }
 
@@ -815,54 +615,10 @@ export class AgentService {
     e.droppedRefs.clear()
   }
 
-  #remember(set: Set<string>, value: string, max: number): void {
-    if (set.size < max) set.add(value)
-  }
-
-  /** Permisos y preguntas pendientes pasan a `cancelled`. */
-  #cancelRequests(e: Entry): void {
-    for (const requestId of [...e.requests.keys()]) {
-      this.#resolve(e, requestId, 'cancelled')
-      this.#remember(e.cancelledRequests, requestId, MAX_TOMBSTONES)
-    }
-  }
-
-  #resolve(
-    e: Entry,
-    requestId: string,
-    outcome: 'answered' | 'cancelled',
-    params?: MethodParams<'agent.respond'>,
-    optionKind?: string,
-  ): void {
-    const request = e.requests.get(requestId)
-    if (request === undefined) return
-    e.requests.delete(requestId)
-    const block = this.#blockOf(e, request.blockId)
-    if (block?.type === 'permission' && block.state === 'pending') {
-      if (outcome === 'cancelled' || params?.type !== 'permission') {
-        this.#replace(e, { ...block, state: 'cancelled' })
-      } else {
-        const accepted = optionKind?.startsWith('allow') === true
-        this.#replace(e, {
-          ...block,
-          state: accepted ? 'accepted' : 'rejected',
-          selectedOptionId: params.optionId,
-        })
-      }
-    } else if (block?.type === 'question' && block.state === 'pending') {
-      if (outcome === 'cancelled' || params?.type !== 'question') {
-        this.#replace(e, { ...block, state: 'cancelled' })
-      } else {
-        this.#replace(e, { ...block, state: 'answered', answers: params.answers })
-      }
-    }
-    this.#refreshStatus(e)
-  }
-
   #endTurnLocally(e: Entry): void {
     e.batcher.flush()
     this.#closeOpen(e)
-    this.#cancelRequests(e)
+    this.#requests.cancelAll(e)
     e.active = false
     e.watchdog?.()
     delete e.watchdog
@@ -945,7 +701,7 @@ export class AgentService {
       case 'block-end':
         return this.#onUpdate(e, event)
       case 'permission-request':
-        return this.#onRequest(e, event.requestId, {
+        return this.#requests.open(e, event.requestId, {
           type: 'permission',
           tool: event.tool,
           title: event.title,
@@ -954,18 +710,13 @@ export class AgentService {
           state: 'pending',
         })
       case 'question-request':
-        return this.#onRequest(e, event.requestId, {
+        return this.#requests.open(e, event.requestId, {
           type: 'question',
           questions: event.questions,
           state: 'pending',
         })
       case 'request-cancelled':
-        if (e.requests.has(event.requestId)) {
-          this.#resolve(e, event.requestId, 'cancelled')
-          return true
-        }
-        if (e.cancelledRequests.delete(event.requestId)) return true
-        return this.#reject(e, 'solicitud desconocida')
+        return this.#requests.cancelled(e, event.requestId)
       case 'usage':
         e.turnUsage = event.usage
         return true
@@ -1012,7 +763,7 @@ export class AgentService {
     if (e.refs.has(ref) || e.droppedRefs.has(ref)) return this.#reject(e, `ref repetida: ${ref}`)
     const block = this.#add(e, draft, true)
     if (block === undefined) {
-      if (!e.dead) this.#remember(e.droppedRefs, ref, MAX_DROPPED_REFS)
+      if (!e.dead) remember(e.droppedRefs, ref, MAX_DROPPED_REFS)
       return !e.dead
     }
     e.refs.set(ref, block.id)
@@ -1076,21 +827,6 @@ export class AgentService {
     return true
   }
 
-  #onRequest(e: Entry, requestId: string, draft: BlockDraft): boolean {
-    if (e.requests.has(requestId)) return this.#reject(e, `solicitud repetida: ${requestId}`)
-    const issues = blockIssues(draft)
-    if (issues.length > 0) return this.#reject(e, issues.join('; '))
-    e.cancelledRequests.delete(requestId)
-    const block = this.#add(e, draft)
-    if (block === undefined) return false
-    e.requests.set(requestId, {
-      blockId: block.id,
-      kind: draft.type === 'permission' ? 'permission' : 'question',
-    })
-    this.#refreshStatus(e)
-    return true
-  }
-
   #onTurnEnd(e: Entry, event: Extract<ProviderEvent, { type: 'turn-end' }>): void {
     this.#endTurnLocally(e)
     e.cancelledRequests.clear()
@@ -1104,35 +840,15 @@ export class AgentService {
     if (event.stopReason === 'interrupted') this.#setStatus(e, 'idle')
     else if (event.stopReason === 'error') this.#setStatus(e, 'error', 'el turno terminó con error')
     else this.#setStatus(e, 'done')
-    if (!e.dead && !e.closing) this.#maybeRenew(e)
+    if (!e.dead && !e.closing) this.#renewal.maybeRenew(e)
   }
 
   // ---- Memoria ----
 
-  /** Bloque de memoria ya preparado para el proveedor, o `undefined` si no hay que inyectar nada. */
-  async #memoryFor(port: AgentProviderPort, cwd: string): Promise<string | undefined> {
-    const injection = port.memoryInjection
-    const source = this.#deps.memory
-    if (injection === undefined || source === undefined) return undefined
-    try {
-      const block = await source.newSession(cwd)
-      return block === null ? undefined : injection.prepare(block)
-    } catch (error) {
-      this.#deps.logger?.warn('no se pudo preparar la memoria para la sesión nueva', { error })
-      return undefined
-    }
-  }
-
   /** Contexto estimado de la sesión actual del proveedor: la siembra más lo dicho desde entonces. */
   contextTokens(sessionId: AgentSessionId): number | undefined {
     const e = this.#sessions.get(sessionId)
-    return e === undefined ? undefined : e.seedTokens + blocksContextTokens(e.blocks, e.renewBase)
-  }
-
-  #renewLimit(): number {
-    const source = this.#deps.memory
-    const live = source?.renewAtTokens === undefined ? this.#renewAtConfig : source.renewAtTokens()
-    return live !== undefined && live > 0 ? live : 0
+    return e === undefined ? undefined : this.#renewal.contextTokens(e)
   }
 
   /**
@@ -1141,120 +857,7 @@ export class AgentService {
    */
   async renew(params: MethodParams<'agent.renew'>): Promise<MethodResult<'agent.renew'>> {
     const e = this.#get(params.sessionId)
-    if (e.dead || e.closing) throw new DomainError('CONFLICT', 'la sesión está cerrada o en error')
-    if (e.active) throw new DomainError('CONFLICT', 'hay un turno en curso')
-    if (e.renewing) throw new DomainError('CONFLICT', 'la sesión ya se está renovando')
-    if (e.status === 'needs-input')
-      throw new DomainError('CONFLICT', 'la sesión espera una respuesta')
-    if (
-      this.#deps.memory === undefined ||
-      this.#providers.get(e.providerId)?.memoryInjection === undefined
-    ) {
-      throw new DomainError('PROVIDER_UNAVAILABLE', 'el proveedor no admite memoria')
-    }
-    e.renewing = true
-    this.#publishSession(e)
-    let done: boolean
-    try {
-      done = await this.#renew(e, false)
-    } catch (error) {
-      throw mapProviderError(error)
-    } finally {
-      e.renewing = false
-      this.#publishSession(e)
-    }
-    if (!done) {
-      throw new DomainError('CONFLICT', 'no hay memoria que sembrar (¿está apagada o vacía?)')
-    }
+    await this.#renewal.renew(e)
     return { session: this.#view(e) }
-  }
-
-  #maybeRenew(e: Entry): void {
-    const renewAt = this.#renewLimit()
-    if (renewAt === 0 || e.renewing || e.renewOff || e.status === 'error') return
-    if (
-      this.#deps.memory === undefined ||
-      this.#providers.get(e.providerId)?.memoryInjection === undefined
-    )
-      return
-    // Si la siembra ya pesa casi como el umbral, renovar en cada turno no serviría de nada.
-    const limit = Math.max(renewAt, e.seedTokens * 2)
-    if ((this.contextTokens(e.id) ?? 0) < limit) return
-    e.renewing = true
-    this.#publishSession(e)
-    void this.#renew(e, true)
-      .catch((error: unknown) => {
-        e.renewOff = true
-        this.#deps.logger?.warn('no se pudo renovar la sesión; sigue la actual', { error })
-      })
-      .finally(() => {
-        e.renewing = false
-        this.#publishSession(e)
-      })
-  }
-
-  /**
-   * Abre una sesión nueva del proveedor sembrada con la memoria y los últimos turnos, y cierra la anterior. El
-   * documento, el id de sesión y el panel no cambian (se ve como la misma pestaña). Si algo falla, la sesión
-   * actual queda como estaba.
-   */
-  async #renew(e: Entry, auto: boolean): Promise<boolean> {
-    const port = this.#providers.get(e.providerId)
-    const injection = port?.memoryInjection
-    const source = this.#deps.memory
-    if (port === undefined || injection === undefined || source === undefined) return false
-    const block = await source.renewal(e.cwd, e.id, e.blocks)
-    if (block === null) {
-      if (auto) e.renewOff = true
-      return false
-    }
-    const prepared = injection.prepare(block)
-    const next = await port.open({
-      cwd: e.cwd,
-      ...(e.model === undefined ? {} : { model: e.model }),
-      ...(e.effort === undefined ? {} : { effort: e.effort }),
-      permissionMode: e.permissionMode,
-      memory: prepared,
-    })
-    if (e.dead || e.closing || e.active) {
-      await next.close().catch(() => undefined)
-      return false
-    }
-    const old = e.provider
-    e.offEvents?.()
-    e.provider = next
-    e.offEvents = next.onEvent((event) => this.#onProviderEvent(e, event))
-    const token = ProviderSessionToken.safeParse(next.providerSessionId)
-    if (token.success) e.providerSessionId = token.data
-    else delete e.providerSessionId
-    e.renewBase = e.blocks.reduce((max, b) => Math.max(max, b.index), -1)
-    e.seedTokens = estimateTokens(prepared)
-    e.seeded = true
-    e.renewals++
-    e.updatedAt = this.#deps.clock.now()
-    this.#publishSession(e)
-    await old.close().catch((error: unknown) => {
-      this.#deps.logger?.warn('no se pudo cerrar la sesión anterior del proveedor', { error })
-    })
-    return true
-  }
-}
-
-function identity(block: Block) {
-  return {
-    id: block.id,
-    index: block.index,
-    turn: block.turn,
-    seq: block.seq,
-    createdAt: block.createdAt,
-  }
-}
-
-function safeReason(port: AgentProviderPort): string | undefined {
-  try {
-    const raw = port.unavailableReason?.()
-    return raw === undefined ? undefined : oneLine(raw, 512)
-  } catch {
-    return undefined
   }
 }
