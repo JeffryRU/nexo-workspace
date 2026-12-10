@@ -1,6 +1,7 @@
+import type { TabId } from '@nexo/contracts'
 import { createEffect, createSignal, createUniqueId, For, onCleanup, onMount, Show } from 'solid-js'
 import { useModel } from '../app/model.tsx'
-import { es } from '../i18n/es.ts'
+import { es, format } from '../i18n/es.ts'
 import { keyLabel } from '../shortcuts/key-label.ts'
 import { findWorkspace } from '../state/store.ts'
 import { Icon } from './Icon.tsx'
@@ -8,6 +9,7 @@ import {
   AttentionLabel,
   attentionDescribedBy,
   InlineEdit,
+  isPlainKey,
   useCurrentWorkspaceId,
 } from './parts.tsx'
 import './TabBar.css'
@@ -92,6 +94,26 @@ export function TabBar() {
     queueMicrotask(() => document.getElementById(tabDomId(tab.id))?.focus())
   }
 
+  /**
+   * `Supr` sobre una pestaña la cierra (con la confirmación si hay agentes en marcha). Como en un navegador, el foco
+   * sigue en la lista, en la pestaña que queda elegida, para poder cerrar varias seguidas. Una pestaña que ya se está
+   * cerrando no se pide dos veces.
+   */
+  const closing = new Set<TabId>()
+  const closeFromKeyboard = async (tabId: TabId) => {
+    if (closing.has(tabId)) return
+    closing.add(tabId)
+    try {
+      if (!(await actions.closeTab(tabId, { refocusPane: false }))) return
+    } finally {
+      closing.delete(tabId)
+    }
+    const next = selectedId()
+    const target = next === undefined ? null : document.getElementById(tabDomId(next))
+    if (target !== null && next !== tabId) target.focus()
+    else ui.refocusPaneIfLost()
+  }
+
   const label = () => (sidebarOpen() ? es.sidebar.hide : es.sidebar.show)
 
   return (
@@ -152,12 +174,16 @@ export function TabBar() {
                             attention.tabAttention(t),
                             attention.tabPending(t),
                           )}
+                          aria-keyshortcuts="F2 Delete"
                           tabIndex={selected() ? 0 : -1}
                           onClick={() => void actions.selectTab(w().id, t.id)}
                           onDblClick={() => ui.setEditing(`tab:${t.id}`)}
                           onKeyDown={(e) => {
                             if (e.key === 'F2') ui.setEditing(`tab:${t.id}`)
-                            else move(e, i())
+                            else if (isPlainKey(e, 'Delete')) {
+                              e.preventDefault()
+                              if (!e.repeat) void closeFromKeyboard(t.id)
+                            } else move(e, i())
                           }}
                         >
                           <AttentionLabel
@@ -169,13 +195,13 @@ export function TabBar() {
                         </button>
                       </InlineEdit>
                       {/* Un `tablist` solo puede contener pestañas: el botón de cerrar queda fuera del árbol de
-                          accesibilidad y del orden de Tab. Con teclado se cierra con Alt+Shift+W (cierra el panel). */}
+                          accesibilidad y del orden de Tab. Con teclado se cierra con Supr sobre la pestaña. */}
                       <button
                         type="button"
                         class="icon-button subtle tab-close"
                         aria-hidden="true"
                         tabIndex={-1}
-                        title={es.tabs.closeTab}
+                        title={format(es.tabs.closeTabHint, { key: keyLabel('Delete') })}
                         aria-label={`${es.tabs.closeTab}: ${t.title}`}
                         onClick={() => void actions.closeTab(t.id)}
                       >

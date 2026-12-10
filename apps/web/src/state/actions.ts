@@ -185,11 +185,12 @@ export function createActions(deps: {
       await run((c) => c.call('workspace.rename', { workspaceId, name: clean }))
     },
 
-    async closeWorkspace(workspaceId: WorkspaceId): Promise<void> {
+    /** Devuelve si se cerró (no se canceló la confirmación ni falló la llamada). */
+    async closeWorkspace(workspaceId: WorkspaceId): Promise<boolean> {
       const workspace = findWorkspace(store.snapshot(), workspaceId)
       const panes = workspace?.tabs.flatMap((t) => t.panes) ?? []
-      if (!(await confirmClose(panes, es.closeConfirm.workspace))) return
-      await run((c) => c.call('workspace.close', { workspaceId }))
+      if (!(await confirmClose(panes, es.closeConfirm.workspace))) return false
+      return (await run((c) => c.call('workspace.close', { workspaceId }))) !== undefined
     },
 
     async newTab(workspaceId: WorkspaceId | undefined = currentWorkspaceId()): Promise<void> {
@@ -225,14 +226,19 @@ export function createActions(deps: {
       await run((c) => c.call('tab.rename', { tabId, title: clean }))
     },
 
-    async closeTab(tabId: TabId): Promise<void> {
+    /**
+     * Devuelve si se cerró. `refocusPane: false` deja el foco a quien llama: con `Supr` en la lista de pestañas el
+     * foco sigue en la lista, no salta al panel.
+     */
+    async closeTab(tabId: TabId, options: { refocusPane?: boolean } = {}): Promise<boolean> {
       const tab = store
         .snapshot()
         .workspaces.flatMap((w) => w.tabs)
         .find((t) => t.id === tabId)
-      if (!(await confirmClose(tab?.panes ?? [], es.closeConfirm.tab))) return
-      await run((c) => c.call('tab.close', { tabId }))
-      ui.refocusPaneIfLost()
+      if (!(await confirmClose(tab?.panes ?? [], es.closeConfirm.tab))) return false
+      const closed = (await run((c) => c.call('tab.close', { tabId }))) !== undefined
+      if (options.refocusPane !== false) ui.refocusPaneIfLost()
+      return closed
     },
 
     /** Cambio inmediato en local (con la marca `tab-switch`) y aviso al daemon. */

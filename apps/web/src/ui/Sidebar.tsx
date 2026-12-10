@@ -1,3 +1,4 @@
+import type { WorkspaceId } from '@nexo/contracts'
 import { createSignal, createUniqueId, For, Show } from 'solid-js'
 import { useModel } from '../app/model.tsx'
 import { es } from '../i18n/es.ts'
@@ -7,6 +8,7 @@ import {
   AttentionLabel,
   attentionDescribedBy,
   InlineEdit,
+  isPlainKey,
   useCurrentWorkspaceId,
 } from './parts.tsx'
 import { FolderField } from './WorkspaceFolder.tsx'
@@ -17,12 +19,35 @@ export function Sidebar(props: { onClose?: () => void }) {
   const current = useCurrentWorkspaceId()
   // «+» abre el formulario de espacio nuevo (carpeta opcional); Intro con el campo vacío lo crea sin carpeta.
   const [creating, setCreating] = createSignal(false)
+  let nav: HTMLElement | undefined
+  let newButton: HTMLButtonElement | undefined
+
+  /**
+   * `Supr` sobre el nombre de un espacio lo cierra (con la confirmación si hay agentes en marcha); el foco pasa al
+   * espacio que queda a la vista o, si no queda ninguno, a «Nuevo espacio». Uno que ya se está cerrando no se repite.
+   */
+  const closing = new Set<WorkspaceId>()
+  const closeFromKeyboard = async (workspaceId: WorkspaceId) => {
+    if (closing.has(workspaceId)) return
+    closing.add(workspaceId)
+    try {
+      if (!(await actions.closeWorkspace(workspaceId))) return
+    } finally {
+      closing.delete(workspaceId)
+    }
+    const next = current()
+    const names = [...(nav?.querySelectorAll<HTMLElement>('.ws-name') ?? [])]
+    const target = names.find((el) => el.dataset.workspaceId === next && next !== workspaceId)
+    const fallback = target ?? newButton
+    fallback?.focus()
+  }
 
   return (
-    <nav class="sidebar" aria-label={es.sidebar.label}>
+    <nav class="sidebar" aria-label={es.sidebar.label} ref={nav}>
       <header class="sidebar-header">
         <span class="sidebar-title ellipsis">{es.sidebar.label}</span>
         <button
+          ref={newButton}
           type="button"
           class="icon-button"
           title={es.sidebar.newWorkspace}
@@ -89,8 +114,10 @@ export function Sidebar(props: { onClose?: () => void }) {
                       <button
                         type="button"
                         class="ws-name"
+                        data-workspace-id={w.id}
                         title={es.sidebar.renameHint}
                         aria-current={current() === w.id ? 'true' : undefined}
+                        aria-keyshortcuts="F2 Delete"
                         aria-describedby={attentionDescribedBy(
                           descriptionId,
                           attention.workspaceAttention(w),
@@ -100,6 +127,10 @@ export function Sidebar(props: { onClose?: () => void }) {
                         onDblClick={() => ui.setEditing(`ws:${w.id}`)}
                         onKeyDown={(e) => {
                           if (e.key === 'F2') ui.setEditing(`ws:${w.id}`)
+                          else if (isPlainKey(e, 'Delete')) {
+                            e.preventDefault()
+                            if (!e.repeat) void closeFromKeyboard(w.id)
+                          }
                         }}
                       >
                         <AttentionLabel

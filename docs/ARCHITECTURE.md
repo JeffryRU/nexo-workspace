@@ -1996,8 +1996,12 @@ Implementación de la F1.6 (`apps/web/src`):
   El mapa guarda nombres de `KeyboardEvent.key`; para mostrarlos (ayuda, bienvenida, títulos, franjas) pasan por
   `shortcuts/key-label.ts`, que los rotula como un teclado español: `Mayús`, `←/→/↑/↓`, `RePág/AvPág`, `Esc`, y la serie
   `Alt+1…9`. La ayuda añade las teclas fijas que no están en el mapa: `Alt+Mayús+↓/↑` (pendientes del agente), `Esc`
-  (interrumpir desde el redactor), `F2` (renombrar) y `Alt+←` del visor.
-- **Cerrar con agentes en marcha:** cerrar un panel, una pestaña o un espacio (botón, menú o `Alt+Shift+W`) en el que
+  (interrumpir desde el redactor), `F2` (renombrar), `Supr` (cerrar) y `Alt+←` del visor. `F2` y `Supr` las atiende la
+  pestaña o el nombre del espacio con el foco (lo anuncian con `aria-keyshortcuts`): la «×» de una pestaña está fuera del
+  árbol de accesibilidad y del orden de Tab (un `tablist` solo contiene pestañas), así que `Supr` es su camino con
+  teclado. Tras cerrar con `Supr` el foco sigue en la lista: en la pestaña que queda elegida o en el espacio que queda a
+  la vista (sin espacios, en «Nuevo espacio»). Sin modificadores y sin repetición: mantenerla pulsada cierra una sola.
+- **Cerrar con agentes en marcha:** cerrar un panel, una pestaña o un espacio (botón, menú, `Alt+Shift+W` o `Supr`) en el que
   algún agente está `working` o `needs-input` pide confirmación (`ui.confirm` + `ConfirmDialog`, foco en «Cancelar», Esc
   = no). Las terminales no preguntan: el daemon no sabe si la shell tiene un proceso hijo vivo.
 - **Carpeta de los espacios:** «+» de la barra lateral abre un formulario con la carpeta opcional (vacía = la

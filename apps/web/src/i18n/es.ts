@@ -72,6 +72,7 @@ export const es = {
     renameLabel: 'Nombre de la pestaña',
     newTab: 'Nueva pestaña',
     closeTab: 'Cerrar pestaña',
+    closeTabHint: 'Cerrar pestaña ({key})',
     defaultName: 'Pestaña',
     untitled: 'Sin título',
     emptyWorkspace: 'Este espacio no tiene pestañas.',
@@ -156,6 +157,7 @@ export const es = {
     'agent.pending': 'Ir a lo siguiente (o anterior) que espera respuesta en un agente',
     'agent.interrupt': 'Interrumpir al agente (desde su redactor)',
     rename: 'Renombrar la pestaña o el espacio enfocado',
+    close: 'Cerrar la pestaña o el espacio enfocado',
     'viewer.back': 'Volver al archivo anterior en el visor',
   },
   viewer: {

@@ -92,6 +92,11 @@ export function AttentionLabel(props: {
   )
 }
 
+/** ¿Es la pulsación justo esta tecla, sin modificadores? (`Supr` cierra; `Mayús+Supr` o `Ctrl+Supr` no). */
+export function isPlainKey(e: KeyboardEvent, key: string): boolean {
+  return e.key === key && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey
+}
+
 /** Interruptor de las notificaciones del sistema (activar pide el permiso: cuelga de este clic). */
 export function NotificationToggle() {
   const { notifications } = useModel()
