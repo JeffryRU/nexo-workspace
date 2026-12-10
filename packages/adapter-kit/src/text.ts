@@ -57,7 +57,8 @@ export function splitDelta(text: string, maxBytes: number = LIMITS.maxDeltaBytes
 
 /**
  * Acumula texto que llega en trozos arbitrarios (un trozo puede acabar entre las dos mitades de un par
- * sustituto) y entrega solo texto sin sustitutos partidos.
+ * sustituto) y entrega solo texto sin sustitutos partidos: el resultado concatenado es idéntico a limpiar
+ * el texto completo de una vez.
  */
 export class TextCarry {
   #carry = ''

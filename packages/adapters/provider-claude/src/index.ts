@@ -1,3 +1,4 @@
+export { createSecretRedactor, redactEnv, type SecretRedactor } from '@nexo/adapter-kit'
 export { AUTH_MESSAGE } from './errors.ts'
 export { CLAUDE_SESSION_ID, ClaudeHistory } from './history.ts'
 export { ClaudeUsageLimits } from './limits.ts'
@@ -8,7 +9,6 @@ export {
   createClaudeProvider,
   STATIC_MODELS,
 } from './provider.ts'
-export { createSecretRedactor, redactEnv, type SecretRedactor } from './redact.ts'
 export type { LogEntry } from './session.ts'
 export type {
   ClaudeTransport,

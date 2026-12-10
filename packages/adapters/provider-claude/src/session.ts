@@ -1,3 +1,4 @@
+import { body, line } from '@nexo/adapter-kit'
 import {
   LIMITS,
   type PermissionOption,
@@ -15,7 +16,6 @@ import {
 } from '@nexo/core'
 import { z } from 'zod'
 import { authError, looksLikeAuthFailure } from './errors.ts'
-import { body, line } from './text.ts'
 import type { ClaudeTranslator } from './translator.ts'
 import type { ClaudeTransportSession, PermissionAsk, PermissionDecision } from './transport.ts'
 
