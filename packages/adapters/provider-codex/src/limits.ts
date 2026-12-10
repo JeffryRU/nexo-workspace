@@ -1,3 +1,4 @@
+import { line } from '@nexo/adapter-kit'
 import { LIMITS } from '@nexo/contracts'
 import {
   type AbortSignalLike,
@@ -11,7 +12,6 @@ import { RpcClosedError, RpcError, RpcTimeoutError } from '@nexo/jsonrpc'
 import { z } from 'zod'
 import type { CodexClient } from './client.ts'
 import type { CodexCommand } from './resolve.ts'
-import { line } from './text.ts'
 
 /**
  * Límites de uso de Codex (F4.4), con `account/rateLimits/read` y la notificación `account/rateLimits/updated`

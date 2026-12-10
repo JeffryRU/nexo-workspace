@@ -1,3 +1,4 @@
+import { type LogEntry, type SecretRedactor, StderrTail } from '@nexo/adapter-kit'
 import {
   type IncomingNotification,
   type IncomingRequest,
@@ -8,10 +9,9 @@ import {
 import type { z } from 'zod'
 import type { CodexLauncher, CodexProcess, ExitInfo } from './process.ts'
 import { InitializeResult } from './protocol.ts'
-import type { SecretRedactor } from './redact.ts'
 import type { CodexCommand } from './resolve.ts'
 
-export type LogEntry = { level: 'debug' | 'info' | 'warn' | 'error'; message: string }
+export type { LogEntry }
 
 export const nodeTimers: Timers = {
   setTimeout: (callback, ms) => setTimeout(callback, ms),
@@ -30,9 +30,6 @@ export type ClientOptions = {
   clientVersion: string
 }
 
-const STDERR_TAIL = 4096
-const STDERR_LOG_LINES = 100
-
 /**
  * Un proceso `codex app-server` con su conexión JSON-RPC (`@nexo/jsonrpc`, sin el campo `jsonrpc`, que
  * Codex omite). Une las tres capas de E/S: proceso → texto → conexión; guarda el final de stderr para
@@ -44,8 +41,7 @@ export class CodexClient {
   readonly #log: (entry: LogEntry) => void
   readonly #redactor: SecretRedactor
   readonly #o: ClientOptions
-  #stderr = ''
-  #stderrLogged = 0
+  readonly #stderr: StderrTail
   #exitInfo: ExitInfo | undefined
   #exitListeners: ((info: ExitInfo) => void)[] = []
   #notification: (n: IncomingNotification) => void = () => {}
@@ -58,6 +54,7 @@ export class CodexClient {
     this.#o = options
     this.#log = options.log
     this.#redactor = options.redactor
+    this.#stderr = new StderrTail({ redact: (t) => options.redactor.redact(t), log: options.log })
     this.#process = options.launcher({
       command: options.command,
       cwd: options.cwd,
@@ -88,7 +85,7 @@ export class CodexClient {
       })
     })
     this.#process.onStdout((text) => this.#conn.feed(text))
-    this.#process.onStderr((text) => this.#onStderr(text))
+    this.#process.onStderr((text) => this.#stderr.push(text))
   }
 
   get closed(): boolean {
@@ -99,7 +96,7 @@ export class CodexClient {
   }
   /** Final de stderr, redactado (para el mensaje cuando el proceso muere). */
   stderrTail(): string {
-    return this.#redactor.redact(this.#stderr).trim()
+    return this.#stderr.text()
   }
 
   setHandlers(handlers: {
@@ -168,19 +165,5 @@ export class CodexClient {
       level: issue.kind === 'unknown-response' ? 'debug' : 'warn',
       message: `JSON-RPC de codex: ${issue.kind} (${this.#redactor.redact(issue.detail).slice(0, 200)})`,
     })
-  }
-
-  #onStderr(text: string): void {
-    this.#stderr = (this.#stderr + text).slice(-STDERR_TAIL)
-    if (this.#stderrLogged >= STDERR_LOG_LINES) return
-    for (const l of text.split('\n')) {
-      const clean = l.trim()
-      if (clean === '' || this.#stderrLogged >= STDERR_LOG_LINES) continue
-      this.#stderrLogged++
-      this.#log({
-        level: 'debug',
-        message: `stderr: ${this.#redactor.redact(clean).slice(0, 500)}`,
-      })
-    }
   }
 }
