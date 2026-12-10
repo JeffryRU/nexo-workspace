@@ -150,6 +150,25 @@ Todo en `packages/core`, sin I/O; el daemon (F1.3) solo los conecta con adaptado
   mensajes zod validados en ambos extremos). Si el código nativo de ConPTY se cae, muere solo el host: cada terminal afectada recibe
   `terminal.exit` con `signal: "HOST_CRASH"` (y `exitCode` null), el daemon sigue vivo y el host se relanza para las terminales nuevas con
   backoff exponencial y un tope (5 caídas rápidas seguidas abren el circuito 30 s; `terminal.spawn` falla con un error claro).
+- **Control de flujo del pty host.** En modo `host` la salida de cada terminal viaja al daemon con `process.send`, que guarda en la
+  memoria del host lo que el canal aún no ha escrito. Para que esa cola no crezca sin tope si el daemon se atrasa (bucle de eventos
+  ocupado), el host (`OutputFlow`, `pty-host/src/output-flow.ts`) cuenta los caracteres enviados cuyo callback de `send` no ha
+  llegado y **pausa todas las terminales** (`IPty.pause()`: node-pty deja de leer y el proceso se bloquea al escribir, como en una
+  terminal de verdad) cuando pasan de 256 Ki caracteres o cuando `send` devuelve `false` (la cola del canal pasa de 128 KiB); las
+  reanuda cuando bajan de 64 Ki y el canal ya no pide parar. Una terminal nueva nace pausada si hay pausa. La salida no se descarta ni
+  se reordena: solo se deja de leer. No hay acuse del daemon ni cambia el protocolo: el daemon lee el canal y entrega la salida de
+  forma síncrona, así que lo que queda sin procesar en su lado lo acota el búfer del sistema. Dos casos especiales: node-pty en Unix da
+  por cerrado el PTY 200 ms después de que salga su proceso aunque quede salida sin leer, así que mientras hay pausa se mira cada 50 ms
+  (`process.kill(pid, 0)`) si el proceso de cada terminal pausada sigue vivo y, si no, se libera (deja de pausarse) para vaciar lo que
+  quede; y en Windows ConPTY necesita que se lea su salida para cerrar, así que matar una terminal pausada (o el `shutdown`) la libera
+  y espera 50 ms antes del kill nativo. Con `ptyMode: direct` no hace falta: node-pty lee en el mismo bucle de eventos que consume la
+  salida, de forma síncrona y acotada (`RingBuffer` y `OutputBatcher`), así que un daemon ocupado deja de leer el PTY y el proceso se
+  bloquea solo; hacia los clientes sigue la contrapresión del servidor (descartar `terminal.output` y `client.resync`). Pruebas:
+  `output-flow.test.ts`; `output-flow.adversarial.test.ts`, con un IPC falso lento que imita a `process.send` (la cola queda bajo la
+  marca alta más un trozo, la salida de varias terminales llega entera y en orden, también con propiedades, y un proceso que muere en
+  pausa se vacía antes del cierre de node-pty; cada caso tiene su referencia sin control de flujo, donde la cola crece o se pierde
+  salida); y en `pty-host.adversarial.test.ts`, con el host real, un daemon atascado 1,5 s frena a la terminal (~4 MB llegan enteros
+  y en orden, y el proceso tarda más de 1 s en escribirlos).
 - **Puerto ocupado:** si responde un daemon de Nexo (`GET /health` con la cabecera `X-Nexo-Daemon: 1`), el proceso
   sale con el mensaje "Nexo ya está corriendo" (código 0); si no, error claro (`PortInUseError`, código 1).
   Un cerrojo `daemon.lock` (`pid:nonce`, creado con `wx`) impide dos daemons sobre el mismo directorio de estado
