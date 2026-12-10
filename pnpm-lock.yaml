@@ -346,6 +346,12 @@ importers:
         specifier: ^1.65.1
         version: 1.65.1
 
+  packages/adapter-kit:
+    dependencies:
+      '@nexo/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
   packages/adapters/companion-fs:
     dependencies:
       '@nexo/contracts':
