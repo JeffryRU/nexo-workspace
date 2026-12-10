@@ -24,7 +24,14 @@ import type { AgentPaneModel } from './pane-model.ts'
 /** Lo que los bloques necesitan de su modelo: el panel de agente lo cumple y la vista de historial usa una versión de solo lectura. */
 export type BlockModel = Pick<
   AgentPaneModel,
-  'block' | 'expanded' | 'toggle' | 'respondPermission' | 'respondQuestion' | 'removed' | 'status'
+  | 'block'
+  | 'compacted'
+  | 'expanded'
+  | 'toggle'
+  | 'respondPermission'
+  | 'respondQuestion'
+  | 'removed'
+  | 'status'
 >
 
 export const AgentModelContext = createContext<BlockModel>()
@@ -107,10 +114,16 @@ function TextView(props: { block: Of<'text'> }) {
         <span class="caret" aria-hidden="true" />
       </Show>
       <Show when={props.block.truncated === true}>
-        <p class="notice">{es.agent.truncated}</p>
+        <TruncatedNotice id={props.block.id} />
       </Show>
     </>
   )
+}
+
+/** Aviso de un bloque recortado: distingue lo que llegó cortado de lo que el daemon compactó para ahorrar memoria. */
+function TruncatedNotice(props: { id: string }) {
+  const model = useAgentModel()
+  return <p class="notice">{model.compacted(props.id) ? es.agent.compacted : es.agent.truncated}</p>
 }
 
 /** Cabecera plegable: botón con `aria-expanded` que controla el cuerpo. */
@@ -152,7 +165,7 @@ function ReasoningView(props: { block: Of<'reasoning'> }) {
     >
       <Markdown text={props.block.text} />
       <Show when={props.block.truncated === true}>
-        <p class="notice">{es.agent.truncated}</p>
+        <TruncatedNotice id={props.block.id} />
       </Show>
     </Fold>
   )
@@ -225,7 +238,7 @@ function ActionView(props: { block: Of<'action'> }) {
         )}
       </Show>
       <Show when={b().truncated === true}>
-        <p class="notice">{es.agent.truncated}</p>
+        <TruncatedNotice id={b().id} />
       </Show>
     </Fold>
   )

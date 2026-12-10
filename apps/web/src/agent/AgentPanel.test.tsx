@@ -110,6 +110,34 @@ describe('panel de agente: documento', () => {
     const h = await mountAgent({ blocks: [blocks.text(0, 'x', { truncated: true })] })
     expect(text(h.container.querySelector('.notice'))).toContain('recortado')
   })
+
+  it('distingue lo compactado por el presupuesto de la sesión de lo que llegó recortado', async () => {
+    const h = await mountAgent({
+      blocks: [
+        blocks.text(0, 'viejo', { truncated: true }),
+        blocks.action(1, { output: 'salida', truncated: true }),
+        blocks.text(2, 'nuevo', { truncated: true }),
+      ],
+      session: { compactedBelow: 2, blockCount: 3 },
+    })
+    // la acción va plegada: su aviso está en el cuerpo
+    h.model.toggle(blocks.action(1).id)
+    await h.flush()
+    const notices = [...h.container.querySelectorAll('.notice')].map(text)
+    expect(notices.filter((n) => n.includes('ahorrar memoria'))).toHaveLength(2)
+    expect(notices.at(-1)).toBe('Contenido recortado por su tamaño.')
+  })
+
+  it('una compactación en directo cambia el aviso del bloque', async () => {
+    const h = await mountAgent({ blocks: [blocks.text(0, 'largo'), blocks.text(1, 'reciente')] })
+    expect(h.container.querySelector('.notice')).toBeNull()
+    h.emitBlock(blocks.text(0, 'la', { truncated: true }))
+    h.client.emit('agent.session', {
+      session: { ...h.state.session, compactedBelow: 1, blockCount: 2 },
+    })
+    await h.flush()
+    expect(text(h.container.querySelector('.notice'))).toContain('ahorrar memoria')
+  })
 })
 
 describe('panel de agente: permisos', () => {

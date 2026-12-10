@@ -191,6 +191,25 @@ export class AgentPaneModel {
     return s
   }
 
+  /**
+   * ¿El daemon compactó el bloque `id` (contenido antiguo recortado para no pasar del presupuesto de la sesión)? Lo es
+   * un bloque cerrado y recortado por debajo de `compactedBelow`. Reactivo; los del preludio (sesión anterior) no.
+   */
+  compacted(id: string): boolean {
+    if (this.#preludeBlocks.has(id)) return false
+    const b = this.#blockSignal(id).get()
+    if (b === undefined || b.index >= (this.#session.get()?.compactedBelow ?? 0)) return false
+    switch (b.type) {
+      case 'text':
+      case 'reasoning':
+        return b.truncated === true && b.complete
+      case 'action':
+        return b.truncated === true && b.status !== 'pending' && b.status !== 'running'
+      default:
+        return false
+    }
+  }
+
   /** ¿Está desplegado el bloque plegable `id`? Se conserva aunque el bloque salga de la ventana virtual. */
   expanded(id: string): Accessor<boolean> {
     let s = this.#expanded.get(id)
