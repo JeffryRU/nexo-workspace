@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { LIMITS } from './limits.ts'
+import { AbsolutePath } from './settings.ts'
 import { DisplayText, lineText } from './text.ts'
 
 /**
@@ -144,7 +145,10 @@ export type CompanionStateView = z.infer<typeof CompanionStateView>
 const Selected = CompanionId.nullable()
 
 export const companionMethods = {
-  /** Paquetes válidos en `<datos>/companions/`, los que no lo son (con el motivo) y el elegido. */
+  /**
+   * Paquetes válidos en `<datos>/companions/`, los que no lo son (con el motivo) y el elegido. `dir` es la carpeta
+   * donde se buscan, para decirle al usuario dónde copiar uno (opcional: un daemon sin carpeta propia no la da).
+   */
   'companion.list': {
     params: z.strictObject({}),
     result: z.strictObject({
@@ -153,6 +157,7 @@ export const companionMethods = {
         .array(z.strictObject({ id: lineText(64), reason: lineText(256) }))
         .max(LIMITS.maxCompanions),
       selected: Selected,
+      dir: AbsolutePath.optional(),
     }),
   },
   'companion.get': {

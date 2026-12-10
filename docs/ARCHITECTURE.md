@@ -2544,7 +2544,7 @@ SVG es útil (mascotas vectoriales pequeñas) pero es el único formato que pued
 
 | Método             | Parámetros       | Resultado                                                                                                             |
 | ------------------ | ---------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `companion.list`   | —                | `{ companions[], invalid[{ id, reason }], selected }`                                                                 |
+| `companion.list`   | —                | `{ companions[], invalid[{ id, reason }], selected, dir? }`; `dir`: carpeta absoluta de los paquetes (para enseñarla) |
 | `companion.get`    | `{ id }`         | `{ companion: { manifest, assets[{ path, mime, bytes }], totalBytes } }` (valida el paquete entero)                   |
 | `companion.select` | `{ id \| null }` | `{ selected }`; `null` = sin mascota. Se guarda en `<estado>/companion-settings.json`; `NOT_FOUND` / `INVALID_PARAMS` |
 | `companion.asset`  | `{ id, path }`   | `{ mime, bytes, data }`: el recurso en base64 (hasta 512 KiB, una sola respuesta), ya validado                        |
@@ -2635,7 +2635,11 @@ un `<img>` roto) y el selector avisa «No se pudieron leer las imágenes de la m
 Botón **Mascota** en la barra de estado → ventana modal (`role="dialog"`, foco al abrir, Escape cierra) con un grupo de radios: **«Sin mascota»
 primero** (y marcado por omisión), luego los paquetes válidos (nombre, versión, autor, licencia, descripción) y, aparte, los no válidos con su motivo.
 Elegir llama a `companion.select` (lo guarda el daemon); si lo rechaza (`NOT_FOUND`) se dice y no cambia nada; no hay dos elecciones a la vez. Los
-nombres, autores y motivos son texto ajeno: se pintan como texto plano.
+nombres, autores y motivos son texto ajeno: se pintan como texto plano. El grupo de radios se llama «Elige la mascota» solo para el lector de
+pantalla (un título «Mascota» a la vista dentro de la ventana «Mascota» sobraba). Sin ninguna mascota instalada, el estado vacío enseña la **ruta
+real** de la carpeta de paquetes (`dir` de `companion.list`; el daemon la resuelve, así que vale también para quien instaló la aplicación y no
+tiene el repositorio) con un botón «Copiar la ruta»; si el portapapeles no está o lo rechaza, la ruta queda seleccionada para copiarla a mano. Un
+daemon que no da `dir` deja el texto genérico. `nexo companion list` también la dice.
 
 **Decisión: ocultar es una preferencia de la ventana, no del daemon.** El interruptor «Mostrar la mascota en la ventana» y el `×` de la mascota
 escriben `companionHidden` en los ajustes de la interfaz que ya existen (`state/settings.ts`, `localStorage`, junto a las notificaciones). Alternativa

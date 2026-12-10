@@ -11,6 +11,56 @@ import './companion.css'
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 /**
+ * Sin mascotas: la ruta real de la carpeta de paquetes (la da el daemon en `companion.list`) y un botón para copiarla.
+ * Si el portapapeles no está disponible o lo rechaza, la ruta queda seleccionada para copiarla a mano.
+ */
+function EmptyWithFolder(props: { dir: string }) {
+  let path: HTMLElement | undefined
+  const [copy, setCopy] = createSignal<'idle' | 'copied' | 'failed'>('idle')
+  const onCopy = async () => {
+    try {
+      const clipboard = globalThis.navigator?.clipboard
+      if (clipboard === undefined) throw new Error('sin portapapeles')
+      await clipboard.writeText(props.dir)
+      setCopy('copied')
+    } catch {
+      if (path !== undefined) globalThis.getSelection?.()?.selectAllChildren(path)
+      setCopy('failed')
+    }
+  }
+  return (
+    <>
+      <EmptyState
+        class="companion-empty"
+        icon="smile"
+        title={es.companion.emptyTitle}
+        hint={
+          <>
+            {es.companion.emptyHint}{' '}
+            <code class="companion-folder-path" ref={path} title={es.companion.folderLabel}>
+              {props.dir}
+            </code>
+          </>
+        }
+        live
+      />
+      <div class="companion-folder">
+        <button type="button" class="text-button" onClick={() => void onCopy()}>
+          {es.companion.copyPath}
+        </button>
+        <span class="muted" role="status">
+          {copy() === 'copied'
+            ? es.companion.copied
+            : copy() === 'failed'
+              ? es.companion.copyFailed
+              : ''}
+        </span>
+      </div>
+    </>
+  )
+}
+
+/**
  * Selector de mascota: «Sin mascota» es la primera opción (y la de por omisión), luego los paquetes válidos del
  * daemon, y un interruptor para ocultar el dibujo en esta ventana. Los nombres, autores, descripciones y motivos
  * vienen de paquetes ajenos: se pintan como texto plano.
@@ -80,7 +130,8 @@ export function CompanionDialog() {
         </Show>
 
         <fieldset class="companion-choices" aria-busy={pending()}>
-          <legend>{es.companion.choose}</legend>
+          {/* Solo para el lector de pantalla: a la vista, un título «Mascota» dentro de la ventana «Mascota» sobra. */}
+          <legend class="companion-legend">{es.companion.choose}</legend>
           <label class="companion-choice" data-companion="none">
             <input
               type="radio"
@@ -117,13 +168,20 @@ export function CompanionDialog() {
         </fieldset>
 
         <Show when={list.data && list.data.companions.length === 0}>
-          <EmptyState
-            class="companion-empty"
-            icon="smile"
-            title={es.companion.emptyTitle}
-            hint={es.companion.emptyHint}
-            live
-          />
+          <Show
+            when={list.data?.dir}
+            fallback={
+              <EmptyState
+                class="companion-empty"
+                icon="smile"
+                title={es.companion.emptyTitle}
+                hint={es.companion.emptyHintNoDir}
+                live
+              />
+            }
+          >
+            {(dir) => <EmptyWithFolder dir={dir()} />}
+          </Show>
         </Show>
         <Show when={(list.data?.invalid.length ?? 0) > 0}>
           <section class="companion-invalid" aria-label={es.companion.invalidTitle}>

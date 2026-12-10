@@ -61,8 +61,12 @@ async function companionList(ctx: Ctx, args: string[]): Promise<void> {
     for (const bad of result.invalid) {
       lines.push(`! ${sanitize(bad.id, 64)}  no válido: ${sanitize(bad.reason, 200)}`)
     }
+    // La carpeta real (la da el daemon) para saber dónde copiar un paquete.
+    const dir = result.dir === undefined ? undefined : sanitize(result.dir, 300)
     if (result.companions.length === 0 && result.invalid.length === 0) {
-      lines.push('no hay paquetes en <estado>/companions')
+      lines.push(`no hay paquetes en ${dir ?? '<estado>/companions'}`)
+    } else if (dir !== undefined) {
+      lines.push(`carpeta: ${dir}`)
     }
     return lines.join('\n')
   })

@@ -416,7 +416,7 @@ export const es = {
     openHint: 'Elegir la mascota de la ventana o quitarla',
     title: 'Mascota',
     close: 'Cerrar',
-    choose: 'Mascota',
+    choose: 'Elige la mascota',
     none: 'Sin mascota',
     noneHint: 'No se dibuja nada. Es la opción por omisión.',
     loading: 'Buscando mascotas…',
@@ -424,7 +424,13 @@ export const es = {
     retry: 'Reintentar',
     emptyTitle: 'Aún no hay mascotas',
     emptyHint:
-      'Nexo funciona igual sin mascota. Si quieres una, copia un paquete en la carpeta «companions» del directorio de datos de Nexo (guía: docs/mascotas.md).',
+      'Nexo funciona igual sin mascota. Si quieres una, copia la carpeta de un paquete (la que tiene su companion.json) dentro de esta carpeta y vuelve a abrir esta ventana:',
+    emptyHintNoDir:
+      'Nexo funciona igual sin mascota. Si quieres una, copia la carpeta de un paquete (la que tiene su companion.json) en la carpeta «companions» de los datos de Nexo y vuelve a abrir esta ventana.',
+    folderLabel: 'Carpeta de mascotas',
+    copyPath: 'Copiar la ruta',
+    copied: 'Ruta copiada.',
+    copyFailed: 'No se pudo copiar: la ruta queda seleccionada para copiarla a mano.',
     invalidTitle: 'Paquetes que no se pudieron usar',
     invalid: '{id}: {reason}',
     by: 'de {author}',

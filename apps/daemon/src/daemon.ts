@@ -1,5 +1,5 @@
 import { mkdir } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { createFsCompanionPort } from '@nexo/adapter-companion-fs'
 import { FsSandbox } from '@nexo/adapter-fs-sandbox'
 import {
@@ -358,8 +358,11 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<RunningD
     install: installation.kind,
     ...(options.update?.config === undefined ? {} : { config: options.update.config }),
   })
+  const companionsDir = resolve(options.companionsDir ?? join(paths.dir, 'companions'))
   const companions = new CompanionService({
-    port: createFsCompanionPort({ dir: options.companionsDir ?? join(paths.dir, 'companions') }),
+    port: createFsCompanionPort({ dir: companionsDir }),
+    // La interfaz la enseña (con un botón para copiarla) cuando no hay ninguna mascota.
+    dir: companionsDir,
     store: fileCompanionSelection(paths.dir, (reason) =>
       logger.warn('companion-settings.json ignorado', { reason }),
     ),

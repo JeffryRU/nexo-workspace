@@ -104,13 +104,26 @@
   border: 0;
   min-width: 0;
 }
-.companion-choices legend {
+/* El nombre del grupo de radios solo para el lector de pantalla (la ventana ya se titula «Mascota»). */
+.companion-legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
   padding: 0;
-  margin-bottom: var(--space-2);
-  color: var(--fg-muted);
-  font-size: var(--text-xs);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.companion-folder-path {
+  overflow-wrap: anywhere;
+  color: var(--fg-strong);
+}
+.companion-folder {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: center;
 }
 .companion-choice {
   display: flex;
