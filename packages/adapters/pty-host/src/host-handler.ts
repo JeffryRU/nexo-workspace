@@ -1,7 +1,8 @@
+import { OutputFlow, type OutputFlowOptions, type Pausable } from './output-flow.ts'
 import { type HostEvent, parseHostRequest } from './protocol.ts'
 
 /** Lo mínimo que el host necesita de un `IPty` de node-pty (permite probarlo con un falso). */
-export type PtyLike = {
+export type PtyLike = Pausable & {
   readonly pid: number
   write(data: string): void
   resize(cols: number, rows: number): void
@@ -26,13 +27,23 @@ export type HostSpawnOptions = {
 
 export type HostDeps = {
   spawnPty(options: HostSpawnOptions): PtyLike
-  send(event: HostEvent): void
+  /**
+   * Envía un evento al daemon. Llama a `onSent` cuando el mensaje salió del proceso (o el envío falló) y devuelve
+   * `false` si el canal pide parar (su cola pasó el umbral), como `process.send`.
+   */
+  send(event: HostEvent, onSent: () => void): boolean
   log(message: string): void
   /** Termina el proceso host. */
   exit(): void
   platform: NodeJS.Platform
   killSpacingMs?: number
+  /** Control de flujo de la salida hacia el daemon (ver `OutputFlow`). */
+  flow?: OutputFlowOptions
+  /** En Windows, espera entre reanudar una terminal pausada y matarla, para que ConPTY vacíe su salida. */
+  drainBeforeKillMs?: number
 }
+
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
 type Entry = { pty: PtyLike; exited: boolean; killRequested: boolean }
 
@@ -40,14 +51,23 @@ type Entry = { pty: PtyLike; exited: boolean; killRequested: boolean }
 export function createHostHandler(deps: HostDeps): (raw: unknown) => void {
   const isWindows = deps.platform === 'win32'
   const spacing = deps.killSpacingMs ?? 25
+  const drainMs = deps.drainBeforeKillMs ?? 50
   const terminals = new Map<number, Entry>()
+  const flow = new OutputFlow(deps.flow)
   let killGate: Promise<void> = Promise.resolve()
 
-  // En Windows, varios kill simultáneos pueden tumbar el proceso desde node-pty: se espacian.
-  const spacedKill = (action: () => void): void => {
+  const emit = (event: HostEvent): void => {
+    flow.send(event.t === 'data' ? event.data.length : 0, (onSent) => deps.send(event, onSent))
+  }
+
+  // En Windows, varios kill simultáneos pueden tumbar el proceso desde node-pty: se espacian. ConPTY, además, espera
+  // a que se lea su salida para cerrar: una terminal pausada se reanuda y se le da `drainMs` antes de matarla.
+  const spacedKill = (id: number, action: () => void): void => {
+    const delay = flow.release(id) ? drainMs : 0
     killGate = killGate.then(async () => {
+      if (delay > 0) await sleep(delay)
       action()
-      await new Promise<void>((resolve) => setTimeout(resolve, spacing))
+      await sleep(spacing)
     })
   }
 
@@ -69,7 +89,7 @@ export function createHostHandler(deps: HostDeps): (raw: unknown) => void {
     switch (msg.t) {
       case 'spawn': {
         if (terminals.has(msg.id)) {
-          deps.send({ t: 'spawn-error', id: msg.id, message: 'id de terminal repetido' })
+          emit({ t: 'spawn-error', id: msg.id, message: 'id de terminal repetido' })
           return
         }
         try {
@@ -85,11 +105,13 @@ export function createHostHandler(deps: HostDeps): (raw: unknown) => void {
           })
           const entry: Entry = { pty, exited: false, killRequested: false }
           terminals.set(msg.id, entry)
-          deps.send({ t: 'spawned', id: msg.id, pid: pty.pid })
-          pty.onData((data) => deps.send({ t: 'data', id: msg.id, data }))
+          flow.add(msg.id, pty, pty.pid)
+          emit({ t: 'spawned', id: msg.id, pid: pty.pid })
+          pty.onData((data) => emit({ t: 'data', id: msg.id, data }))
           pty.onExit((e) => {
             entry.exited = true
             terminals.delete(msg.id)
+            flow.remove(msg.id)
             // node-pty (ConPTY) puede llamar a onExit sin código ni señal numéricos; si el evento se enviara
             // así, el daemon lo descartaría por inválido y la terminal nunca saldría (issue #37).
             const exitCode =
@@ -99,10 +121,10 @@ export function createHostHandler(deps: HostDeps): (raw: unknown) => void {
             if (exitCode === null && signal === null) {
               deps.log(`la terminal ${msg.id} salió sin código de salida (${String(e.exitCode)})`)
             }
-            deps.send({ t: 'exit', id: msg.id, exitCode, signal })
+            emit({ t: 'exit', id: msg.id, exitCode, signal })
           })
         } catch (error) {
-          deps.send({
+          emit({
             t: 'spawn-error',
             id: msg.id,
             message: error instanceof Error ? error.message : String(error),
@@ -129,19 +151,20 @@ export function createHostHandler(deps: HostDeps): (raw: unknown) => void {
         if (isWindows && entry.killRequested) return
         entry.killRequested = true
         if (isWindows) {
-          spacedKill(() => {
+          spacedKill(msg.id, () => {
             if (!entry.exited) safeKill(entry.pty, undefined)
           })
         } else {
+          // En Unix no hace falta reanudarla: si muere estando pausada, `OutputFlow` lo nota y la vacía.
           safeKill(entry.pty, msg.signal ?? 'SIGTERM')
         }
         return
       }
       case 'shutdown': {
-        for (const entry of terminals.values()) {
+        for (const [id, entry] of terminals) {
           entry.killRequested = true
           const pty = entry.pty
-          if (isWindows) spacedKill(() => safeKill(pty, undefined))
+          if (isWindows) spacedKill(id, () => safeKill(pty, undefined))
           else safeKill(pty, 'SIGHUP')
         }
         void killGate.then(() => setTimeout(deps.exit, 200))

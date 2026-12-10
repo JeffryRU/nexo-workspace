@@ -22,6 +22,12 @@ class FakePty implements PtyLike {
     if (this.throwOnKill) throw new Error('ya murió')
     this.calls.push(`kill:${signal ?? '-'}`)
   }
+  pause(): void {
+    this.calls.push('pause')
+  }
+  resume(): void {
+    this.calls.push('resume')
+  }
   onData(cb: (d: string) => void): void {
     this.dataCb = cb
   }
@@ -52,7 +58,11 @@ function setup(platform: NodeJS.Platform, failSpawn?: unknown) {
   const handle = createHostHandler({
     platform,
     killSpacingMs: 1,
-    send: (e) => events.push(e),
+    send: (e, onSent) => {
+      events.push(e)
+      onSent()
+      return true
+    },
     log: (m) => logs.push(m),
     exit: () => {
       exited++
@@ -171,5 +181,105 @@ describe('createHostHandler', () => {
       )
       expect(s.exited()).toBe(1)
     }
+  })
+})
+
+describe('createHostHandler: control de flujo de la salida', () => {
+  /** El daemon no lee nada hasta `drain()`: la salida se queda en la cola del canal. */
+  function stalled(platform: NodeJS.Platform) {
+    const events: HostEvent[] = []
+    const pending: (() => void)[] = []
+    const ptys: FakePty[] = []
+    let exited = 0
+    const handle = createHostHandler({
+      platform,
+      killSpacingMs: 1,
+      drainBeforeKillMs: 40,
+      flow: { highWaterChars: 10, lowWaterChars: 0, isAlive: () => true },
+      send: (e, onSent) => {
+        events.push(e)
+        pending.push(onSent)
+        return true
+      },
+      log: () => {},
+      exit: () => {
+        exited++
+      },
+      spawnPty: () => {
+        const p = new FakePty()
+        ptys.push(p)
+        return p
+      },
+    })
+    const drain = () => {
+      for (const done of pending.splice(0)) done()
+    }
+    return { handle, events, ptys, drain, exited: () => exited }
+  }
+
+  it('pausa las terminales mientras la salida no sale y las reanuda cuando sale', () => {
+    const s = stalled('linux')
+    s.handle(spawnMsg(1))
+    s.handle(spawnMsg(2))
+    s.ptys[0]?.dataCb('0123456789')
+    expect(s.ptys.map((p) => p.calls)).toEqual([[], []])
+    s.ptys[0]?.dataCb('!')
+    expect(s.ptys.map((p) => p.calls)).toEqual([['pause'], ['pause']])
+    s.handle(spawnMsg(3))
+    expect(s.ptys[2]?.calls).toEqual(['pause'])
+    s.drain()
+    expect(s.ptys.map((p) => p.calls)).toEqual([
+      ['pause', 'resume'],
+      ['pause', 'resume'],
+      ['pause', 'resume'],
+    ])
+    expect(s.events.flatMap((e) => (e.t === 'data' ? [e.data] : []))).toEqual(['0123456789', '!'])
+  })
+
+  it('una terminal que sale estando en pausa ya no se reanuda', () => {
+    const s = stalled('linux')
+    s.handle(spawnMsg(1))
+    s.ptys[0]?.dataCb('x'.repeat(20))
+    s.ptys[0]?.exitCb({ exitCode: 0 })
+    s.drain()
+    expect(s.ptys[0]?.calls).toEqual(['pause'])
+    expect(s.events.at(-1)).toEqual({ t: 'exit', id: 1, exitCode: 0, signal: null })
+  })
+
+  it('en Windows, matar una terminal pausada la reanuda y espera antes del kill nativo', async () => {
+    const s = stalled('win32')
+    s.handle(spawnMsg(1))
+    s.ptys[0]?.dataCb('x'.repeat(20))
+    s.handle({ t: 'kill', id: 1 })
+    expect(s.ptys[0]?.calls).toEqual(['pause', 'resume'])
+    await tick(10)
+    expect(s.ptys[0]?.calls).toEqual(['pause', 'resume'])
+    await tick(80)
+    expect(s.ptys[0]?.calls).toEqual(['pause', 'resume', 'kill:-'])
+    // Liberada: aunque la cola siga llena, ya no se vuelve a pausar.
+    s.ptys[0]?.dataCb('y'.repeat(20))
+    expect(s.ptys[0]?.calls).toEqual(['pause', 'resume', 'kill:-'])
+  })
+
+  it('en Unix, kill no reanuda la terminal pausada (la comprobación de procesos lo hace si muere)', () => {
+    const s = stalled('linux')
+    s.handle(spawnMsg(1))
+    s.ptys[0]?.dataCb('x'.repeat(20))
+    s.handle({ t: 'kill', id: 1, signal: 'SIGKILL' })
+    expect(s.ptys[0]?.calls).toEqual(['pause', 'kill:SIGKILL'])
+  })
+
+  it('shutdown en Windows reanuda las terminales pausadas antes de matarlas', async () => {
+    const s = stalled('win32')
+    s.handle(spawnMsg(1))
+    s.handle(spawnMsg(2))
+    s.ptys[0]?.dataCb('x'.repeat(20))
+    s.handle({ t: 'shutdown' })
+    await tick(400)
+    expect(s.ptys.map((p) => p.calls)).toEqual([
+      ['pause', 'resume', 'kill:-'],
+      ['pause', 'resume', 'kill:-'],
+    ])
+    expect(s.exited()).toBe(1)
   })
 })
