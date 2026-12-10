@@ -1,5 +1,6 @@
 import { statSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { createSecretRedactor, line } from '@nexo/adapter-kit'
 import {
   LIMITS,
   type ModelInfo,
@@ -32,10 +33,8 @@ import {
   readSessionOptions,
   type SessionOptions,
 } from './protocol.ts'
-import { createSecretRedactor } from './redact.ts'
 import { type AgentCommand, type ResolveFs, resolveAgentCommand } from './resolve.ts'
 import { AcpSession, DEFAULT_LIMITS, type SessionLimits } from './session.ts'
-import { line } from './text.ts'
 
 /**
  * Modos de sesión del agente que corresponden a cada modo de permisos normalizado: se comparan el id y el

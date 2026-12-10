@@ -1,3 +1,4 @@
+import { type LogEntry, type SecretRedactor, StderrTail } from '@nexo/adapter-kit'
 import {
   type IncomingNotification,
   type IncomingRequest,
@@ -9,10 +10,9 @@ import {
 import type { z } from 'zod'
 import type { AgentLauncher, AgentProcess, ExitInfo } from './process.ts'
 import { ACP_PROTOCOL_VERSION, InitializeResult } from './protocol.ts'
-import type { SecretRedactor } from './redact.ts'
 import type { AgentCommand } from './resolve.ts'
 
-export type LogEntry = { level: 'debug' | 'info' | 'warn' | 'error'; message: string }
+export type { LogEntry }
 
 export const nodeTimers: Timers = {
   setTimeout: (callback, ms) => setTimeout(callback, ms),
@@ -45,9 +45,6 @@ export type ClientOptions = {
   label: string
 }
 
-const STDERR_TAIL = 4096
-const STDERR_LOG_LINES = 100
-
 /**
  * Un proceso de agente ACP con su conexión JSON-RPC 2.0 (`@nexo/jsonrpc`). Une las tres capas de E/S: proceso →
  * texto → conexión; guarda el final de stderr para diagnóstico (redactado) y expone cuándo termina el proceso.
@@ -56,8 +53,7 @@ export class AcpClient {
   readonly #process: AgentProcess
   readonly #conn: JsonRpcConnection
   readonly #o: ClientOptions
-  #stderr = ''
-  #stderrLogged = 0
+  readonly #stderr: StderrTail
   #exitInfo: ExitInfo | undefined
   #exitListeners: ((info: ExitInfo) => void)[] = []
   #notification: (n: IncomingNotification) => void = () => {}
@@ -70,6 +66,7 @@ export class AcpClient {
 
   constructor(options: ClientOptions) {
     this.#o = options
+    this.#stderr = new StderrTail({ redact: (t) => options.redactor.redact(t), log: options.log })
     this.#process = options.launcher({
       command: options.command,
       cwd: options.cwd,
@@ -100,7 +97,7 @@ export class AcpClient {
       })
     })
     this.#process.onStdout((text) => this.#conn.feed(text))
-    this.#process.onStderr((text) => this.#onStderr(text))
+    this.#process.onStderr((text) => this.#stderr.push(text))
   }
 
   get closed(): boolean {
@@ -111,7 +108,7 @@ export class AcpClient {
   }
   /** Final de stderr, redactado (para el mensaje cuando el proceso muere). */
   stderrTail(): string {
-    return this.#o.redactor.redact(this.#stderr).trim()
+    return this.#stderr.text()
   }
 
   setHandlers(handlers: {
@@ -203,19 +200,5 @@ export class AcpClient {
       level: issue.kind === 'unknown-response' ? 'debug' : 'warn',
       message: `JSON-RPC de ${this.#o.label}: ${issue.kind} (${this.#o.redactor.redact(issue.detail).slice(0, 200)})`,
     })
-  }
-
-  #onStderr(text: string): void {
-    this.#stderr = (this.#stderr + text).slice(-STDERR_TAIL)
-    if (this.#stderrLogged >= STDERR_LOG_LINES) return
-    for (const l of text.split('\n')) {
-      const clean = l.trim()
-      if (clean === '' || this.#stderrLogged >= STDERR_LOG_LINES) continue
-      this.#stderrLogged++
-      this.#o.log({
-        level: 'debug',
-        message: `stderr: ${this.#o.redactor.redact(clean).slice(0, 500)}`,
-      })
-    }
   }
 }

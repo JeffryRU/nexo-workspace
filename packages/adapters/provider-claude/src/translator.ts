@@ -1,3 +1,4 @@
+import { body, line, splitDelta, TextCarry } from '@nexo/adapter-kit'
 import {
   type BlockDraft,
   LIMITS,
@@ -26,7 +27,6 @@ import {
   ToolResultBlock,
   UserMessage,
 } from './messages.ts'
-import { body, line, splitDelta, TextCarry } from './text.ts'
 import { describeTool, inferKind, parseExitCode } from './tools.ts'
 
 type ActionDraft = Extract<BlockDraft, { type: 'action' }>

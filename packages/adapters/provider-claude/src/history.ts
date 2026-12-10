@@ -1,3 +1,4 @@
+import { body, line } from '@nexo/adapter-kit'
 import { LIMITS } from '@nexo/contracts'
 import {
   HistoryAssembler,
@@ -9,7 +10,6 @@ import {
   type HistoryTranscript,
 } from '@nexo/core'
 import { z } from 'zod'
-import { body, line } from './text.ts'
 import { ClaudeTranslator } from './translator.ts'
 import { type ClaudeTransport, TransportError } from './transport.ts'
 

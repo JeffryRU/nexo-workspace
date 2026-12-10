@@ -1,5 +1,5 @@
+import { line } from '@nexo/adapter-kit'
 import { z } from 'zod'
-import { line } from './text.ts'
 
 /**
  * Cliente HTTP mínimo de la API de Ollama. `fetch` es inyectable: las pruebas usan un servidor HTTP falso

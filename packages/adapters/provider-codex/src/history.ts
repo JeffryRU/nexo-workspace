@@ -1,3 +1,4 @@
+import { line, truncateUtf8 } from '@nexo/adapter-kit'
 import { LIMITS, sanitizeBodyText } from '@nexo/contracts'
 import {
   HistoryAssembler,
@@ -12,7 +13,6 @@ import { RpcClosedError, RpcError, RpcTimeoutError } from '@nexo/jsonrpc'
 import { z } from 'zod'
 import type { CodexClient } from './client.ts'
 import type { CodexCommand } from './resolve.ts'
-import { line, truncateUtf8 } from './text.ts'
 import { CodexTranslator } from './translator.ts'
 
 /** Los ids de hilo de Codex son UUID: cualquier otra cosa no llega al servidor. */

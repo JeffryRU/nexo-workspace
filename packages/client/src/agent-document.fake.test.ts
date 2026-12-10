@@ -1,4 +1,4 @@
-import type { AgentSession, Block } from '@nexo/contracts'
+import type { Block } from '@nexo/contracts'
 import { describe, expect, it } from 'vitest'
 import {
   AgentDocument,
@@ -6,48 +6,9 @@ import {
   type AgentDocumentEvent,
 } from './agent-document.ts'
 import { NexoClientError } from './errors.ts'
-import { SID, session, textBlock } from './test-helpers.ts'
+import { fakeClient, SID, session, textBlock } from './test-helpers.ts'
 
 type Handler = (data: never) => void
-
-/** Cliente mínimo: `call` lo decide la prueba (sin `onResult`, como un cliente que no lo soporta) y los eventos se empujan a mano. */
-function fakeClient(
-  snapshot: (from: number) => { blocks: Block[]; nextIndex: number | null; session?: AgentSession },
-) {
-  const handlers = new Map<string, Set<Handler>>()
-  const calls: number[] = []
-  let failNext: Error | undefined
-  const client = {
-    async call(_method: string, params: { fromIndex?: number }) {
-      const from = params.fromIndex ?? 0
-      calls.push(from)
-      if (failNext !== undefined) {
-        const e = failNext
-        failNext = undefined
-        throw e
-      }
-      const r = snapshot(from)
-      return { session: r.session ?? session(), blocks: r.blocks, nextIndex: r.nextIndex }
-    },
-    on: (event: string, handler: Handler) => {
-      const set = handlers.get(event) ?? new Set<Handler>()
-      handlers.set(event, set)
-      set.add(handler)
-      return () => set.delete(handler)
-    },
-  } as unknown as AgentDocumentClient
-  const emit = (event: string, data: unknown) => {
-    for (const h of [...(handlers.get(event) ?? [])]) h(data as never)
-  }
-  return {
-    client,
-    emit,
-    calls,
-    fail: (e: Error) => {
-      failNext = e
-    },
-  }
-}
 
 const tick = () => new Promise((r) => setTimeout(r, 0))
 
@@ -230,6 +191,64 @@ describe('AgentDocument con un cliente mínimo', () => {
     // resync() a mano sigue siendo completo
     await doc.resync()
     expect(f.calls).toEqual([2, 0])
+  })
+
+  it('tras un resync, si el daemon compactó bloques que ya teníamos, relee desde el compactedBelow conocido', async () => {
+    const full = (n: number) =>
+      textBlock(n, `texto largo ${n}`, { complete: true, turn: n < 4 ? 1 : 2 })
+    let blocks = [0, 1, 2, 3, 4, 5].map(full)
+    let compactedBelow: number | undefined
+    const f = fakeClient((from) => ({
+      blocks: blocks.filter((b) => b.index >= from),
+      nextIndex: null,
+      session: session(compactedBelow === undefined ? {} : { compactedBelow }),
+    }))
+    const doc = await AgentDocument.open(f.client, SID)
+    // Mientras estábamos desconectados, el daemon compactó los cuatro primeros.
+    blocks = blocks.map((b) =>
+      b.index < 4 && b.type === 'text' ? { ...b, text: 'tex', truncated: true } : b,
+    )
+    compactedBelow = 4
+    f.calls.length = 0
+    f.emit('resync', { reason: 'reconnect' })
+    await doc.settled()
+    expect(f.calls).toEqual([4, 0])
+    expect(doc.blocks()).toEqual(blocks)
+    // Ya está al día: otro resync no vuelve a releer desde el 0.
+    f.calls.length = 0
+    f.emit('resync', { reason: 'reconnect' })
+    await doc.settled()
+    expect(f.calls).toEqual([4])
+  })
+
+  it('en vivo, los agent.block de la compactación y el agent.session bastan: no hay relectura', async () => {
+    const full = (n: number) =>
+      textBlock(n, `texto largo ${n}`, { complete: true, turn: n < 4 ? 1 : 2 })
+    let blocks = [0, 1, 2, 3, 4, 5].map(full)
+    let compactedBelow: number | undefined
+    const f = fakeClient((from) => ({
+      blocks: blocks.filter((b) => b.index >= from),
+      nextIndex: null,
+      session: session(compactedBelow === undefined ? {} : { compactedBelow }),
+    }))
+    const doc = await AgentDocument.open(f.client, SID)
+    blocks = blocks.map((b) =>
+      b.index < 4 && b.type === 'text' ? { ...b, text: 'tex', truncated: true } : b,
+    )
+    compactedBelow = 4
+    for (const b of blocks.slice(0, 4)) f.emit('agent.block', { sessionId: SID, block: b })
+    f.emit('agent.session', { session: session({ compactedBelow: 4 }) })
+    expect(doc.session?.compactedBelow).toBe(4)
+    f.calls.length = 0
+    f.emit('resync', { reason: 'backpressure' })
+    await doc.settled()
+    expect(f.calls).toEqual([4])
+    expect(
+      doc
+        .blocks()
+        .slice(0, 4)
+        .every((b) => b.type === 'text' && b.truncated),
+    ).toBe(true)
   })
 
   it('tras removed no se sincroniza más', async () => {

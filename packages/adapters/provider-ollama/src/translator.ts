@@ -1,3 +1,4 @@
+import { line, splitDelta, TextCarry } from '@nexo/adapter-kit'
 import {
   type ProviderEvent,
   type StopReason,
@@ -5,7 +6,6 @@ import {
   type TurnUsage,
 } from '@nexo/contracts'
 import { z } from 'zod'
-import { line, splitDelta, TextCarry } from './text.ts'
 
 /**
  * Traducción pura de las líneas NDJSON de `/api/chat` (con `stream: true`) a `ProviderEvent`. Sin E/S: una

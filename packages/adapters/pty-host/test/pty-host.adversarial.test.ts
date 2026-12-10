@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { type LoggerPort, type PtyExit, type PtyProcess, PtySpawnError } from '@nexo/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { HOST_CRASH_SIGNAL, PtyHostPort } from '../src/pty-host-port.ts'
-import { collect, LIVE_SCRIPT, NODE, nodeArgs, waitFor } from './helpers.ts'
+import { collect, IS_WINDOWS, LIVE_SCRIPT, NODE, nodeArgs, waitFor } from './helpers.ts'
 
 const fixture = (name: string): string =>
   fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
@@ -206,6 +206,45 @@ describe('pty-host adversarial: carga', () => {
     await Promise.all(cs.map((c) => c.exit))
     expect(port.hostRunning).toBe(true)
   }, 240000)
+})
+
+// ConPTY vuelve a pintar la pantalla en vez de pasar la salida tal cual: el texto no se puede comparar byte a byte.
+describe.skipIf(IS_WINDOWS)('pty-host adversarial: control de flujo con el host real', () => {
+  it('un daemon que se atasca frena a la terminal y la salida llega entera y en orden', async () => {
+    const port = newPort()
+    const lines = 40_000
+    // ~4,3 MB, mucho más de lo que cabe entre los búferes del PTY, del host y del canal.
+    const script = [
+      'const t0 = Date.now()',
+      "const pad = 'x'.repeat(100)",
+      `for (let i = 0; i < ${lines}; i++) process.stdout.write(String(i).padStart(6, '0') + pad + '\\n')`,
+      "process.stdout.write('T=' + (Date.now() - t0) + '\\n')",
+    ].join(';')
+    const proc = await port.spawn({ cmd: NODE, args: nodeArgs(script), cols: 200, rows: 24 })
+    let out = ''
+    let stalled = false
+    proc.onData((d) => {
+      if (!stalled) {
+        // El daemon se queda 1,5 s sin atender nada (p. ej. un bucle de eventos ocupado).
+        stalled = true
+        const end = Date.now() + 1500
+        while (Date.now() < end) {
+          // espera activa a propósito
+        }
+      }
+      out += d
+    })
+    const exit = await new Promise<PtyExit>((resolve) => proc.onExit(resolve))
+    expect(exit).toEqual({ exitCode: 0, signal: null })
+    const text = out.replaceAll('\r', '')
+    const got = text.split('\n').filter((l) => /^\d{6}x/.test(l))
+    const firstBad = got.findIndex((l, i) => !l.startsWith(String(i).padStart(6, '0')))
+    expect(firstBad).toBe(-1)
+    expect(got).toHaveLength(lines)
+    // Sin control de flujo el host lo leería todo enseguida y el proceso acabaría antes de que el daemon despertara.
+    const took = Number(/T=(\d+)/.exec(text)?.[1])
+    expect(took).toBeGreaterThanOrEqual(1000)
+  }, 120000)
 })
 
 describe('pty-host adversarial: el daemon no cae por una terminal que sale sin código (issue #37)', () => {

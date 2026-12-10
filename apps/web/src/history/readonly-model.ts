@@ -21,6 +21,7 @@ export function createReadOnlyModel(blocks: Accessor<readonly Block[]>): BlockMo
   }
   return {
     block: (id: string) => () => byId().get(id),
+    compacted: () => false,
     expanded: (id: string) => fold(id)[0],
     toggle: (id: string) => {
       const [get, set] = fold(id)

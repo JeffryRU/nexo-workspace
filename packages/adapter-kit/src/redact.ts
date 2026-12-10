@@ -30,12 +30,12 @@ export type SecretRedactor = {
 }
 
 /**
- * Redactor mínimo del adaptador (el del daemon vive en `apps/` y un adaptador no puede importarlo).
- * Conoce los valores reales de las variables sensibles de `env`, además de los patrones habituales.
+ * Redactor mínimo de los adaptadores de proveedores (el del daemon vive en `apps/` y un adaptador no puede
+ * importarlo). Conoce los valores reales de las variables sensibles de `env`, además de los patrones habituales.
  */
 export function createSecretRedactor(
   env: Readonly<Record<string, string | undefined>>,
-  /** Credenciales que cambian en caliente: se vuelven a leer y sus valores se tachan también. */
+  /** Credenciales que cambian en caliente (Claude): se vuelven a leer y sus valores se tachan también. */
   live?: () => Readonly<Record<string, string | undefined>>,
 ): SecretRedactor {
   const base = sensitiveValues(env)

@@ -1,10 +1,10 @@
+import { line, truncateUtf8 } from '@nexo/adapter-kit'
 import { LIMITS, type PermissionOption } from '@nexo/contracts'
 import {
   CommandApprovalParams,
   FileChangeApprovalParams,
   PermissionsApprovalParams,
 } from './protocol.ts'
-import { line, truncateUtf8 } from './text.ts'
 
 /**
  * Cómo se muestra y se responde una solicitud de aprobación del servidor. Cada opción del permiso lleva

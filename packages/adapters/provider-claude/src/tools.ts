@@ -1,5 +1,5 @@
+import { body, line } from '@nexo/adapter-kit'
 import { type ActionKind, LIMITS } from '@nexo/contracts'
-import { body, line } from './text.ts'
 
 const KINDS: Readonly<Record<string, ActionKind>> = {
   Read: 'read',

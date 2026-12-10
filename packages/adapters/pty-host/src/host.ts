@@ -6,12 +6,19 @@ import * as nodePty from 'node-pty'
 import { createHostHandler } from './host-handler.ts'
 import type { HostEvent } from './protocol.ts'
 
-function send(event: HostEvent): void {
-  if (!process.connected) return
+// `process.send` devuelve `false` cuando su cola pasa de 128 KiB y llama al callback al terminar de escribir (o al
+// fallar): con eso el control de flujo de host-handler.ts pausa y reanuda las terminales.
+function send(event: HostEvent, onSent: () => void): boolean {
+  if (!process.connected || process.send === undefined) {
+    onSent()
+    return true
+  }
   try {
-    process.send?.(event)
+    return process.send(event, undefined, undefined, () => onSent())
   } catch {
     // Canal cerrado entre la comprobación y el envío: el evento 'disconnect' termina el proceso.
+    onSent()
+    return true
   }
 }
 
@@ -34,4 +41,4 @@ const handler = createHostHandler({
 process.on('message', handler)
 // Si el daemon muere o cierra el canal, no quedan terminales huérfanas.
 process.on('disconnect', () => process.exit(0))
-send({ t: 'ready' })
+send({ t: 'ready' }, () => {})
