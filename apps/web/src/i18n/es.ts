@@ -30,6 +30,7 @@ export const es = {
     workspaceDefaultName: 'Espacio',
     closeWorkspace: 'Cerrar espacio',
     renameHint: 'Doble clic para renombrar',
+    renameLabel: 'Nombre del espacio',
     empty: 'Aún no hay espacios.',
     emptyHint: 'Se crean desde el botón «+» o desde la pantalla de bienvenida.',
     show: 'Mostrar espacios',
@@ -68,6 +69,7 @@ export const es = {
   },
   tabs: {
     label: 'Pestañas',
+    renameLabel: 'Nombre de la pestaña',
     newTab: 'Nueva pestaña',
     closeTab: 'Cerrar pestaña',
     defaultName: 'Pestaña',

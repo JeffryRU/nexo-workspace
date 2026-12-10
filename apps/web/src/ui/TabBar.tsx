@@ -126,7 +126,7 @@ export function TabBar() {
                       <InlineEdit
                         value={t.title}
                         editing={ui.editing() === `tab:${t.id}`}
-                        label={es.tabs.label}
+                        label={es.tabs.renameLabel}
                         onCommit={(v) => {
                           ui.setEditing(undefined)
                           void actions.renameTab(t.id, v)

@@ -70,6 +70,8 @@ describe('barra lateral', () => {
     fireEvent.dblClick(getByText('Proyecto'))
     const input = container.querySelector('.sidebar input.inline-edit') as HTMLInputElement
     expect(input.value).toBe('Proyecto')
+    // El campo se nombra por lo que contiene, no por la pista del ratón ni por la lista.
+    expect(input.getAttribute('aria-label')).toBe('Nombre del espacio')
     input.value = '  Nuevo   nombre  '
     fireEvent.keyDown(input, { key: 'Enter' })
     await tick()
@@ -163,6 +165,7 @@ describe('pestañas', () => {
     const { getAllByRole, getByLabelText, container, client } = await mountApp(twoWorkspaces())
     fireEvent.dblClick(getAllByRole('tab')[0] as HTMLElement)
     const input = container.querySelector('.tablist input.inline-edit') as HTMLInputElement
+    expect(input.getAttribute('aria-label')).toBe('Nombre de la pestaña')
     input.value = 'Build'
     fireEvent.keyDown(input, { key: 'Enter' })
     await tick()

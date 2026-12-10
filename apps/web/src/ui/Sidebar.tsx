@@ -72,7 +72,7 @@ export function Sidebar(props: { onClose?: () => void }) {
                   <InlineEdit
                     value={w.name}
                     editing={ui.editing() === `ws:${w.id}`}
-                    label={es.sidebar.renameHint}
+                    label={es.sidebar.renameLabel}
                     onCommit={(v) => {
                       ui.setEditing(undefined)
                       void actions.renameWorkspace(w.id, v)
