@@ -39,15 +39,14 @@ import {
   recentTurnsFromBlocks,
   selectForObserver,
 } from './memory-select.ts'
+import { SummarizerGate } from './memory-summarizer-gate.ts'
 import { estimateTokens } from './memory-tokens.ts'
-import {
-  type AbortSignalLike,
-  type MemoryStorePort,
-  type ObserveRequest,
-  type ReflectRequest,
-  type SummarizeResponse,
-  SummarizerError,
-  type SummarizerPort,
+import type {
+  MemoryStorePort,
+  ObserveRequest,
+  ReflectRequest,
+  SummarizeResponse,
+  SummarizerPort,
 } from './ports/memory.ts'
 import type { BusEvent, ClockPort, EventBusPort, LoggerPort } from './ports/misc.ts'
 import type { Unsubscribe } from './ports/pty.ts'
@@ -125,25 +124,6 @@ const zeroTotals = (): MemoryUsageTotals => ({
   costUsd: 0,
 })
 
-/** Señal de cancelación propia (core no usa `AbortController`: no hay DOM ni Node). */
-class Stopper implements AbortSignalLike {
-  aborted = false
-  readonly #listeners = new Set<() => void>()
-  abort(): void {
-    if (this.aborted) return
-    this.aborted = true
-    for (const l of [...this.#listeners]) l()
-    this.#listeners.clear()
-  }
-  addEventListener(_type: 'abort', listener: () => void): void {
-    if (this.aborted) listener()
-    else this.#listeners.add(listener)
-  }
-  removeEventListener(_type: 'abort', listener: () => void): void {
-    this.#listeners.delete(listener)
-  }
-}
-
 type SessionInfo = {
   project: string
   /** Tamaño (caracteres) de lo ya visto por evento de cada bloque desde la última comprobación. */
@@ -152,12 +132,6 @@ type SessionInfo = {
 }
 
 type ProjectQueue = { running: boolean; pending: Set<AgentSessionId> }
-
-type Call =
-  | { kind: 'ok'; response: SummarizeResponse }
-  | { kind: 'paused' }
-  | { kind: 'stopped' }
-  | { kind: 'invalid'; error: SummarizerError }
 
 function blockSize(block: Block): number {
   switch (block.type) {
@@ -172,10 +146,6 @@ function blockSize(block: Block): number {
     default:
       return 0
   }
-}
-
-function errorText(error: unknown): string {
-  return (error instanceof Error ? error.message : 'error').slice(0, 200)
 }
 
 /**
@@ -196,14 +166,11 @@ function errorText(error: unknown): string {
 export class MemoryService {
   readonly #d: MemoryServiceDeps
   readonly #thresholds: MemoryThresholds
-  readonly #retryDelays: readonly number[]
-  readonly #pauseMs: number
-  readonly #ttlMs: number
   readonly #cooldownMs: number
   readonly #recent: number
   readonly #injectTokens: number
   readonly #seedTurnTokens: number
-  readonly #stopper = new Stopper()
+  readonly #gate: SummarizerGate
   readonly #sessions = new Map<AgentSessionId, SessionInfo>()
   readonly #queues = new Map<string, ProjectQueue>()
   readonly #inflight = new Set<Promise<void>>()
@@ -215,9 +182,6 @@ export class MemoryService {
   #renewAtTokens: number | undefined
   #configuring: Promise<unknown> = Promise.resolve()
   #running = false
-  #pausedUntil = 0
-  #pausedReason: string | undefined
-  #okUntil = 0
 
   constructor(deps: MemoryServiceDeps) {
     this.#d = deps
@@ -225,9 +189,16 @@ export class MemoryService {
     this.#renewAtTokens = deps.renewAtTokens
     this.#thresholds = resolveThresholds(deps.thresholds ?? DEFAULT_MEMORY_THRESHOLDS)
     const c = deps.config ?? {}
-    this.#retryDelays = c.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS
-    this.#pauseMs = c.pauseMs ?? DEFAULT_PAUSE_MS
-    this.#ttlMs = c.availabilityTtlMs ?? DEFAULT_AVAILABILITY_TTL_MS
+    this.#gate = new SummarizerGate({
+      summarizer: deps.summarizer,
+      summarizerLabel: deps.summarizerLabel,
+      pausedReason: deps.pausedReason,
+      clock: deps.clock,
+      logger: deps.logger,
+      retryDelaysMs: c.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS,
+      pauseMs: c.pauseMs ?? DEFAULT_PAUSE_MS,
+      availabilityTtlMs: c.availabilityTtlMs ?? DEFAULT_AVAILABILITY_TTL_MS,
+    })
     this.#cooldownMs = c.reflectCooldownMs ?? DEFAULT_REFLECT_COOLDOWN_MS
     this.#recent = c.recentContext ?? DEFAULT_RECENT_CONTEXT
     this.#injectTokens = c.injectTokens ?? DEFAULT_INJECT_TOKENS
@@ -250,7 +221,7 @@ export class MemoryService {
 
   /** Empieza a escuchar el bus (si la memoria está activada). Idempotente. */
   start(): void {
-    if (this.#running || !this.#enabled || this.#stopper.aborted) return
+    if (this.#running || !this.#enabled || this.#gate.stopped) return
     this.#running = true
     this.#off = this.#d.bus.subscribe((event) => this.#onEvent(event))
     try {
@@ -260,7 +231,7 @@ export class MemoryService {
     }
     // Comprueba pronto el resumidor para que `memory.status` explique una pausa sin esperar a la primera sesión.
     this.#track(
-      this.#ready().then(
+      this.#gate.ready().then(
         () => {},
         () => {},
       ),
@@ -319,7 +290,7 @@ export class MemoryService {
     this.#running = false
     this.#off?.()
     this.#off = undefined
-    this.#stopper.abort()
+    this.#gate.stop()
     await Promise.allSettled([...this.#inflight])
   }
 
@@ -327,7 +298,7 @@ export class MemoryService {
 
   async status(params: MethodParams<'memory.status'>): Promise<MethodResult<'memory.status'>> {
     const summarizer = this.#d.summarizerLabel ?? this.#d.summarizer?.id
-    const pausedReason = this.#activePause()
+    const pausedReason = this.#gate.activePause()
     const o = this.#roles.observer
     const r = this.#roles.reflector
     const total: MemoryUsageTotals = {
@@ -572,13 +543,13 @@ export class MemoryService {
   }
 
   async #drain(project: string, q: ProjectQueue): Promise<void> {
-    while (!this.#stopper.aborted) {
+    while (!this.#gate.stopped) {
       const ids = [...q.pending]
       q.pending.clear()
       if (ids.length === 0) break
-      if (!(await this.#ready())) break
+      if (!(await this.#gate.ready())) break
       for (const id of ids) {
-        if (this.#stopper.aborted) return
+        if (this.#gate.stopped) return
         try {
           // Con un documento larguísimo, tras `MAX_BATCHES_PER_DRAIN` lotes cede el turno a las demás sesiones.
           if (await this.#observeSession(project, id)) q.pending.add(id)
@@ -595,95 +566,7 @@ export class MemoryService {
     if (q.pending.size === 0) this.#queues.delete(project)
   }
 
-  // ---- Resumidor ----
-
-  #activePause(): string | undefined {
-    if (this.#d.summarizer === undefined)
-      return this.#d.pausedReason ?? 'no hay resumidor configurado'
-    return this.#pausedUntil > this.#d.clock.now() ? this.#pausedReason : undefined
-  }
-
-  #pause(reason: string): void {
-    this.#pausedUntil = this.#d.clock.now() + this.#pauseMs
-    this.#pausedReason = reason.slice(0, 256)
-    this.#okUntil = 0
-    this.#d.logger?.warn('memoria en pausa', { reason: this.#pausedReason })
-  }
-
-  async #ready(): Promise<boolean> {
-    const summarizer = this.#d.summarizer
-    if (summarizer === undefined) return false
-    const now = this.#d.clock.now()
-    if (this.#pausedUntil > now) return false
-    if (this.#okUntil > now) return true
-    let ok = false
-    try {
-      ok = await summarizer.isAvailable()
-    } catch {
-      ok = false
-    }
-    if (this.#stopper.aborted) return false
-    if (!ok) {
-      this.#pause(`el resumidor ${this.#d.summarizerLabel ?? summarizer.id} no está disponible`)
-      return false
-    }
-    this.#okUntil = this.#d.clock.now() + this.#ttlMs
-    this.#pausedReason = undefined
-    return true
-  }
-
-  #sleep(ms: number): Promise<void> {
-    return new Promise((resolve) => {
-      const done = () => {
-        off()
-        this.#stopper.removeEventListener('abort', done)
-        resolve()
-      }
-      const off = this.#d.clock.setTimeout(done, ms)
-      this.#stopper.addEventListener('abort', done)
-    })
-  }
-
-  /** Llama al resumidor con reintentos acotados; no lanza. */
-  async #call(request: ObserveRequest | ReflectRequest): Promise<Call> {
-    const summarizer = this.#d.summarizer
-    if (summarizer === undefined) return { kind: 'paused' }
-    const attempts = this.#retryDelays.length + 1
-    for (let attempt = 0; attempt < attempts; attempt++) {
-      if (this.#stopper.aborted) return { kind: 'stopped' }
-      try {
-        const response = await summarizer.summarize(request, { signal: this.#stopper })
-        if (response.kind !== request.kind) {
-          return {
-            kind: 'invalid',
-            error: new SummarizerError('INVALID_OUTPUT', 'respuesta de otro tipo'),
-          }
-        }
-        return { kind: 'ok', response }
-      } catch (e) {
-        if (this.#stopper.aborted) return { kind: 'stopped' }
-        const error =
-          e instanceof SummarizerError
-            ? e
-            : new SummarizerError('INVALID_OUTPUT', `fallo inesperado: ${errorText(e)}`, {
-                cause: e,
-                retryable: false,
-              })
-        if (error.code === 'ABORTED') return { kind: 'stopped' }
-        if (error.code === 'UNAVAILABLE' || error.code === 'TIMEOUT') {
-          const delay = this.#retryDelays[attempt]
-          if (error.retryable && delay !== undefined) {
-            await this.#sleep(delay)
-            continue
-          }
-          this.#pause(`el resumidor falló: ${errorText(error)}`)
-          return { kind: 'paused' }
-        }
-        return { kind: 'invalid', error }
-      }
-    }
-    return { kind: 'paused' }
-  }
+  // ---- Uso del resumidor ----
 
   #addRole(role: 'observer' | 'reflector', usage: SummarizerUsage): void {
     const t = this.#roles[role]
@@ -717,7 +600,7 @@ export class MemoryService {
   /** Observa lotes de la sesión mientras haya tokens de sobra; `true` si aún queda trabajo tras el tope de lotes. */
   async #observeSession(project: string, id: AgentSessionId): Promise<boolean> {
     for (let batch = 0; batch < MAX_BATCHES_PER_DRAIN; batch++) {
-      if (this.#stopper.aborted) return false
+      if (this.#gate.stopped) return false
       const memory = await this.#d.store.load(project)
       const through = observedThrough(memory, id)
       const blocks = this.#fetchBlocks(id, through + 1)
@@ -744,7 +627,7 @@ export class MemoryService {
         now: this.#d.clock.now(),
         maxObservations: MAX_OBSERVATIONS_PER_BATCH,
       }
-      const call = await this.#call(request)
+      const call = await this.#gate.call(request)
       if (call.kind === 'paused' || call.kind === 'stopped') return false
       const key = `${id}:${input.range.from}`
       if (call.kind === 'invalid') {
@@ -797,7 +680,7 @@ export class MemoryService {
 
   async #reflectIfNeeded(project: string): Promise<void> {
     for (let round = 0; round < MAX_REFLECT_ROUNDS; round++) {
-      if (this.#stopper.aborted) return
+      if (this.#gate.stopped) return
       const memory = await this.#d.store.load(project)
       if (!shouldReflect(memory, this.#thresholds)) return
       if ((this.#reflectCooldown.get(project) ?? 0) > this.#d.clock.now()) return
@@ -821,7 +704,7 @@ export class MemoryService {
         coversThroughSeq: last.seq,
         now: this.#d.clock.now(),
       }
-      const call = await this.#call(request)
+      const call = await this.#gate.call(request)
       if (call.kind === 'paused' || call.kind === 'stopped') return
       if (call.kind === 'invalid' || call.response.kind !== 'reflect') {
         this.#reflectCooldown.set(project, this.#d.clock.now() + this.#cooldownMs)
