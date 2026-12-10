@@ -36,6 +36,13 @@ export const LIMITS = {
   maxDeltaBytes: 32 * 1024,
   /** Bloques por sesión; más allá, el daemon rechaza turnos nuevos con `CONFLICT`. */
   maxBlocksPerSession: 10_000,
+  /**
+   * Presupuesto de contenido de una sesión (bytes UTF-8 de textos, salidas, entradas, diffs, detalles y Markdown de
+   * sus bloques). Sin él, 10 000 bloques de 128 KiB serían ~1,25 GiB en el daemon y otro tanto en cada cliente. Al
+   * pasarlo, el daemon compacta los bloques viejos ya cerrados (`truncated`) y lo anuncia con
+   * `AgentSession.compactedBelow`.
+   */
+  maxSessionContentBytes: 32 * 1024 * 1024,
   /** Sesiones de agente por daemon (`CONFLICT` al excederlo). */
   maxAgentSessions: 64,
   /** Bloques por página de `agent.snapshot`. */

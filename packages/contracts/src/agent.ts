@@ -75,6 +75,13 @@ export const AgentSession = z.strictObject({
   /** Turno en curso o el último (0 = ninguno aún). */
   turn: z.int().nonnegative(),
   blockCount: z.int().nonnegative().max(LIMITS.maxBlocksPerSession),
+  /**
+   * Los bloques con `index` menor ya pasaron por la compactación del presupuesto (`maxSessionContentBytes`): si
+   * estaban cerrados y eran grandes se recortaron (`truncated`), y los que se cierren después se recortan al
+   * cerrarse. Solo crece; ausente mientras la sesión no ha compactado nada. Un cliente que perdió eventos relee
+   * desde el valor que ya conocía para no quedarse con la copia completa.
+   */
+  compactedBelow: z.int().nonnegative().max(LIMITS.maxBlocksPerSession).optional(),
   memory: AgentSessionMemory.optional(),
   createdAt: Millis,
   updatedAt: Millis,

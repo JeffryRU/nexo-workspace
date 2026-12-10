@@ -2,6 +2,7 @@ import { type Block, type ProviderEvent, utf8ByteLength } from '@nexo/contracts'
 import { AgentMirror, arbBody, bootAgentHarness, type FakeStep } from '@nexo/testkit'
 import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
+import { contentBytes, isOpenBlock } from './agent-budget.ts'
 
 type Harness = Awaited<ReturnType<typeof bootAgentHarness>>
 
@@ -249,6 +250,61 @@ describe('AgentService (propiedades): documento de turnos arbitrarios', () => {
           expect(mirror.blocks()).toEqual(blocks)
           expect(mirror.resyncs).toBe(0)
           expect(t.service.list().sessions[0]?.blockCount).toBe(blocks.length)
+        },
+      ),
+      { numRuns: 80 },
+    )
+  })
+})
+
+describe('AgentService (propiedades): presupuesto de contenido diminuto', () => {
+  it('con compactación, el cliente reproduce el snapshot, la cuenta es exacta y lo cerrado bajo el cursor está compactado', async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(fc.array(arbOp, { maxLength: 25 }), { minLength: 1, maxLength: 4 }),
+        fc.constantFrom(1, 16),
+        fc.integer({ min: 0, max: 400 }),
+        fc.integer({ min: 0, max: 40 }),
+        fc.integer({ min: 0, max: 4 }),
+        async (turns, batchMs, maxSessionBytes, keep, keepRecentBlocks) => {
+          const t = await bootAgentHarness({
+            config: {
+              batchMs,
+              maxConsecutiveInvalid: 10_000,
+              maxSessionBytes,
+              compactKeepBytes: keep,
+              keepRecentBlocks,
+            },
+          })
+          let n = 0
+          t.provider.script = () => (turns[n++ % turns.length] ?? []).map(toStep)
+          const { session } = await t.create()
+          const mirror = new AgentMirror(t.bus, session.id)
+          let cursor = 0
+          for (let i = 0; i < turns.length; i++) {
+            await t.service.send({ sessionId: session.id, text: `turno ${i}` })
+            t.settle(10_000)
+            if (t.service.list().sessions[0]?.status === 'needs-input') {
+              await t.service.interrupt({ sessionId: session.id })
+            }
+            const below = t.service.list().sessions[0]?.compactedBelow ?? 0
+            expect(below).toBeGreaterThanOrEqual(cursor)
+            cursor = below
+          }
+          const blocks = document(t, session.id)
+          expect(blocks.map((b) => b.index)).toEqual(blocks.map((_, i) => i))
+          expect(new Set(blocks.map((b) => b.id)).size).toBe(blocks.length)
+          expect(t.service.stats(session.id)?.contentBytes).toBe(
+            blocks.reduce((sum, b) => sum + contentBytes(b), 0),
+          )
+          for (const b of blocks.slice(0, cursor)) {
+            if (isOpenBlock(b)) continue
+            if (b.type === 'text' || b.type === 'reasoning' || b.type === 'action') {
+              expect(contentBytes(b)).toBeLessThanOrEqual(Math.max(keep, 0))
+            }
+          }
+          expect(mirror.blocks()).toEqual(blocks)
+          expect(mirror.resyncs).toBe(0)
         },
       ),
       { numRuns: 80 },
