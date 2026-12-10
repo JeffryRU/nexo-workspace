@@ -156,6 +156,30 @@ test.describe('accesibilidad (#94)', () => {
     }
   })
 
+  test('nombres accesibles: primero el nombre; el estado y los pendientes, después y separados', async ({
+    browser,
+  }) => {
+    const { app, context } = await open(browser, SIZES[0])
+    try {
+      // Antes se leía «Necesita tu respuesta permiso 1»: el estado delante y el contador pegado al nombre.
+      const permiso = app.getByRole('tab', { name: 'permiso', exact: true })
+      await expect(permiso).toHaveAccessibleName('permiso')
+      await expect(permiso).toHaveAccessibleDescription('Necesita tu respuesta, 1 pendiente')
+      const nav = app.getByRole('navigation', { name: 'Espacios de trabajo' })
+      const workspace = nav.getByRole('button', { name: 'tienda-web', exact: true })
+      await expect(workspace).toHaveAccessibleDescription(/^Necesita tu respuesta, \d+ pendientes$/)
+      await expect(
+        nav.getByRole('button', { name: 'permiso', exact: true }),
+      ).toHaveAccessibleDescription('Necesita tu respuesta, 1 pendiente')
+      // Una terminal en reposo no lleva descripción de estado.
+      await expect(app.getByRole('tab', { name: 'base', exact: true })).not.toHaveAttribute(
+        'aria-describedby',
+      )
+    } finally {
+      await context.close()
+    }
+  })
+
   // --- Teclado ---------------------------------------------------------------------------------------------
 
   type Stop = { id: string; area: string; visible: string | null }

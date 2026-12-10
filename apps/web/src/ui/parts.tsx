@@ -6,31 +6,89 @@ import { activeTabOf } from '../state/store.ts'
 import { Icon } from './Icon.tsx'
 import './parts.css'
 
-export function AttentionDot(props: { attention: Attention }) {
+/**
+ * Punto de estado. Suelto (cabecera de un panel) es una imagen con el estado por nombre; `decorative` dentro de un
+ * botón que ya dice el estado en su descripción (ver `AttentionLabel`), para que no se lea delante del nombre.
+ */
+export function AttentionDot(props: { attention: Attention; decorative?: boolean }) {
   return (
-    <span
-      class="attention-dot"
-      data-attention={props.attention}
-      role="img"
-      aria-label={es.attention[props.attention]}
-      title={es.attention[props.attention]}
-    />
+    <Show
+      when={props.decorative === true}
+      fallback={
+        <span
+          class="attention-dot"
+          data-attention={props.attention}
+          role="img"
+          aria-label={es.attention[props.attention]}
+          title={es.attention[props.attention]}
+        />
+      }
+    >
+      <span
+        class="attention-dot"
+        data-attention={props.attention}
+        aria-hidden="true"
+        title={es.attention[props.attention]}
+      />
+    </Show>
   )
 }
 
-/** Contador de pendientes (permisos y preguntas esperando respuesta); no se pinta con 0. */
-export function AttentionCount(props: { count: number }) {
+/** Contador de pendientes (permisos y preguntas esperando respuesta); no se pinta con 0. Lo lee `AttentionLabel`. */
+function AttentionCount(props: { count: number }) {
   return (
     <Show when={props.count > 0}>
       <span
         class="attention-count"
-        role="img"
-        aria-label={plural(es.attention.pendingCount, props.count)}
+        aria-hidden="true"
         title={plural(es.attention.pendingCount, props.count)}
       >
         {props.count > 99 ? '99+' : props.count}
       </span>
     </Show>
+  )
+}
+
+/**
+ * Estado y pendientes de una pestaña o un espacio como texto («Terminado, 1 pendiente»). En reposo y sin pendientes
+ * queda vacío: no hay nada que contar y repetir «En reposo» en cada pestaña es ruido.
+ */
+export function attentionDescription(attention: Attention, pending: number): string {
+  const parts: string[] = []
+  if (attention !== 'idle') parts.push(es.attention[attention])
+  if (pending > 0) parts.push(plural(es.attention.pendingCount, pending))
+  return parts.join(', ')
+}
+
+/** `aria-describedby` del botón que contiene un `AttentionLabel`: sin descripción no se enlaza nada. */
+export function attentionDescribedBy(
+  id: string,
+  attention: Attention,
+  pending: number,
+): string | undefined {
+  return attentionDescription(attention, pending) === '' ? undefined : id
+}
+
+/**
+ * Contenido de un botón con estado de atención: punto, nombre y contador. El nombre accesible es solo el nombre
+ * («Pestaña 2»); el estado y los pendientes van en la descripción (`id`, enlazada con `attentionDescribedBy`), así
+ * se leen después y separados («Pestaña 2, pestaña, Terminado, 1 pendiente») en vez de «Terminado Pestaña 2 1».
+ */
+export function AttentionLabel(props: {
+  id: string
+  name: string
+  attention: Attention
+  pending: number
+}) {
+  return (
+    <>
+      <AttentionDot attention={props.attention} decorative />
+      <span class="ellipsis">{props.name}</span>
+      <AttentionCount count={props.pending} />
+      <span id={props.id} hidden>
+        {attentionDescription(props.attention, props.pending)}
+      </span>
+    </>
   )
 }
 

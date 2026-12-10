@@ -49,7 +49,11 @@ describe('barra lateral', () => {
     expect(getByText('Proyecto')).toBeTruthy()
     const dots = container.querySelectorAll('.sidebar .attention-dot')
     expect([...dots].map((d) => d.getAttribute('data-attention'))).toContain('needs-input')
-    expect(container.querySelector('.sidebar [aria-label="Necesita tu respuesta"]')).not.toBeNull()
+    expect(container.querySelector('.sidebar .attention-dot[aria-hidden="true"]')).not.toBeNull()
+    const described = [...container.querySelectorAll('.sidebar [aria-describedby]')].map((el) =>
+      document.getElementById(el.getAttribute('aria-describedby') ?? '')?.textContent?.trim(),
+    )
+    expect(described).toContain('Necesita tu respuesta, 1 pendiente')
   })
 
   it('crear espacio llama a workspace.create y tab.create', async () => {

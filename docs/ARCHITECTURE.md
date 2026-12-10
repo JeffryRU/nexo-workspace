@@ -2106,6 +2106,11 @@ publica con `pane.attention`; **no sabe quién lo ha visto**. Todo lo demás es 
 - **Contador de pendientes.** `needs-input` cuenta los permisos y preguntas pendientes de cada panel
   (`app.agents.get(paneId).pendingIds()`, o 1 si el modelo del panel aún no existe); se suma por pestaña y por espacio y se
   pinta como una insignia (`AttentionCount`). La pestaña lleva `data-attention` y subraya con el color del estado.
+- **Lector de pantalla.** En las pestañas, los espacios y las filas de pestaña de la barra lateral (`AttentionLabel`) el
+  punto y la insignia son decorativos (`aria-hidden`): el nombre accesible es solo el título («permiso») y el estado y los
+  pendientes van en la descripción (`aria-describedby` a un texto oculto: «Necesita tu respuesta, 1 pendiente»), así se
+  leen después del nombre y separados. En reposo y sin pendientes no hay descripción. El punto suelto de la cabecera de un
+  panel sigue siendo una imagen con el estado por nombre.
 - **Título del documento.** `(N) Nexo Workspace`, con N = paneles que reclaman atención (`needs-input`, `error` o `done` sin
   ver). El título de la ventana nativa del escritorio sigue al del documento solo si el shell lo sincroniza: no se pidió el
   permiso `core:window:allow-set-title` para no ampliar la capability.

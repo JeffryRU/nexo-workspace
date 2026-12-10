@@ -1,10 +1,15 @@
-import { createEffect, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createSignal, createUniqueId, For, onCleanup, onMount, Show } from 'solid-js'
 import { useModel } from '../app/model.tsx'
 import { es } from '../i18n/es.ts'
 import { keyLabel } from '../shortcuts/key-label.ts'
 import { findWorkspace } from '../state/store.ts'
 import { Icon } from './Icon.tsx'
-import { AttentionCount, AttentionDot, InlineEdit, useCurrentWorkspaceId } from './parts.tsx'
+import {
+  AttentionLabel,
+  attentionDescribedBy,
+  InlineEdit,
+  useCurrentWorkspaceId,
+} from './parts.tsx'
 import './TabBar.css'
 
 export const tabDomId = (tabId: string) => `tab-${tabId}`
@@ -117,6 +122,7 @@ export function TabBar() {
               <For each={w().tabs}>
                 {(t, i) => {
                   const selected = () => selectedId() === t.id
+                  const descriptionId = createUniqueId()
                   return (
                     <div
                       class="tab-wrap"
@@ -141,6 +147,11 @@ export function TabBar() {
                           title={t.title === '' ? es.tabs.untitled : t.title}
                           aria-selected={selected()}
                           aria-controls={panelDomId(t.id)}
+                          aria-describedby={attentionDescribedBy(
+                            descriptionId,
+                            attention.tabAttention(t),
+                            attention.tabPending(t),
+                          )}
                           tabIndex={selected() ? 0 : -1}
                           onClick={() => void actions.selectTab(w().id, t.id)}
                           onDblClick={() => ui.setEditing(`tab:${t.id}`)}
@@ -149,11 +160,12 @@ export function TabBar() {
                             else move(e, i())
                           }}
                         >
-                          <AttentionDot attention={attention.tabAttention(t)} />
-                          <span class="ellipsis">
-                            {t.title === '' ? es.tabs.untitled : t.title}
-                          </span>
-                          <AttentionCount count={attention.tabPending(t)} />
+                          <AttentionLabel
+                            id={descriptionId}
+                            name={t.title === '' ? es.tabs.untitled : t.title}
+                            attention={attention.tabAttention(t)}
+                            pending={attention.tabPending(t)}
+                          />
                         </button>
                       </InlineEdit>
                       {/* Un `tablist` solo puede contener pestañas: el botón de cerrar queda fuera del árbol de

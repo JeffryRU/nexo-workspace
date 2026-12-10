@@ -45,9 +45,49 @@ describe('atención visible', () => {
     expect(tabs[0]?.querySelector('.attention-count')).toBeNull()
     const wsBadges = container.querySelectorAll('.ws-row .attention-count')
     expect(wsBadges).toHaveLength(1)
-    expect(container.querySelector('.tab-row .attention-count')?.getAttribute('aria-label')).toBe(
-      '1 pendiente',
-    )
+  })
+
+  it('el nombre accesible es el título; el estado y los pendientes se leen después, en la descripción', async () => {
+    const { set, getByRole, getAllByRole } = await mount()
+    await set('q1', 'needs-input')
+    await set('p1', 'done')
+    // Antes: «Necesita tu respuesta Pestaña t2 1» (estado delante y el contador pegado al nombre).
+    expect(
+      getByRole('tab', {
+        name: 'Pestaña t2',
+        description: 'Necesita tu respuesta, 1 pendiente',
+      }),
+    ).toBeTruthy()
+    expect(getByRole('tab', { name: 'Pestaña t1', description: 'Terminado' })).toBeTruthy()
+    // El espacio suma sus pestañas; las filas de pestaña de la barra lateral siguen la misma regla.
+    expect(
+      getByRole('button', { name: 'Proyecto', description: 'Necesita tu respuesta, 1 pendiente' }),
+    ).toBeTruthy()
+    expect(
+      getAllByRole('button', {
+        name: 'Pestaña t2',
+        description: 'Necesita tu respuesta, 1 pendiente',
+      }),
+    ).toHaveLength(1)
+    // En reposo y sin pendientes no hay descripción: «En reposo» en cada pestaña sería ruido.
+    const quiet = getByRole('button', { name: 'Otro' })
+    expect(quiet.getAttribute('aria-describedby')).toBeNull()
+    expect(getByRole('button', { name: 'Pestaña t3' }).getAttribute('aria-describedby')).toBeNull()
+    // El punto y el número no forman parte del nombre: los dice la descripción.
+    for (const el of document.querySelectorAll('.tablist .attention-dot, .attention-count'))
+      expect(el.getAttribute('aria-hidden')).toBe('true')
+  })
+
+  it('las descripciones siguen al estado y sus id no se repiten', async () => {
+    const { set, getByRole, container } = await mount()
+    await set('q1', 'working')
+    expect(getByRole('tab', { name: 'Pestaña t2', description: 'Trabajando' })).toBeTruthy()
+    await set('q1', 'error')
+    expect(getByRole('tab', { name: 'Pestaña t2', description: 'Con error' })).toBeTruthy()
+    await set('q1', 'idle')
+    expect(getByRole('tab', { name: 'Pestaña t2' }).getAttribute('aria-describedby')).toBeNull()
+    const ids = [...container.querySelectorAll('[id]')].map((el) => el.id)
+    expect(new Set(ids).size).toBe(ids.length)
   })
 
   it('working se anima con un punto propio y error se distingue', async () => {
