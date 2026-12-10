@@ -1342,7 +1342,10 @@ petición de un cliente.
   Sustituye al antiguo `FileSystemPort` genérico (lectura, escritura y borrado), que nadie usaba.
 - `FileService` traduce esos errores al protocolo: `INVALID_PATH`, `INVALID_RANGE` y `NOT_A_FILE` → `INVALID_PARAMS`; `FORBIDDEN` →
   `FORBIDDEN` (código nuevo del protocolo); `NOT_FOUND`; `TOO_LARGE` → `PAYLOAD_TOO_LARGE`; `CONFLICT`; `IO` y lo inesperado →
-  `INTERNAL` sin mensaje (puede traer rutas). Los mensajes de error nunca incluyen la ruta pedida.
+  `INTERNAL` sin mensaje (puede traer rutas). Solo `NOT_FOUND` cita la ruta **pedida** (la que mandó el cliente, sin controles ni
+  marcas de dirección y acotada a 512 caracteres: «no existe: /home/ana/falta.md»), para que la CLI y el visor digan qué
+  faltaba; nunca la que resolvió el sandbox (`realpath`, el ancestro que existe) ni el mensaje del puerto. Los demás errores no
+  citan rutas. Un `NOT_FOUND` solo sale dentro de las raíces (fuera es `FORBIDDEN`), así que citarla no revela nada nuevo.
 - `file-rules.ts` (puro, sin `node:*`) reúne las reglas que comparten el adaptador real y el falso del testkit: sintaxis de rutas
   (`checkPathSyntax`), rutas sensibles (`isSensitivePath`), contención (`isWithin`), tipo (`detectFileType`) y límites UTF-8.
   `file-read.ts` (`statFile`, `readFileChunk`) implementa los topes, las codificaciones y los trozos sobre un `FileSource` que
