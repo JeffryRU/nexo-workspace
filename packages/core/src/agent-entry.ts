@@ -19,6 +19,10 @@ export type AgentStats = {
   droppedBlocks: number
   /** Deltas descartados (bloque ya recortado, o campo que no corresponde). */
   droppedDeltas: number
+  /** Bloques recortados por el presupuesto de contenido de la sesión. */
+  compactedBlocks: number
+  /** Bytes de contenido de la sesión según la cuenta del presupuesto (ver `contentBytes`). */
+  contentBytes: number
 }
 
 /** Permiso o pregunta pendiente: el bloque que lo muestra. */
@@ -44,6 +48,16 @@ export type Entry = {
   updatedAt: number
   blocks: Block[]
   byId: Map<BlockId, number>
+  /** Bytes de contenido de cada bloque (misma posición que `blocks`) y su suma, mantenidos sin recontar. */
+  sizes: number[]
+  contentBytes: number
+  /** Cursor de la compactación (ver `AgentBudget`): solo crece. */
+  compactedBelow: number
+  /** Tokens que la compactación quitó de bloques posteriores a `renewBase` (siguen en el contexto del proveedor). */
+  compactedTokens: number
+  compacting: boolean
+  /** Se compactaron bloques y la sesión aún no lo anunció (`agent.session` con `compactedBelow`). */
+  announce: boolean
   /** `ref` del proveedor de los bloques abiertos. */
   refs: Map<string, BlockId>
   droppedRefs: Set<string>
@@ -63,7 +77,7 @@ export type Entry = {
   deltaSizes?: { blockId: BlockId; field: number; json: number } | undefined
   watchdog?: Unsubscribe
   offEvents?: Unsubscribe
-  stats: AgentStats
+  stats: Omit<AgentStats, 'contentBytes'>
   invalidStreak: number
   /** Bloques con `index` hasta este valor ya no cuentan para el contexto (se renovó la sesión ahí). */
   renewBase: number

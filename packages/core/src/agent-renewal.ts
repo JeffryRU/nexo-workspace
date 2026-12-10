@@ -59,7 +59,7 @@ export class AgentRenewal {
 
   /** Contexto estimado de la sesión actual del proveedor: la siembra más lo dicho desde entonces. */
   contextTokens(e: Entry): number {
-    return e.seedTokens + blocksContextTokens(e.blocks, e.renewBase)
+    return e.seedTokens + blocksContextTokens(e.blocks, e.renewBase) + e.compactedTokens
   }
 
   #renewLimit(): number {
@@ -161,6 +161,7 @@ export class AgentRenewal {
     if (token.success) e.providerSessionId = token.data
     else delete e.providerSessionId
     e.renewBase = e.blocks.reduce((max, b) => Math.max(max, b.index), -1)
+    e.compactedTokens = 0
     e.seedTokens = estimateTokens(prepared)
     e.seeded = true
     e.renewals++

@@ -13,8 +13,10 @@ import {
   ProviderEvent,
   ProviderInfo,
   ProviderSessionToken,
+  utf8ByteLength,
 } from '@nexo/contracts'
 import { DELTA_JSON_SLACK, fitBlock, JSON_BYTES_PER_UNIT, jsonBytes } from './agent-block-fit.ts'
+import { AgentBudget } from './agent-budget.ts'
 import { type AgentStats, type Entry, identity, remember, type SessionOps } from './agent-entry.ts'
 import { type AgentMemorySource, AgentRenewal } from './agent-renewal.ts'
 import { AgentRequests } from './agent-requests.ts'
@@ -58,6 +60,12 @@ export type AgentServiceConfig = {
    * sesión se reabre sembrada con la memoria y los últimos turnos. Apagada por omisión; necesita `deps.memory`.
    */
   renewAtTokens?: number
+  /** Presupuesto de contenido por sesión (por omisión y como máximo `LIMITS.maxSessionContentBytes`). */
+  maxSessionBytes?: number
+  /** Bytes que conserva un bloque compactado, entre todos sus campos de texto. */
+  compactKeepBytes?: number
+  /** Últimos bloques de la sesión que la compactación nunca toca. */
+  keepRecentBlocks?: number
 }
 
 export type AgentServiceDeps = {
@@ -86,6 +94,8 @@ export const DEFAULT_AGENT_BATCH_MS = 16
 export const DEFAULT_RESERVED_BLOCKS = 8
 export const DEFAULT_MAX_CONSECUTIVE_INVALID = 20
 export const DEFAULT_INTERRUPT_TIMEOUT_MS = 5000
+export const DEFAULT_COMPACT_KEEP_BYTES = 2 * 1024
+export const DEFAULT_KEEP_RECENT_BLOCKS = 64
 /** Margen del sobre del mensaje (versión, nombre del evento, sesión...) sobre el bloque serializado. */
 const ENVELOPE_MARGIN = 8 * 1024
 const MAX_DROPPED_REFS = 1024
@@ -127,6 +137,7 @@ export class AgentService {
   readonly #interruptTimeoutMs: number
   readonly #requests: AgentRequests
   readonly #renewal: AgentRenewal
+  readonly #budget: AgentBudget
 
   constructor(deps: AgentServiceDeps) {
     this.#deps = deps
@@ -165,6 +176,20 @@ export class AgentService {
       publishSession: ops.publishSession,
       listen: (e, session) => session.onEvent((event) => this.#onProviderEvent(e, event)),
     })
+    this.#budget = new AgentBudget(
+      {
+        maxBytes: Math.min(
+          c.maxSessionBytes ?? LIMITS.maxSessionContentBytes,
+          LIMITS.maxSessionContentBytes,
+        ),
+        keepBytes: c.compactKeepBytes ?? DEFAULT_COMPACT_KEEP_BYTES,
+        keepRecent: c.keepRecentBlocks ?? DEFAULT_KEEP_RECENT_BLOCKS,
+      },
+      {
+        publishBlock: (e, block) => this.#publishBlock(e, block),
+        publishSession: ops.publishSession,
+      },
+    )
   }
 
   /** Los manejadores de `agent.*` para `createDispatcher({ agents })`. */
@@ -180,10 +205,13 @@ export class AgentService {
     'agent.renew': (p) => this.renew(p),
   }
 
-  /** Contadores de la sesión (eventos inválidos, bloques y deltas descartados); `undefined` si no existe. */
+  /**
+   * Contadores de la sesión (eventos inválidos, bloques y deltas descartados, bloques compactados) y los bytes de
+   * contenido que lleva; `undefined` si no existe.
+   */
   stats(sessionId: AgentSessionId): AgentStats | undefined {
     const e = this.#sessions.get(sessionId)
-    return e === undefined ? undefined : { ...e.stats }
+    return e === undefined ? undefined : { ...e.stats, contentBytes: e.contentBytes }
   }
 
   // ---- Métodos ----
@@ -281,6 +309,12 @@ export class AgentService {
       updatedAt: now,
       blocks: [],
       byId: new Map(),
+      sizes: [],
+      contentBytes: 0,
+      compactedBelow: 0,
+      compactedTokens: 0,
+      compacting: false,
+      announce: false,
       refs: new Map(),
       droppedRefs: new Set(),
       requests: new Map(),
@@ -295,7 +329,7 @@ export class AgentService {
         maxBytes: this.#maxDeltaBytes,
         emit: (data) => this.#emitDelta(entry, data),
       }),
-      stats: { invalidEvents: 0, droppedBlocks: 0, droppedDeltas: 0 },
+      stats: { invalidEvents: 0, droppedBlocks: 0, droppedDeltas: 0, compactedBlocks: 0 },
       invalidStreak: 0,
       renewBase: -1,
       seedTokens: memoryText === undefined ? 0 : estimateTokens(memoryText),
@@ -442,6 +476,7 @@ export class AgentService {
       status: e.status,
       turn: e.turn,
       blockCount: e.blocks.length,
+      ...(e.compactedBelow > 0 ? { compactedBelow: e.compactedBelow } : {}),
       ...(e.seeded || e.renewals > 0 || e.renewing
         ? { memory: { seedTokens: e.seedTokens, renewals: e.renewals, renewing: e.renewing } }
         : {}),
@@ -537,18 +572,20 @@ export class AgentService {
       { ...draft, id, index, turn: e.turn, seq: 0, createdAt: this.#deps.clock.now() } as Block,
       this.#blockLimit,
     )
-    e.blocks.push(block)
+    this.#budget.put(e, block)
     e.byId.set(id, index)
     this.#publishBlock(e, block)
+    this.#budget.check(e)
     return block
   }
 
   /** Sustituye el bloque (misma identidad) y emite el reemplazo. */
   #replace(e: Entry, block: Block): Block {
     if (e.deltaSizes?.blockId === block.id) e.deltaSizes = undefined
-    const fitted = fitBlock(block, this.#blockLimit)
-    e.blocks[fitted.index] = fitted
+    const fitted = this.#budget.settle(e, fitBlock(block, this.#blockLimit))
+    this.#budget.put(e, fitted)
     this.#publishBlock(e, fitted)
+    this.#budget.check(e)
     return fitted
   }
 
@@ -566,10 +603,11 @@ export class AgentService {
       return
     }
     const known = e.deltaSizes?.blockId === block.id ? e.deltaSizes : undefined
+    const before = known?.field ?? utf8ByteLength(deltaField(block, target.field))
     const outcome = applyBlockDelta(
       block,
       { sessionId: e.id, blockId: block.id, field: target.field, seq: block.seq + 1, text },
-      known?.field,
+      before,
     )
     if (outcome.status !== 'applied') {
       e.stats.droppedDeltas++
@@ -589,12 +627,13 @@ export class AgentService {
       }
     }
     e.deltaSizes = { blockId: next.id, field: outcome.bytes, json }
-    e.blocks[next.index] = next
+    this.#budget.grow(e, next, outcome.bytes - before)
     e.updatedAt = this.#deps.clock.now()
     this.#deps.bus.publish({
       event: 'agent.delta',
       data: { sessionId: e.id, blockId: block.id, field: target.field, seq: next.seq, text },
     })
+    this.#budget.check(e)
   }
 
   /** Cierra lo que el proveedor dejó abierto al terminar el turno. */
@@ -860,4 +899,10 @@ export class AgentService {
     await this.#renewal.renew(e)
     return { session: this.#view(e) }
   }
+}
+
+/** Texto actual del campo que recibe un delta (vacío si el bloque no lo tiene: `applyBlockDelta` lo rechazará). */
+function deltaField(block: Block, field: 'text' | 'output'): string {
+  if (field === 'text') return block.type === 'text' || block.type === 'reasoning' ? block.text : ''
+  return block.type === 'action' ? (block.output ?? '') : ''
 }
