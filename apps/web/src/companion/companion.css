@@ -104,16 +104,6 @@
   border: 0;
   min-width: 0;
 }
-/* El nombre del grupo de radios solo para el lector de pantalla (la ventana ya se titula «Mascota»). */
-.companion-legend {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 .companion-folder-path {
   overflow-wrap: anywhere;
   color: var(--fg-strong);

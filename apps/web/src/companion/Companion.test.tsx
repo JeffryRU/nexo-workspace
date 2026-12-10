@@ -76,7 +76,8 @@ describe('mascota: ninguna instalada', () => {
     const h = await mountCompanion({ selected: null, dir: DIR })
     await h.open()
     const group = h.getByRole('group', { name: 'Elige la mascota' })
-    expect(group.querySelector('legend')?.className).toBe('companion-legend')
+    // `sr-only`: oculta a la vista y fuera de la auditoría de texto cortado de equipos.spec.ts.
+    expect(group.querySelector('legend')?.className).toBe('sr-only')
     // Con mascotas instaladas no se enseña la carpeta (la lista es lo importante).
     expect(dialog(h).querySelector('.companion-folder')).toBeNull()
   })

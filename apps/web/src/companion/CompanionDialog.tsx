@@ -1,6 +1,8 @@
 import { companionApi } from '@nexo/client'
 import { useQuery } from '@tanstack/solid-query'
 import { createEffect, createSignal, For, Show } from 'solid-js'
+// `.sr-only` vive en agent.css; esta ventana se carga aparte (lazy-dialogs), así que lo trae ella.
+import '../agent/agent.css'
 import { useModel } from '../app/model.tsx'
 import { es, format } from '../i18n/es.ts'
 import { Dialog } from '../ui/Dialog.tsx'
@@ -131,7 +133,7 @@ export function CompanionDialog() {
 
         <fieldset class="companion-choices" aria-busy={pending()}>
           {/* Solo para el lector de pantalla: a la vista, un título «Mascota» dentro de la ventana «Mascota» sobra. */}
-          <legend class="companion-legend">{es.companion.choose}</legend>
+          <legend class="sr-only">{es.companion.choose}</legend>
           <label class="companion-choice" data-companion="none">
             <input
               type="radio"
