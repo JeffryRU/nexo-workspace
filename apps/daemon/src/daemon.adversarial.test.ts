@@ -14,6 +14,7 @@ import {
   type TestDaemon,
   upgradeStatus,
 } from './test-helpers.ts'
+import { DAEMON_VERSION } from './version.ts'
 
 const cleanups: (() => Promise<void> | void)[] = []
 afterEach(async () => {
@@ -678,7 +679,7 @@ describe('HTTP', () => {
       expect(r.body).not.toContain(d.token)
     }
     const h = await get(d.port, '/health')
-    expect(JSON.parse(h.body)).toEqual({ ok: true, version: '0.0.0' })
+    expect(JSON.parse(h.body)).toEqual({ ok: true, version: DAEMON_VERSION })
   })
 
   it('sin web, todo lo que no es /health es 404; métodos raros no rompen', async () => {

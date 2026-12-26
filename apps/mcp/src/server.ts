@@ -17,7 +17,7 @@ import {
   type ToolsContext,
 } from './tools.ts'
 
-export const MCP_VERSION = '0.0.0'
+export const MCP_VERSION = '0.1.0'
 
 const INSTRUCTIONS = [
   'Nexo Workspace: espacios, terminales y agentes de programación de la persona usuaria.',

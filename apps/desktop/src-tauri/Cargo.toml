@@ -1,6 +1,6 @@
 [package]
 name = "nexo-desktop"
-version = "0.0.0"
+version = "0.1.0"
 description = "Shell de escritorio de Nexo Workspace (Tauri 2)"
 edition = "2021"
 rust-version = "1.80"

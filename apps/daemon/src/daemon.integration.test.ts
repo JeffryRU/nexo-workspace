@@ -9,6 +9,7 @@ import {
   type TestClient,
   type TestDaemon,
 } from './test-helpers.ts'
+import { DAEMON_VERSION } from './version.ts'
 
 const cleanups: (() => Promise<void> | void)[] = []
 afterEach(async () => {
@@ -180,7 +181,7 @@ describe('daemon real', () => {
     const d = await boot()
     const res = await fetch(`http://127.0.0.1:${d.port}/health`)
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ ok: true, version: '0.0.0' })
+    expect(await res.json()).toEqual({ ok: true, version: DAEMON_VERSION })
     expect(res.headers.get('x-content-type-options')).toBe('nosniff')
   })
 
@@ -190,7 +191,7 @@ describe('daemon real', () => {
     expect(token).toBe(d.token)
     expect(Buffer.from(token, 'base64url')).toHaveLength(32)
     const info = JSON.parse(await readFile(d.paths.daemon, 'utf8')) as Record<string, unknown>
-    expect(info).toMatchObject({ port: d.port, pid: process.pid, version: '0.0.0' })
+    expect(info).toMatchObject({ port: d.port, pid: process.pid, version: DAEMON_VERSION })
     if (process.platform !== 'win32') {
       expect((await stat(d.paths.token)).mode & 0o777).toBe(0o600)
       expect((await stat(d.paths.dir)).mode & 0o777).toBe(0o700)

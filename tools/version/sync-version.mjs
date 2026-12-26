@@ -1,6 +1,6 @@
 // Versión única de Nexo Workspace (F6.2). La fuente es "version" del package.json de la raíz y este script la copia a
 // todo lo demás: los package.json del espacio de trabajo, Cargo.toml y Cargo.lock del escritorio, tauri.conf.json y las
-// constantes de versión del daemon y la CLI.
+// constantes de versión del daemon, la CLI, el servidor MCP y los clientes de Codex y ACP.
 //
 //   node tools/version/sync-version.mjs            # comprueba (sale con 1 si algo no coincide)
 //   node tools/version/sync-version.mjs --write    # copia la versión de la raíz a todo
@@ -43,6 +43,8 @@ const CARGO_TOML = replaceIn(/(\[package\][\s\S]*?\nversion\s*=\s*")([^"]*)(")/)
 const CARGO_LOCK = replaceIn(/(\[\[package\]\]\nname = "nexo-desktop"\nversion = ")([^"]*)(")/)
 const TS_CONST = (name) => replaceIn(new RegExp(`(export const ${name} = ')([^']*)(')`))
 
+const CLIENT_VERSION = replaceIn(/(\bclientVersion: ')([^']*)(')/)
+
 /** Archivos que llevan la versión: [ruta relativa, lector/escritor]. La raíz no está: es la fuente. */
 export async function listTargets(root = ROOT) {
   const targets = []
@@ -71,6 +73,9 @@ export async function listTargets(root = ROOT) {
     ['apps/desktop/src-tauri/tauri.conf.json', JSON_VERSION],
     ['apps/daemon/src/version.ts', TS_CONST('DAEMON_VERSION')],
     ['apps/cli/src/version.ts', TS_CONST('CLI_VERSION')],
+    ['apps/mcp/src/server.ts', TS_CONST('MCP_VERSION')],
+    ['packages/adapters/provider-codex/src/provider.ts', CLIENT_VERSION],
+    ['packages/adapters/provider-acp/src/provider.ts', CLIENT_VERSION],
   )
   return targets
 }

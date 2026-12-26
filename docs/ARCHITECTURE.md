@@ -2324,7 +2324,8 @@ Guía de usuario en [docs/instalacion.md](instalacion.md). Sobre el paquete de F
   disponibilidad (`resolveExecutable` del proveedor), así que instalar Claude Code con el daemon vivo basta con volver a detectar los
   proveedores (ver «Ajustes en caliente»).
 - **Versión única**: `version` de `package.json` (raíz). `tools/version/sync-version.mjs` (`--write`, `--set <x.y.z>`) la copia a todos los `package.json` del
-  espacio de trabajo, `Cargo.toml`, `Cargo.lock` (solo `nexo-desktop`), `tauri.conf.json` y las constantes `DAEMON_VERSION` y `CLI_VERSION`; la prueba
+  espacio de trabajo, `Cargo.toml`, `Cargo.lock` (solo `nexo-desktop`), `tauri.conf.json`, las constantes `DAEMON_VERSION`, `CLI_VERSION` y `MCP_VERSION` y el
+  `clientVersion` que se anuncia a Codex y a los agentes ACP; la prueba
   `tools/test/version.test.ts` (parte de `pnpm check`) falla si algo no coincide.
 - **Workflow `release`** (`.github/workflows/release.yml`): `workflow_dispatch`, etiquetas `v*` y PR que toquen escritorio, daemon, CLI, web o `tools/{package,version}`.
   Matriz Ubuntu y Windows: comprueba la versión única (y con etiqueta, que la etiqueta sea `v<versión>`), construye web, paquete e instaladores, **prueba los

@@ -46,6 +46,13 @@ async function miniTree(version = '1.2.3'): Promise<string> {
   )
   await put('apps/daemon/src/version.ts', `export const DAEMON_VERSION = '${version}'\n`)
   await put('apps/cli/src/version.ts', `export const CLI_VERSION = '${version}'\n`)
+  await put('apps/mcp/src/server.ts', `export const MCP_VERSION = '${version}'\n`)
+  for (const name of ['provider-codex', 'provider-acp']) {
+    await put(
+      `packages/adapters/${name}/src/provider.ts`,
+      `const o = {\n  clientVersion: '${version}',\n  label: 'x',\n}\n`,
+    )
+  }
   return root
 }
 
@@ -63,6 +70,9 @@ describe('versión única', () => {
       'apps/desktop/src-tauri/tauri.conf.json',
       'apps/daemon/src/version.ts',
       'apps/cli/src/version.ts',
+      'apps/mcp/src/server.ts',
+      'packages/adapters/provider-codex/src/provider.ts',
+      'packages/adapters/provider-acp/src/provider.ts',
       'e2e/package.json',
     ]) {
       expect(files).toContain(f)
@@ -100,6 +110,19 @@ describe('versión única', () => {
     const lock = await readFile(join(root, 'apps/desktop/src-tauri/Cargo.lock'), 'utf8')
     expect(lock).toContain('name = "libc"\nversion = "0.2.1"')
     expect(lock).toContain('name = "nexo-desktop"\nversion = "2.0.0-rc.1"')
+  })
+
+  it('corrige la versión que el MCP y los clientes de Codex y ACP anuncian, sin tocar el resto', async () => {
+    const root = await miniTree('1.2.3')
+    await syncVersions({ root, write: true, version: '1.3.0' })
+    expect(await readFile(join(root, 'apps/mcp/src/server.ts'), 'utf8')).toBe(
+      "export const MCP_VERSION = '1.3.0'\n",
+    )
+    for (const name of ['provider-codex', 'provider-acp']) {
+      expect(await readFile(join(root, `packages/adapters/${name}/src/provider.ts`), 'utf8')).toBe(
+        "const o = {\n  clientVersion: '1.3.0',\n  label: 'x',\n}\n",
+      )
+    }
   })
 
   it('un archivo sin versión se reporta, no revienta', async () => {
