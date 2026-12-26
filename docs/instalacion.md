@@ -158,6 +158,10 @@ hijo y este lee su propia sesión.
 Si arrancas Nexo desde el menú y no desde una terminal, tu `PATH` puede ser más corto que el de tu shell: define la variable
 `NEXO_*_EXECUTABLE` correspondiente o instala el proveedor en una ruta estándar.
 
+## Licencias
+
+Nexo se distribuye con la licencia Apache 2.0. En `<instalación>/nexo` están `LICENSE`, `THIRD-PARTY-NOTICES.txt` (dependencias de npm y de Rust), `NOTICE` (iconos) y `node/LICENSE` (Node.js).
+
 ## Mascota de ejemplo (opcional)
 
 «Sin mascota» es lo predeterminado y el instalador **no instala ninguna por su cuenta**. El paquete trae a Robi en
@@ -193,7 +197,7 @@ Los instaladores los construye el CI (`.github/workflows/release.yml`); no hace 
 ```bash
 pnpm install --frozen-lockfile
 pnpm --filter @nexo/web build
-node tools/package/build-bundle.mjs                                   # paquete de ejecución
+node tools/package/build-bundle.mjs --with-rust-notices               # paquete de ejecución y avisos de licencias
 pnpm --filter @nexo/desktop exec tauri build --config src-tauri/tauri.bundle.conf.json --bundles deb,appimage   # o nsis,msi
 node tools/package/installer-smoke.mjs --dir apps/desktop/src-tauri/target/release/bundle   # INSTALA de verdad: solo en CI o una VM
 ```

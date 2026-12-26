@@ -78,7 +78,10 @@ describe('node-runtime', () => {
 
   it('provisionNode (Windows) verifica, cruza con SHASUMS256.txt y deja node.exe', async () => {
     const exe = Buffer.from('node-falso')
-    const zip = makeZip([{ name: 'node-v9.9.9-win-x64/node.exe', data: exe, deflate: true }])
+    const zip = makeZip([
+      { name: 'node-v9.9.9-win-x64/node.exe', data: exe, deflate: true },
+      { name: 'node-v9.9.9-win-x64/LICENSE', data: Buffer.from('licencia de node') },
+    ])
     const name = 'node-v9.9.9-win-x64.zip'
     const pinned = { version: '9.9.9', files: { [name]: sha256Hex(zip) } }
     const served: string[] = []
@@ -100,6 +103,7 @@ describe('node-runtime', () => {
       baseUrl: 'https://ejemplo.invalid/dist',
     })
     expect((await readFile(result.path)).equals(exe)).toBe(true)
+    expect(await readFile(join(root, 'destino ñ', 'LICENSE'), 'utf8')).toBe('licencia de node')
     expect(result.archiveSha256).toBe(sha256Hex(zip))
     expect(served[0]).toBe(`https://ejemplo.invalid/dist/v9.9.9/${name}`)
     // Segunda vez: el archivo sale de la caché (solo se baja SHASUMS256.txt).

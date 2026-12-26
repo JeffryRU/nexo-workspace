@@ -1,7 +1,9 @@
 // Construye el paquete de ejecución de Nexo (F6.1): daemon, pty host, CLI y MCP como bundles JS (esbuild),
 // node-pty aparte con su binario nativo, la web, los lanzadores, la mascota de ejemplo y el Node oficial como sidecar.
 //
-//   node tools/package/build-bundle.mjs [--out <carpeta>] [--no-web] [--with-claude] [--cache <carpeta>]
+//   node tools/package/build-bundle.mjs [--out <carpeta>] [--no-web] [--with-claude] [--with-rust-notices] [--cache <carpeta>]
+//
+// Lleva los avisos de terceros (third-party.mjs); `--with-rust-notices` añade los del ejecutable de escritorio (usa cargo).
 //
 // Por omisión deja el resultado en apps/desktop/src-tauri/resources/nexo (recurso de Tauri, ver
 // tauri.bundle.conf.json). Se construye para la plataforma que ejecuta el script (node-pty es nativo).
@@ -12,6 +14,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { build } from 'esbuild'
 import { loadPinned, provisionNode } from './node-runtime.mjs'
+import { NOTICES, renderNotices } from './third-party.mjs'
 import { writeManifest } from './verify-bundle.mjs'
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
@@ -187,6 +190,7 @@ export async function buildBundle({
   cacheDir,
   withWeb = true,
   withClaude = false,
+  withRustNotices = false,
   platform = process.platform,
   arch = process.arch,
 } = {}) {
@@ -207,6 +211,11 @@ export async function buildBundle({
   if (withClaude) await copyClaude(root, outDir, platform, arch)
   await writeLaunchers(outDir)
   await copyCompanions(root, outDir)
+  for (const name of ['LICENSE', 'NOTICE']) await cp(join(root, name), join(outDir, name))
+  await writeFile(
+    join(outDir, NOTICES),
+    await renderNotices({ root, platform, arch, withRust: withRustNotices }),
+  )
   const node = await provisionNode({
     platform,
     arch,
@@ -232,6 +241,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       cache: { type: 'string' },
       'no-web': { type: 'boolean', default: false },
       'with-claude': { type: 'boolean', default: false },
+      'with-rust-notices': { type: 'boolean', default: false },
     },
   })
   const outDir = resolve(values.out ?? join(ROOT, 'apps/desktop/src-tauri/resources/nexo'))
@@ -240,6 +250,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     ...(values.cache === undefined ? {} : { cacheDir: resolve(values.cache) }),
     withWeb: !values['no-web'],
     withClaude: values['with-claude'],
+    withRustNotices: values['with-rust-notices'],
   })
   console.log(
     `paquete listo en ${outDir}: ${Object.keys(manifest.files).length} archivos, node ${manifest.nodeVersion} (${manifest.platform}-${manifest.arch})`,

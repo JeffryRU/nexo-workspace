@@ -430,3 +430,9 @@ La idea de leer cada conversación como un documento, con permisos en línea y v
 viene de [MegaloIV/lyra-agentes](https://github.com/MegaloIV/lyra-agentes) (MIT). La organización en
 espacios, pestañas y paneles controlables por CLI está inspirada en herdr. Nexo no copia código de
 ninguno de los dos.
+
+## Licencia
+
+[Apache 2.0](LICENSE). Los componentes de terceros conservan la suya: los iconos, en [`NOTICE`](NOTICE); los que van dentro de los
+instaladores, en el `THIRD-PARTY-NOTICES.txt` que se genera al construirlos. Entre ellos está el Claude Agent SDK, que no es software
+libre y se rige por las [condiciones de Anthropic](https://code.claude.com/docs/en/legal-and-compliance).

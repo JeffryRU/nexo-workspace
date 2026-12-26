@@ -2303,7 +2303,7 @@ Guía de usuario en [docs/instalacion.md](instalacion.md). Sobre el paquete de F
 - **Configuración** (`apps/desktop/src-tauri/tauri.bundle.conf.json`, mezclada con `tauri.conf.json`): `bundle.active`, iconos, categoría
   (`DeveloperTool`), editor, descripciones, el recurso `resources/nexo/` -> `nexo/`, NSIS por usuario (`installMode: currentUser`, sin
   administrador, español e inglés) y `.deb` (`section: devel`). `targets: all`; el CI elige con `--bundles` (Linux `deb,appimage`; Windows `nsis,msi`).
-  **No hay campo de licencia**: el repositorio aún no declara una.
+  Licencia de Nexo: Apache-2.0 (`LICENSE`, `package.json`, `Cargo.toml` y `bundle.license`).
 - **Dónde caen los recursos** (comprobado con instaladores reales en el CI): `.deb` `/usr/lib/Nexo Workspace/nexo` con el ejecutable en
   `/usr/bin`; AppImage `usr/lib/Nexo Workspace/nexo` dentro de la imagen; NSIS `<carpeta>\nexo` junto al `.exe`. En los tres, `resource_dir()` es la carpeta
   que contiene `nexo/`, que es lo que asume `launcher.rs`. `node` y `bin/nexo` conservan el bit de ejecución en `.deb` y AppImage.
@@ -2313,6 +2313,10 @@ Guía de usuario en [docs/instalacion.md](instalacion.md). Sobre el paquete de F
 - **Datos del usuario**: el instalador y el desinstalador no tocan el directorio de estado (`%LOCALAPPDATA%\Nexo`, `~/.local/state/nexo`).
 - **Icono**: `apps/desktop/icon.svg` es el maestro (propio): azulejo oscuro de la interfaz con un `>` en el azul de acento y un cursor de bloque, de trazo grueso
   y redondeado para que se lea a 16 px. `pnpm tauri icon icon.svg` (desde `apps/desktop`) genera `src-tauri/icons/` (PNG, `.ico` y `.icns`).
+- **Avisos de licencias** (`tools/package/third-party.mjs`): el paquete lleva `LICENSE`, `NOTICE`, `node/LICENSE` (del archivo oficial) y `THIRD-PARTY-NOTICES.txt`, con los
+  paquetes npm (cierre de `dependencies` del daemon, el pty host, la CLI, el MCP y la web) y, con `--with-rust-notices` (lo usa `release.yml`), los crates enlazados
+  en el escritorio según `cargo metadata`. Se generan en cada construcción; `verifyBundle` y el smoke de los instaladores fallan si faltan. ConPTY de Windows Terminal
+  viaja en `node-pty` sin su licencia: el texto está en `tools/package/licenses/`.
 - **Mascota de ejemplo**: `build-bundle` copia `examples/companions/robi` a `nexo/companions/robi` (entra en el manifiesto). No se instala sola en el
   directorio del usuario: «sin mascota» sigue siendo el valor predeterminado y copiarla es un paso explícito (docs/instalacion.md).
 - **Claude Code**: los instaladores no lo traen (~380 MB). `apps/daemon/src/main.ts` resuelve el ejecutable en este orden: `NEXO_CLAUDE_EXECUTABLE`,

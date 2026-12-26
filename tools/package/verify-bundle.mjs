@@ -88,6 +88,11 @@ export async function verifyBundle(dir, { pinned } = {}) {
     'daemon/pty-host.mjs',
     'cli/nexo.mjs',
     'mcp/nexo-mcp.mjs',
+    // Las licencias de lo que se distribuye viajan siempre con ello.
+    'node/LICENSE',
+    'LICENSE',
+    'NOTICE',
+    'THIRD-PARTY-NOTICES.txt',
   ]) {
     if (manifest.files[required] === undefined)
       throw new BundleError(`el manifiesto no lista ${required}`)

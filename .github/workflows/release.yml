@@ -70,8 +70,8 @@ jobs:
             exit 1
           fi
       - run: pnpm --filter @nexo/web build
-      - name: Paquete de ejecución (Node, daemon, CLI, web y Robi)
-        run: node tools/package/build-bundle.mjs
+      - name: Paquete de ejecución (Node, daemon, CLI, web, Robi y avisos de licencias)
+        run: node tools/package/build-bundle.mjs --with-rust-notices
       - name: Instaladores (tauri build)
         env:
           # linuxdeploy es un AppImage y el runner no tiene FUSE; strip falla con las bibliotecas recientes.

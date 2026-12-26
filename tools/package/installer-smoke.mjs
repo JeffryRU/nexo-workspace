@@ -12,6 +12,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { NOTICES, RUST_TITLE } from './third-party.mjs'
 
 const WINDOWS = process.platform === 'win32'
 const log = (message) => console.log(`[installers] ${message}`)
@@ -114,9 +115,16 @@ function checkInstalledPackage(pkg) {
     ['web', 'index.html'],
     ['manifest.json'],
     ['companions', 'robi', 'companion.json'],
+    ['node', 'LICENSE'],
+    ['LICENSE'],
+    ['NOTICE'],
+    [NOTICES],
     ['bin', WINDOWS ? 'nexo.cmd' : 'nexo'],
   ]) {
     if (!existsSync(join(pkg, ...rel))) throw new Error(`falta ${rel.join('/')} en ${pkg}`)
+  }
+  if (!readFileSync(join(pkg, NOTICES), 'utf8').includes(RUST_TITLE)) {
+    throw new Error(`${NOTICES} no incluye los crates de Rust (build-bundle --with-rust-notices)`)
   }
   if (!WINDOWS) {
     for (const rel of [
