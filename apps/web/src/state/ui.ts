@@ -8,6 +8,35 @@ export type ConfirmRequest = { title: string; message: string; confirmLabel: str
 export type PendingConfirm = ConfirmRequest & { answer: (ok: boolean) => void }
 
 /** Estado de interfaz local (no viaja al daemon). */
+/** ¿Nadie tiene el foco? (el elemento que lo tenía desapareció y cayó al documento). */
+function isFocusLost(): boolean {
+  const active = document.activeElement
+  return active === null || active === document.body || !active.isConnected
+}
+
+/**
+ * Vigila si el usuario se lleva el foco a otro sitio (clic o tecla) mientras se espera al daemon. No basta con mirar
+ * quién tiene el foco al final: el panel de la pestaña que queda elegida lo toma solo. No cuentan la pregunta de
+ * confirmación ni la repetición de la tecla que inició el cierre.
+ */
+export function watchUserFocus(): { moved: () => boolean; stop: () => void } {
+  let acted = false
+  const onInput = (e: Event) => {
+    if (e instanceof KeyboardEvent && e.repeat) return
+    if (e.target instanceof Element && e.target.closest('[role="dialog"]') !== null) return
+    acted = true
+  }
+  window.addEventListener('pointerdown', onInput, true)
+  window.addEventListener('keydown', onInput, true)
+  return {
+    moved: () => acted && !isFocusLost(),
+    stop: () => {
+      window.removeEventListener('pointerdown', onInput, true)
+      window.removeEventListener('keydown', onInput, true)
+    },
+  }
+}
+
 export function createUiState(keymap: KeyMap = DEFAULT_KEYMAP) {
   const [activeWorkspaceId, setActiveWorkspaceId] = createSignal<string | undefined>()
   const [helpOpen, setHelpOpen] = createSignal(false)
@@ -68,10 +97,7 @@ export function createUiState(keymap: KeyMap = DEFAULT_KEYMAP) {
      * panel enfocado de la pestaña activa lo vuelve a tomar.
      */
     refocusPaneIfLost(): void {
-      const active = document.activeElement
-      if (active === null || active === document.body || !active.isConnected) {
-        setPaneFocusTick((n) => n + 1)
-      }
+      if (isFocusLost()) setPaneFocusTick((n) => n + 1)
     },
     /** Pregunta abierta (la pinta `ConfirmDialog`). */
     confirming,

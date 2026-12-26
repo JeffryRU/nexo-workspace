@@ -3,6 +3,7 @@ import { createSignal, createUniqueId, For, Show } from 'solid-js'
 import { useModel } from '../app/model.tsx'
 import { es } from '../i18n/es.ts'
 import { activeTabOf } from '../state/store.ts'
+import { watchUserFocus } from '../state/ui.ts'
 import { Icon } from './Icon.tsx'
 import {
   AttentionLabel,
@@ -23,18 +24,22 @@ export function Sidebar(props: { onClose?: () => void }) {
   let newButton: HTMLButtonElement | undefined
 
   /**
-   * `Supr` sobre el nombre de un espacio lo cierra (con la confirmación si hay agentes en marcha); el foco pasa al
-   * espacio que queda a la vista o, si no queda ninguno, a «Nuevo espacio». Uno que ya se está cerrando no se repite.
+   * `Supr` sobre el nombre de un espacio lo cierra, siempre con confirmación; el foco pasa al espacio que queda a la
+   * vista o, si no queda ninguno, a «Nuevo espacio», salvo que mientras tanto el usuario lo haya llevado a otro sitio.
+   * Uno que ya se está cerrando no se repite.
    */
   const closing = new Set<WorkspaceId>()
   const closeFromKeyboard = async (workspaceId: WorkspaceId) => {
     if (closing.has(workspaceId)) return
     closing.add(workspaceId)
+    const focus = watchUserFocus()
     try {
-      if (!(await actions.closeWorkspace(workspaceId))) return
+      if (!(await actions.closeWorkspace(workspaceId, { fromKeyboard: true }))) return
     } finally {
       closing.delete(workspaceId)
+      focus.stop()
     }
+    if (focus.moved()) return
     const next = current()
     const names = [...(nav?.querySelectorAll<HTMLElement>('.ws-name') ?? [])]
     const target = names.find((el) => el.dataset.workspaceId === next && next !== workspaceId)

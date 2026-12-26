@@ -57,6 +57,9 @@ export function activeAgentCount(
   ).length
 }
 
+const terminalCount = (panes: readonly { kind?: string | undefined }[]): number =>
+  panes.filter((p) => p.kind === 'terminal').length
+
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
@@ -101,9 +104,14 @@ export function createActions(deps: {
   async function confirmClose(
     panes: readonly { kind?: string | undefined; attention?: string | undefined }[],
     message: string,
+    /** Pregunta que se hace aunque no haya agentes en marcha (cerrar con `Supr`). */
+    otherwise?: { title: string; message: string },
   ): Promise<boolean> {
     const active = activeAgentCount(panes)
-    if (active === 0) return true
+    if (active === 0) {
+      if (otherwise === undefined) return true
+      return ui.confirm({ ...otherwise, confirmLabel: es.closeConfirm.confirm })
+    }
     return ui.confirm({
       title: es.closeConfirm.title,
       message: format(message, { count: active }),
@@ -185,11 +193,28 @@ export function createActions(deps: {
       await run((c) => c.call('workspace.rename', { workspaceId, name: clean }))
     },
 
-    /** Devuelve si se cerró (no se canceló la confirmación ni falló la llamada). */
-    async closeWorkspace(workspaceId: WorkspaceId): Promise<boolean> {
+    /**
+     * Devuelve si se cerró (no se canceló la confirmación ni falló la llamada). `fromKeyboard` (`Supr`) pregunta
+     * siempre: tras un clic el foco se queda en el nombre del espacio y una pulsación no puede llevarse sus terminales.
+     */
+    async closeWorkspace(
+      workspaceId: WorkspaceId,
+      options: { fromKeyboard?: boolean } = {},
+    ): Promise<boolean> {
       const workspace = findWorkspace(store.snapshot(), workspaceId)
       const panes = workspace?.tabs.flatMap((t) => t.panes) ?? []
-      if (!(await confirmClose(panes, es.closeConfirm.workspace))) return false
+      const ask =
+        options.fromKeyboard === true && workspace !== undefined
+          ? {
+              title: es.closeConfirm.keyWorkspaceTitle,
+              message: format(es.closeConfirm.keyWorkspace, {
+                name: workspace.name,
+                tabs: workspace.tabs.length,
+                count: terminalCount(panes),
+              }),
+            }
+          : undefined
+      if (!(await confirmClose(panes, es.closeConfirm.workspace, ask))) return false
       return (await run((c) => c.call('workspace.close', { workspaceId }))) !== undefined
     },
 
@@ -227,17 +252,26 @@ export function createActions(deps: {
     },
 
     /**
-     * Devuelve si se cerró. `refocusPane: false` deja el foco a quien llama: con `Supr` en la lista de pestañas el
-     * foco sigue en la lista, no salta al panel.
+     * Devuelve si se cerró. `fromKeyboard` (`Supr` en la lista de pestañas) pregunta también si hay terminales y deja
+     * el foco a quien llama: sigue en la lista, no salta al panel.
      */
-    async closeTab(tabId: TabId, options: { refocusPane?: boolean } = {}): Promise<boolean> {
+    async closeTab(tabId: TabId, options: { fromKeyboard?: boolean } = {}): Promise<boolean> {
       const tab = store
         .snapshot()
         .workspaces.flatMap((w) => w.tabs)
         .find((t) => t.id === tabId)
-      if (!(await confirmClose(tab?.panes ?? [], es.closeConfirm.tab))) return false
+      const panes = tab?.panes ?? []
+      const terminals = terminalCount(panes)
+      const ask =
+        options.fromKeyboard === true && terminals > 0
+          ? {
+              title: es.closeConfirm.keyTabTitle,
+              message: format(es.closeConfirm.keyTab, { count: terminals }),
+            }
+          : undefined
+      if (!(await confirmClose(panes, es.closeConfirm.tab, ask))) return false
       const closed = (await run((c) => c.call('tab.close', { tabId }))) !== undefined
-      if (options.refocusPane !== false) ui.refocusPaneIfLost()
+      if (options.fromKeyboard !== true) ui.refocusPaneIfLost()
       return closed
     },
 

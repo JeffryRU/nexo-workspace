@@ -1,16 +1,20 @@
 import { fireEvent } from '@solidjs/testing-library'
 import { describe, expect, it } from 'vitest'
 import { mountApp } from '../test-app.tsx'
-import { closesLikeDaemon, mkTab, mkWorkspace, snapshotOf } from '../test-helpers.ts'
+import { closesLikeDaemon, mkPane, mkTab, mkWorkspace, snapshotOf } from '../test-helpers.ts'
 
 const tick = () => new Promise((r) => setTimeout(r, 0))
 const settle = async () => {
   for (let i = 0; i < 4; i++) await tick()
 }
 
+/** Pestaña con un agente en reposo: `Supr` la cierra sin preguntar. */
+const agentTab = (id: string, pane: string) =>
+  mkTab(id, [pane], { panes: [mkPane(pane, { kind: 'agent' })] })
+
 const scene = () =>
   snapshotOf([
-    mkWorkspace('w1', [mkTab('t1', ['p1']), mkTab('t2', ['q1']), mkTab('t3', ['r1'])], {
+    mkWorkspace('w1', [agentTab('t1', 'p1'), agentTab('t2', 'q1'), agentTab('t3', 'r1')], {
       name: 'Proyecto',
     }),
   ])
@@ -52,7 +56,8 @@ describe('Supr para cerrar (adversarial)', () => {
     fireEvent.keyDown(tab, { key: 'Delete' })
     await settle()
     expect(document.activeElement).toBe(tab)
-    expect(app.container.querySelector('[role="alert"]')?.textContent).toContain('no se pudo')
+    const alerts = [...app.container.querySelectorAll('[role="alert"]')].map((el) => el.textContent)
+    expect(alerts.join('\n')).toContain('no se pudo')
   })
 
   it('Supr dentro del campo de renombrar borra texto, no cierra la pestaña', async () => {
@@ -79,7 +84,7 @@ describe('Supr para cerrar (adversarial)', () => {
   })
 
   it('cerrar la última pestaña con Supr no deja el foco perdido en el documento', async () => {
-    const app = await mountApp(snapshotOf([mkWorkspace('w1', [mkTab('t1', ['p1'])])]))
+    const app = await mountApp(snapshotOf([mkWorkspace('w1', [agentTab('t1', 'p1')])]))
     closesLikeDaemon(app.client)
     const tab = app.getByRole('tab', { name: 'Pestaña t1' })
     tab.focus()
@@ -88,5 +93,62 @@ describe('Supr para cerrar (adversarial)', () => {
     expect(app.queryAllByRole('tab')).toHaveLength(0)
     // Sin pestaña a la que volver, el foco no se queda en una pestaña desaparecida.
     expect(document.activeElement?.isConnected).toBe(true)
+  })
+
+  it.each([
+    ['tab.close', true],
+    ['tab.close', false],
+    ['workspace.close', true],
+    ['workspace.close', false],
+  ] as const)(
+    '%s: mientras responde el daemon solo el usuario (%s) puede llevarse el foco, no un panel que lo toma solo',
+    async (method, byUser) => {
+      const app = await mountApp(
+        snapshotOf([
+          mkWorkspace('w1', [agentTab('t1', 'p1'), agentTab('t2', 'q1')]),
+          mkWorkspace('w2', [agentTab('t3', 'r1')]),
+        ]),
+      )
+      closesLikeDaemon(app.client)
+      const close = app.client.handlers.get(method)
+      let release: () => void = () => {}
+      app.client.handlers.set(method, (params) => {
+        const result = close?.(params)
+        return new Promise((ok) => (release = () => ok(result)))
+      })
+      const selector = method === 'tab.close' ? '#tab-t1' : '[data-workspace-id="w1"]'
+      const trigger = app.container.querySelector(selector) as HTMLElement
+      trigger.focus()
+      fireEvent.keyDown(trigger, { key: 'Delete' })
+      await settle()
+      if (method === 'workspace.close') {
+        fireEvent.click(app.getByText('Cerrar de todos modos'))
+        await settle()
+      }
+      const elsewhere = document.createElement('textarea')
+      document.body.append(elsewhere)
+      if (byUser) fireEvent.pointerDown(elsewhere)
+      elsewhere.focus()
+      release()
+      await settle()
+      expect(app.client.callsOf(method)).toHaveLength(1)
+      if (byUser) expect(document.activeElement).toBe(elsewhere)
+      else if (method === 'tab.close') expect(document.activeElement?.id).toBe('tab-t2')
+      else expect((document.activeElement as HTMLElement).dataset.workspaceId).toBe('w2')
+      elsewhere.remove()
+    },
+  )
+
+  it('Supr repetido con la pregunta abierta no la acepta ni abre otra', async () => {
+    const app = await mountApp(scene())
+    closesLikeDaemon(app.client)
+    const name = app.container.querySelector('[data-workspace-id="w1"]') as HTMLElement
+    for (let i = 0; i < 20; i++) fireEvent.keyDown(name, { key: 'Delete' })
+    await settle()
+    const box = app.container.querySelectorAll('.confirm-dialog')
+    expect(box).toHaveLength(1)
+    fireEvent.keyDown(box[0] as HTMLElement, { key: 'Delete' })
+    await settle()
+    expect(app.client.callsOf('workspace.close')).toHaveLength(0)
   })
 })

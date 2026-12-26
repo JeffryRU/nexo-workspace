@@ -55,6 +55,12 @@ export const es = {
     tab: 'Agentes trabajando o esperando tu respuesta en esta pestaña: {count}. Si la cierras, se detienen.',
     workspace:
       'Agentes trabajando o esperando tu respuesta en este espacio: {count}. Si lo cierras, se detienen.',
+    // Con `Supr`: una tecla se pulsa por error más fácilmente que un botón, y una terminal cerrada no se recupera.
+    keyTabTitle: 'Cerrar la pestaña',
+    keyTab: 'Terminales abiertas en esta pestaña: {count}. Si la cierras, se detienen.',
+    keyWorkspaceTitle: 'Cerrar el espacio',
+    keyWorkspace:
+      'Se cierra «{name}» con sus pestañas ({tabs}) y se detienen sus terminales ({count}).',
     confirm: 'Cerrar de todos modos',
     dismiss: 'Volver sin cerrar',
     cancel: 'Cancelar',

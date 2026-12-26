@@ -24,12 +24,48 @@ async function mount(attention: Attention = 'idle') {
   return app
 }
 
+type App = Awaited<ReturnType<typeof mount>>
+/** Acepta la pregunta que hace `Supr` antes de cerrar terminales. */
+async function accept(app: App) {
+  fireEvent.click(app.getByText('Cerrar de todos modos'))
+  await settle()
+}
+
 const tabNamed = (app: Awaited<ReturnType<typeof mount>>, name: string) =>
   app.getByRole('tab', { name }) as HTMLElement
 const workspaceNamed = (app: Awaited<ReturnType<typeof mount>>, name: string) =>
   app.container.querySelector<HTMLElement>(`.ws-name[title][data-workspace-id="${name}"]`)
 
 describe('Supr cierra la pestaña o el espacio enfocado', () => {
+  it('una pestaña con terminales y un espacio preguntan antes; cancelar no cierra y devuelve el foco', async () => {
+    const app = await mount()
+    const targets = [
+      [() => tabNamed(app, 'Pestaña t2'), 'Terminales abiertas en esta pestaña: 1'],
+      [
+        () => workspaceNamed(app, 'w1') as HTMLElement,
+        'Se cierra «Proyecto» con sus pestañas (3) y se detienen sus terminales (2)',
+      ],
+    ] as const
+    for (const [target, message] of targets) {
+      target().focus()
+      fireEvent.keyDown(target(), { key: 'Delete' })
+      await settle()
+      expect(app.container.querySelector('.confirm-dialog')?.textContent).toContain(message)
+      fireEvent.click(app.getByText('Cancelar'))
+      await settle()
+      expect(document.activeElement).toBe(target())
+    }
+    expect(app.client.callsOf('tab.close')).toHaveLength(0)
+    expect(app.client.callsOf('workspace.close')).toHaveLength(0)
+  })
+
+  it('el botón «×» sigue sin preguntar por las terminales', async () => {
+    const app = await mount()
+    fireEvent.click(app.container.querySelectorAll('.tab-close')[1] as HTMLElement)
+    await settle()
+    expect(app.client.callsOf('tab.close').map((c) => c.params)).toEqual([{ tabId: 't2' }])
+  })
+
   it('Supr sobre una pestaña la cierra y el foco pasa a la pestaña que queda elegida', async () => {
     const app = await mount()
     const tab = tabNamed(app, 'Pestaña t1')
@@ -44,6 +80,7 @@ describe('Supr cierra la pestaña o el espacio enfocado', () => {
     // Se pueden cerrar varias seguidas sin volver a buscar la pestaña.
     fireEvent.keyDown(selected, { key: 'Delete' })
     await settle()
+    await accept(app)
     expect(document.activeElement).toBe(tabNamed(app, 'Pestaña t3'))
   })
 
@@ -83,6 +120,7 @@ describe('Supr cierra la pestaña o el espacio enfocado', () => {
     first.focus()
     fireEvent.keyDown(first, { key: 'Delete' })
     await settle()
+    await accept(app)
     expect(app.client.callsOf('workspace.close').map((c) => c.params)).toEqual([
       { workspaceId: 'w1' },
     ])
@@ -90,6 +128,7 @@ describe('Supr cierra la pestaña o el espacio enfocado', () => {
     expect(document.activeElement).toBe(other)
     fireEvent.keyDown(other, { key: 'Delete' })
     await settle()
+    await accept(app)
     expect(document.activeElement).toBe(app.getByRole('button', { name: 'Nuevo espacio' }))
   })
 

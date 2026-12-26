@@ -4,6 +4,7 @@ import { useModel } from '../app/model.tsx'
 import { es, format } from '../i18n/es.ts'
 import { keyLabel } from '../shortcuts/key-label.ts'
 import { findWorkspace } from '../state/store.ts'
+import { watchUserFocus } from '../state/ui.ts'
 import { Icon } from './Icon.tsx'
 import {
   AttentionLabel,
@@ -95,19 +96,22 @@ export function TabBar() {
   }
 
   /**
-   * `Supr` sobre una pestaña la cierra (con la confirmación si hay agentes en marcha). Como en un navegador, el foco
-   * sigue en la lista, en la pestaña que queda elegida, para poder cerrar varias seguidas. Una pestaña que ya se está
-   * cerrando no se pide dos veces.
+   * `Supr` sobre una pestaña la cierra (con confirmación si tiene terminales o agentes en marcha). El foco sigue en la
+   * lista, en la pestaña que queda elegida, salvo que mientras tanto el usuario lo haya llevado a otro sitio. Una
+   * pestaña que ya se está cerrando no se pide dos veces.
    */
   const closing = new Set<TabId>()
   const closeFromKeyboard = async (tabId: TabId) => {
     if (closing.has(tabId)) return
     closing.add(tabId)
+    const focus = watchUserFocus()
     try {
-      if (!(await actions.closeTab(tabId, { refocusPane: false }))) return
+      if (!(await actions.closeTab(tabId, { fromKeyboard: true }))) return
     } finally {
       closing.delete(tabId)
+      focus.stop()
     }
+    if (focus.moved()) return
     const next = selectedId()
     const target = next === undefined ? null : document.getElementById(tabDomId(next))
     if (target !== null && next !== tabId) target.focus()

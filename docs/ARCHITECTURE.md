@@ -2074,10 +2074,13 @@ Implementación de la F1.6 (`apps/web/src`):
   pestaña o el nombre del espacio con el foco (lo anuncian con `aria-keyshortcuts`): la «×» de una pestaña está fuera del
   árbol de accesibilidad y del orden de Tab (un `tablist` solo contiene pestañas), así que `Supr` es su camino con
   teclado. Tras cerrar con `Supr` el foco sigue en la lista: en la pestaña que queda elegida o en el espacio que queda a
-  la vista (sin espacios, en «Nuevo espacio»). Sin modificadores y sin repetición: mantenerla pulsada cierra una sola.
+  la vista (sin espacios, en «Nuevo espacio»), salvo que el usuario lo haya movido mientras respondía el
+  daemon. Sin modificadores y sin repetición: mantenerla pulsada cierra una sola.
 - **Cerrar con agentes en marcha:** cerrar un panel, una pestaña o un espacio (botón, menú, `Alt+Shift+W` o `Supr`) en el que
   algún agente está `working` o `needs-input` pide confirmación (`ui.confirm` + `ConfirmDialog`, foco en «Cancelar», Esc
-  = no). Las terminales no preguntan: el daemon no sabe si la shell tiene un proceso hijo vivo.
+  = no). Las terminales no preguntan: el daemon no sabe si la shell tiene un proceso hijo vivo. La excepción es
+  `Supr`: pregunta siempre antes de cerrar un espacio, y antes de cerrar una pestaña si tiene alguna terminal, porque tras
+  un clic el foco se queda en la pestaña o en el nombre del espacio y una pulsación suelta se llevaría sus terminales.
 - **Carpeta de los espacios:** «+» de la barra lateral abre un formulario con la carpeta opcional (vacía = la
   predeterminada); cada espacio enseña su carpeta debajo del nombre y se cambia o se quita en su sitio
   (`workspace.setCwd`). El rechazo del daemon sale junto al campo (`role="alert"`, `aria-invalid`).
