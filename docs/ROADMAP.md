@@ -164,6 +164,6 @@ F6 queda completa: el usuario descarga un instalador, lo ejecuta y obtiene la ap
 ## Ajustes en caliente
 
 - **Carpeta predeterminada y ajustes sin reiniciar** (hecho): agentes y terminales sin carpeta se abren en la carpeta personal según el sistema
-  (u otra elegida, guardada en `settings.json`); `settings.get|configure` y `settings.changed`; credenciales de Claude solo en memoria del daemon
+  (u otra elegida, guardada en `settings.json`); `settings.get|configure` y `settings.changed`; clave de API de Anthropic solo en memoria del daemon
   (`nexo settings credential … --stdin`); el ejecutable de Claude del `PATH` se vuelve a buscar en cada comprobación; diálogo «Ajustes» en la web con
   «Volver a detectar proveedores». Ver «Ajustes en caliente».

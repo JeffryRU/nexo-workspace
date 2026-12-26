@@ -24,7 +24,7 @@ describe('settings.json (adversarial)', () => {
       '{"version":2}',
       '{"version":1,"defaultCwd":"relativa"}',
       '{"version":1,"defaultCwd":"/x\\u0000y"}',
-      '{"version":1,"defaultCwd":"/x","claudeOAuthToken":"sk-ant-x"}',
+      '{"version":1,"defaultCwd":"/x","anthropicApiKey":"sk-ant-x"}',
       '{"version":1,"__proto__":{"defaultCwd":"/x"}}',
       `{"version":1,"defaultCwd":"/${'a'.repeat(20_000)}"}`,
     ]) {

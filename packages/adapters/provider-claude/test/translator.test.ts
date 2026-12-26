@@ -116,9 +116,9 @@ describe('traducción de transcripciones grabadas', () => {
     expect(errors).toHaveLength(1)
     const err = errors[0]
     expect(err?.type === 'error' && err.error).toMatchObject({ code: 'AUTH_REQUIRED', fatal: true })
-    expect(err?.type === 'error' && err.error.message).toContain('ANTHROPIC_API_KEY')
-    expect(err?.type === 'error' && err.error.message).toContain('CLAUDE_CODE_OAUTH_TOKEN')
-    expect(err?.type === 'error' && err.error.message).toContain('claude setup-token')
+    expect(err?.type === 'error' && err.error.message).toContain('anthropic-api-key')
+    expect(err?.type === 'error' && err.error.message).toContain('ejecuta `claude`')
+    expect(err?.type === 'error' && err.error.message).not.toMatch(/setup-token|OAUTH/)
     // el texto sintético "Invalid API key" no se muestra como mensaje del agente
     expect(events.some((e) => e.type === 'block-start')).toBe(false)
     expect(events[events.length - 1]).toMatchObject({ type: 'turn-end', stopReason: 'error' })

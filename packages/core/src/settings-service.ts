@@ -43,7 +43,7 @@ export type SettingsServiceDeps = {
 export class SettingsService {
   readonly #d: SettingsServiceDeps
   #userDefaultCwd: string | undefined
-  readonly #credentials: CredentialFlags = { claudeOAuthToken: false, anthropicApiKey: false }
+  readonly #credentials: CredentialFlags = { anthropicApiKey: false }
   #configuring: Promise<unknown> = Promise.resolve()
 
   constructor(deps: SettingsServiceDeps) {
@@ -120,7 +120,6 @@ function credentialChanges(
 ): CredentialChanges {
   const changes: CredentialChanges = {}
   if (update === undefined) return changes
-  if (update.claudeOAuthToken !== undefined) changes.claudeOAuthToken = update.claudeOAuthToken
   if (update.anthropicApiKey !== undefined) changes.anthropicApiKey = update.anthropicApiKey
   return changes
 }

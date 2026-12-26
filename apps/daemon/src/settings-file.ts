@@ -111,7 +111,6 @@ export function systemDefaultCwd(
 
 /** Variable de entorno de cada credencial en memoria. */
 export const CREDENTIAL_ENV: Readonly<Record<CredentialName, string>> = {
-  claudeOAuthToken: 'CLAUDE_CODE_OAUTH_TOKEN',
   anthropicApiKey: 'ANTHROPIC_API_KEY',
 }
 

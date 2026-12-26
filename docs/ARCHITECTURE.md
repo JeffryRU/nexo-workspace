@@ -514,11 +514,16 @@ al llegar el `result` del SDK (con `stopReason: 'interrupted'` si el usuario int
 por cada solicitud pendiente y se deniega al SDK con `interrupt: true`. Si el proceso muere llega un bloque `error`
 fatal y `exit` (sin `turn-end`), y la sesión rechaza todo con `CLOSED`.
 
-**Autenticación.** Nexo no implementa ningún inicio de sesión ni lee ni copia credenciales de claude.ai. El SDK usa lo
-que haya en el entorno del daemon (se le pasa una copia de `process.env`):
+**Autenticación.** Nexo no implementa ningún inicio de sesión ni lee ni copia credenciales de claude.ai. Nexo lanza
+Claude Code con una copia de `process.env`, y es Claude Code quien se autentica:
 
-- `ANTHROPIC_API_KEY`: una clave de la API de Anthropic, o
-- `CLAUDE_CODE_OAUTH_TOKEN`: el token propio del usuario, generado por él con `claude setup-token`.
+- con **su propia sesión**, la que el usuario abrió con `claude` (también con su suscripción); Nexo no la lee, o
+- con `ANTHROPIC_API_KEY`, una clave de la API de Anthropic, que tiene prioridad sobre la sesión.
+
+Nexo **no ofrece ninguna forma de darle un token de suscripción** (`claude setup-token`): las
+[condiciones de Anthropic](https://code.claude.com/docs/en/legal-and-compliance) no permiten que otra aplicación recoja, guarde o
+intermedie esos tokens. `settings.configure` rechaza los `sk-ant-oat…`. Si el usuario ya tiene `CLAUDE_CODE_OAUTH_TOKEN` en su entorno, Claude
+Code la hereda como cualquier otra variable; Nexo no la pide ni la documenta como opción. Decisión de Jeffry del 26 de diciembre de 2026.
 
 `isAvailable()` solo comprueba que el SDK se pueda importar y que exista el ejecutable de Claude Code (el paquete
 `@anthropic-ai/claude-agent-sdk-<plataforma>` que trae el SDK, o `pathToClaudeCodeExecutable`); no hace llamadas de red
@@ -1834,10 +1839,10 @@ El precalentamiento y las raíces del sandbox de archivos usan la misma regla.
 **Contrato** (`packages/contracts/src/settings.ts`):
 
 - `settings.get {}` → `SettingsView { defaultCwd, defaultCwdSource: 'system'|'user', systemDefaultCwd, platform: 'linux'|'win32'|'darwin'|'other',
-  credentials: { claudeOAuthToken: boolean, anthropicApiKey: boolean } }`. De las credenciales solo se dice **si hay** una en memoria.
-- `settings.configure { defaultCwd?: AbsolutePath | null, credentials?: { claudeOAuthToken?: Secret | null, anthropicApiKey?: Secret | null } }`
+  credentials: { anthropicApiKey: boolean } }`. De las credenciales solo se dice **si hay** una en memoria.
+- `settings.configure { defaultCwd?: AbsolutePath | null, credentials?: { anthropicApiKey?: Secret | null } }`
   (al menos uno) → la vista. `AbsolutePath`: POSIX (`/…`), unidad de Windows (`C:\…`, `C:/…`) o UNC, sin caracteres de control, hasta
-  `maxPathLength`. `Secret`: ASCII imprimible sin espacios, de 8 a `maxCredentialLength` (4096). `null` en la carpeta vuelve a la del
+  `maxPathLength`. `Secret`: ASCII imprimible sin espacios, de 8 a `maxCredentialLength` (4096), y nunca un token de suscripción (`sk-ant-oat…`). `null` en la carpeta vuelve a la del
   sistema; en una credencial, la quita de la memoria (vuelve a mandar el entorno con el que arrancó el daemon).
 - Evento `settings.changed` con la vista (nunca secretos), tras cada `configure` que se aplica.
 
@@ -1859,7 +1864,7 @@ escritura atómica, permisos 600). Un archivo enorme (> 16 KiB), corrupto, con o
 log; una carpeta guardada que ya no existe vuelve a la del sistema al arrancar (con aviso). Las credenciales **nunca llegan a disco**: viven en
 un almacén en memoria (`createCredentialStore`) que entrega un objeto congelado nuevo tras cada cambio; cada valor nuevo se registra en el
 redactor del daemon y el log solo dice qué nombres cambiaron. El proveedor Claude las recibe como `credentials: () => …`: se leen al arrancar
-cada proceso (`CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY` por encima del entorno heredado), el redactor del adaptador aprende sus valores y
+cada proceso (`ANTHROPIC_API_KEY` por encima del entorno heredado), el redactor del adaptador aprende sus valores y
 un proceso precalentado que arrancó con otras credenciales se descarta en vez de reclamarse. Valen para las sesiones que se abran después; las
 abiertas siguen con las suyas.
 
@@ -1868,7 +1873,7 @@ abiertas siguen con las suyas.
 proveedores», que vuelve a pedir `agent.providers`.
 
 **Cliente, CLI e interfaz.** `settingsApi(client)` (`get`, `configure`, `onChanged`). `nexo settings [show]`, `nexo settings default-cwd <ruta>`
-(relativa a la carpeta actual) `| --system` y `nexo settings credential claude-oauth-token|anthropic-api-key --stdin | --clear`: el secreto
+(relativa a la carpeta actual) `| --system` y `nexo settings credential anthropic-api-key --stdin | --clear`: el secreto
 **solo** por la entrada estándar (hasta 16 KiB, se recorta el salto de línea final y se valida antes de mandarlo); como argumento se rechaza
 sin repetirlo, porque quedaría en el historial y en la lista de procesos. En la web, el campo «Carpeta» del redactor de un agente sin sesión
 muestra «Carpeta predeterminada: <ruta>» y se actualiza con `settings.changed` (la consulta `['settings']` se sustituye con el evento y se

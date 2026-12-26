@@ -470,8 +470,7 @@ export const es = {
     providerUnavailable: '{name}: no disponible',
     credentials: 'Credenciales en memoria',
     credentialsHint:
-      'Se pasan sin reiniciar con «nexo settings credential … --stdin»; nunca se guardan en disco ni se muestran.',
-    credentialClaude: 'Token OAuth de Claude: {state}',
+      'Claude Code usa la sesión que abriste con «claude»; Nexo no la lee. Una clave de API se pasa sin reiniciar con «nexo settings credential anthropic-api-key --stdin»: nunca se guarda en disco ni se muestra.',
     credentialAnthropic: 'Clave de API de Anthropic: {state}',
     credentialSet: 'en memoria',
     credentialUnset: 'no',

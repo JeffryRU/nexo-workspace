@@ -190,10 +190,6 @@ export function SettingsDialog() {
                 <h3>{es.settings.credentials}</h3>
                 <p class="muted">{es.settings.credentialsHint}</p>
                 <p data-testid="settings-credentials">
-                  {format(es.settings.credentialClaude, {
-                    state: credential(s().credentials.claudeOAuthToken),
-                  })}
-                  <br />
                   {format(es.settings.credentialAnthropic, {
                     state: credential(s().credentials.anthropicApiKey),
                   })}

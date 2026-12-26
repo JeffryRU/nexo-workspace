@@ -10,7 +10,7 @@ const view = (over: Partial<SettingsView> = {}): SettingsView => ({
   defaultCwdSource: 'system',
   systemDefaultCwd: '/home/ana',
   platform: 'linux',
-  credentials: { claudeOAuthToken: false, anthropicApiKey: false },
+  credentials: { anthropicApiKey: false },
   ...over,
 })
 
@@ -26,7 +26,7 @@ describe('nexo settings', () => {
     expect(await runCli(['settings'], env.deps)).toBe(0)
     expect(env.cap.out).toContain('Carpeta predeterminada: /home/ana (la del sistema)')
     expect(env.cap.out).toContain('plataforma: linux')
-    expect(env.cap.out).toContain('token OAuth de Claude no')
+    expect(env.cap.out).toContain('clave de API de Anthropic no')
   })
 
   it('--json emite la vista, también con la opción antes del subcomando', async () => {
@@ -57,18 +57,18 @@ describe('nexo settings', () => {
   })
 
   it('credential --stdin lee el secreto, quita el salto de línea y nunca lo imprime', async () => {
-    const secret = 'sk-ant-oat01-SECRETO-cli-123456'
+    const secret = 'sk-ant-api03-SECRETO-cli-123456'
     const env = makeEnv({ stdin: stdinOf(`${secret.slice(0, 10)}`, `${secret.slice(10)}\n`) })
     env.client.handlers.set('settings.configure', () =>
-      view({ credentials: { claudeOAuthToken: true, anthropicApiKey: false } }),
+      view({ credentials: { anthropicApiKey: true } }),
     )
-    expect(
-      await runCli(['settings', 'credential', 'claude-oauth-token', '--stdin'], env.deps),
-    ).toBe(0)
+    expect(await runCli(['settings', 'credential', 'anthropic-api-key', '--stdin'], env.deps)).toBe(
+      0,
+    )
     expect(env.client.callsTo('settings.configure')).toEqual([
-      { credentials: { claudeOAuthToken: secret } },
+      { credentials: { anthropicApiKey: secret } },
     ])
-    expect(env.cap.out).toContain('token OAuth de Claude en memoria')
+    expect(env.cap.out).toContain('clave de API de Anthropic en memoria')
     expect(env.cap.out + env.cap.err).not.toContain('SECRETO')
   })
 
@@ -92,8 +92,8 @@ describe('nexo settings', () => {
       ['settings', 'default-cwd', '/a', '/b'],
       ['settings', 'credential'],
       ['settings', 'credential', 'otra', '--stdin'],
-      ['settings', 'credential', 'claude-oauth-token'],
-      ['settings', 'credential', 'claude-oauth-token', '--stdin', '--clear'],
+      ['settings', 'credential', 'anthropic-api-key'],
+      ['settings', 'credential', 'anthropic-api-key', '--stdin', '--clear'],
     ]) {
       const env = makeEnv()
       expect(await runCli(args, env.deps), args.join(' ')).toBe(1)

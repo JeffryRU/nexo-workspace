@@ -200,16 +200,17 @@ los espacios abiertos (mira \`nexo fs --help\`). Con --json imprime { paneId, ta
 `,
   settings: `Uso: nexo settings [show]
        nexo settings default-cwd <ruta> | --system
-       nexo settings credential claude-oauth-token|anthropic-api-key --stdin | --clear
+       nexo settings credential anthropic-api-key --stdin | --clear
 
 Ajustes en caliente del daemon: se aplican sin reiniciarlo y avisan a todas las ventanas.
   show                 carpeta predeterminada (y de dónde sale), plataforma y qué credenciales hay en memoria
   default-cwd <ruta>   carpeta de los agentes y terminales nuevos cuando ni la orden ni el espacio traen una
                        (se guarda; la ruta debe existir); --system vuelve a la carpeta personal del sistema
-  credential <nombre>  credencial de Claude solo en la memoria del daemon (nunca a disco): vale para las
+  credential <nombre>  clave de API de Anthropic solo en la memoria del daemon (nunca a disco): vale para las
                        sesiones que se abran después. --stdin la lee de la entrada estándar (nunca como
                        argumento: quedaría en el historial y en la lista de procesos); --clear la quita
-Ejemplo: secret-tool lookup service nexo key claude | nexo settings credential claude-oauth-token --stdin
+Ejemplo: secret-tool lookup service nexo key anthropic | nexo settings credential anthropic-api-key --stdin
+Para usar tu suscripción de Claude no hace falta nada de esto: inicia sesión con \`claude\` en una terminal.
 Con --json cada subcomando emite la vista de settings.get (sin secretos).
 `,
   daemon: `Uso: nexo daemon status|stop|log

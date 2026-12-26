@@ -87,10 +87,10 @@ Si el daemon no corre, la CLI lo arranca desacoplado (registro en `daemon.log` d
 - `nexo companion list | get <id> | select <id> | none | state`: compañeros (mascotas) como paquetes de datos en `<estado>/companions/<id>/` (`companion.json` + imágenes PNG/WebP/GIF/SVG, sin código); por omisión no hay mascota. La ventana la dibuja en una esquina (botón **Mascota** de la barra de estado para elegirla u ocultarla). Guía para crear una o conectar una externa, con la mascota de ejemplo **Robi** (`examples/companions/robi`): [docs/mascotas.md](docs/mascotas.md); diseño: [Arquitectura](docs/ARCHITECTURE.md#compañeros-f52).
 - `nexo open <ruta> [--pane <panel>]`: muestra un archivo en el visor lateral (Markdown, imágenes, PDF, texto); reutiliza el visor de la pestaña o abre uno nuevo.
 - `nexo daemon status | stop | log`: estado, apagado limpio y registro.
-- `nexo settings [show]`, `nexo settings default-cwd <ruta> | --system`, `nexo settings credential claude-oauth-token|anthropic-api-key --stdin | --clear`:
+- `nexo settings [show]`, `nexo settings default-cwd <ruta> | --system`, `nexo settings credential anthropic-api-key --stdin | --clear`:
   ajustes en caliente, sin reiniciar. Agentes y terminales sin carpeta (ni la del espacio) se abren en la carpeta predeterminada:
   tu carpeta personal según el sistema (`/home/<usuario>`, `C:\Users\<usuario>`) u otra que elijas; se guarda en `settings.json`.
-  Las credenciales solo viven en la memoria del daemon. En la interfaz, el botón «Ajustes» de la barra de estado.
+  La clave de API solo vive en la memoria del daemon. En la interfaz, el botón «Ajustes» de la barra de estado.
 
 Globales: `--json` (salida estable), `--no-start`, `--help`, `--version`. Salida: 0 ok, 1 uso, 2 no
 encontrado, 3 daemon no disponible, 4 error del daemon. Entorno: `NEXO_STATE_DIR`, `NEXO_SHELL`,
@@ -106,16 +106,15 @@ nexo agent respond <id> 1                      # lo mismo desde otra terminal (n
 nexo agent ls | interrupt <id> | close <id>    # todos aceptan --json
 ```
 
-**Probarlo con Claude real.** Nexo no tiene inicio de sesión ni lee credenciales de claude.ai: el daemon usa el
-entorno con el que arranca. Exporta una de estas dos variables antes de arrancar el daemon, o dásela al daemon ya en marcha
-sin reiniciarlo con `nexo settings credential claude-oauth-token --stdin` (o `anthropic-api-key`; el secreto solo por la entrada
-estándar, queda en la memoria del daemon y nunca se guarda en disco):
+**Usarlo con Claude.** Nexo no tiene inicio de sesión ni lee, recibe o guarda credenciales de claude.ai: abre Claude Code en tu
+equipo y este usa **su propia sesión**. Inicia sesión una vez con `claude` en una terminal (vale tu suscripción) y listo.
 
-- `ANTHROPIC_API_KEY`: una clave de API de Anthropic, o
-- `CLAUDE_CODE_OAUTH_TOKEN`: el token propio que genera `claude setup-token` con tu suscripción.
+Si prefieres una clave de API de Anthropic, define `ANTHROPIC_API_KEY` antes de arrancar el daemon o dásela en marcha con
+`nexo settings credential anthropic-api-key --stdin` (solo por la entrada estándar; queda en la memoria del daemon y nunca en disco).
+Con una clave definida, Claude Code la usa en lugar de tu sesión.
 
 ```
-export CLAUDE_CODE_OAUTH_TOKEN=...   # PowerShell: $env:CLAUDE_CODE_OAUTH_TOKEN = '...'
+claude                               # solo la primera vez: inicia sesión y sal
 nexo agent new --cwd .               # arranca el daemon (si hace falta) y abre la sesión
 nexo agent send <id> "hola"
 nexo agent attach <id>

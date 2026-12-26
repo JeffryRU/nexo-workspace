@@ -55,7 +55,7 @@ describe('ajustes en caliente (adversarial)', () => {
         'settings.changed',
         view({
           defaultCwd: `/r/${i}`,
-          credentials: { claudeOAuthToken: i % 2 === 0, anthropicApiKey: true },
+          credentials: { anthropicApiKey: i % 2 === 0 },
         }),
       )
     }

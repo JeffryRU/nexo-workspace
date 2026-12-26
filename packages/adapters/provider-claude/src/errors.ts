@@ -2,13 +2,13 @@ import { line } from '@nexo/adapter-kit'
 import type { ProviderError } from '@nexo/contracts'
 
 /**
- * Nexo no implementa ningún inicio de sesión ni lee credenciales de claude.ai: el SDK usa lo que haya en el
- * entorno del daemon. Este es el mensaje que ve el usuario cuando no hay credenciales válidas.
+ * Nexo no implementa ningún inicio de sesión ni lee credenciales de claude.ai: Claude Code usa su
+ * propia sesión o la clave de API del entorno del daemon. Este es el mensaje que ve el usuario cuando no hay credenciales válidas.
  */
 export const AUTH_MESSAGE =
-  'Claude no tiene credenciales válidas. Nexo no inicia sesión por ti: define ANTHROPIC_API_KEY ' +
-  '(una clave de la API) o CLAUDE_CODE_OAUTH_TOKEN (tu propio token, que generas con ' +
-  '`claude setup-token`) en el entorno del daemon y reinicia el daemon.'
+  'Claude no tiene credenciales válidas. Nexo no inicia sesión por ti: abre una terminal, ejecuta `claude` e ' +
+  'inicia sesión (vale tu suscripción), o pasa una clave de API con ' +
+  '`nexo settings credential anthropic-api-key --stdin`, y abre otra sesión.'
 
 export function authError(): ProviderError {
   return { code: 'AUTH_REQUIRED', message: AUTH_MESSAGE, fatal: true, retryable: false }

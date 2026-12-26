@@ -273,7 +273,7 @@ describe('muerte del proceso', () => {
     await wait(() => events.some((e) => e.type === 'exit'))
     const err = events.find((e) => e.type === 'error')
     expect(err).toMatchObject({ error: { code: 'AUTH_REQUIRED', fatal: true } })
-    expect(err?.type === 'error' && err.error.message).toContain('CLAUDE_CODE_OAUTH_TOKEN')
+    expect(err?.type === 'error' && err.error.message).toContain('ejecuta `claude`')
   })
 
   it('si el flujo termina sin que se pida, también es una muerte', async () => {
