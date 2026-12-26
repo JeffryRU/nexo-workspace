@@ -199,8 +199,15 @@ node tools/package/installer-smoke.mjs --dir apps/desktop/src-tauri/target/relea
 ```
 
 - **Versión única**: la fuente es `version` de `package.json` (raíz). `node tools/version/sync-version.mjs --set 0.2.0` la copia
-  a todos los `package.json`, `Cargo.toml`, `Cargo.lock`, `tauri.conf.json` y a las constantes del daemon y la CLI; sin
-  argumentos solo comprueba, y `pnpm check` falla si algo no coincide.
-- **Publicar**: sube la versión, haz merge y crea la etiqueta `v<versión>` (debe coincidir con `package.json`). El workflow
-  construye, prueba los instaladores y deja un **borrador** de release con instaladores y `SHA256SUMS`; publicarlo es manual.
+  a todos los `package.json`, `Cargo.toml`, `Cargo.lock`, `tauri.conf.json` y a las constantes del daemon, la CLI, el MCP y los
+  clientes de Codex y ACP; sin argumentos solo comprueba, y `pnpm check` falla si algo no coincide.
+- **Publicar** (con la versión ya subida en `main` y su CI en verde):
+  1. Crea la etiqueta sobre `main` y súbela; debe ser `v` + la versión de `package.json`:
+     `git fetch origin && git tag -a v0.1.0 origin/main -m "Nexo Workspace 0.1.0" && git push origin v0.1.0`.
+  2. El workflow `Release` construye, prueba los instaladores y deja un **borrador** de release con los cuatro instaladores y
+     `SHA256SUMS`. Si falla, no hay borrador: corrige en `main`, borra la etiqueta y créala de nuevo.
+  3. Descarga los instaladores del borrador, pruébalos en una máquina real, revisa las notas (la app las muestra al actualizar) y
+     pulsa **Publish release** sin marcar «pre-release».
+  - Después de publicar no muevas la etiqueta ni cambies los archivos: corrige con una versión nueva.
+  - Una prerelease (`0.2.0-beta.1`) no llega a las actualizaciones automáticas, que solo miran la última release estable.
 - **Icono**: el maestro es `apps/desktop/icon.svg`. Regenera todos los tamaños con `pnpm tauri icon icon.svg` desde `apps/desktop`.

@@ -5,21 +5,23 @@ Codex, Gemini, Antigravity, modelos locales) y terminales reales en pestañas y 
 multiplexor. Un daemon es la única fuente de verdad; la ventana, la CLI y el servidor MCP son clientes
 iguales: cerrar la ventana no mata agentes ni terminales.
 
-Estado: **F2 completa**. Terminales, daemon, CLI, web y escritorio (F0 y F1) están hechos. De la F2 (agente Claude Code)
-va el modelo normalizado de agentes: bloques, protocolo `agent.*` y `AgentProviderPort` con su falso (F2.1), el servicio de agentes de
-`core` (F2.2) y el adaptador `provider-claude` (F2.3, Claude Agent SDK; se autentica con
-`ANTHROPIC_API_KEY` o `CLAUDE_CODE_OAUTH_TOKEN` del entorno del daemon, ver «Proveedor Claude» en
-`docs/ARCHITECTURE.md`), el daemon, el cliente y la CLI de agentes (F2.4) el panel de agente de la interfaz web
-(F2.5) y la atención en la barra con notificaciones del sistema y mediciones de rendimiento del agente (F2.6; ver
-[`docs/ROADMAP.md`](docs/ROADMAP.md)).
+Estado: **F0 a F6 completas**; la primera versión es la **0.1.0**. Hecho:
 
-Empaquetado (F6) completo: instaladores sin firma para Windows y Linux, ver [Instalación](#instalación).
+- terminales, daemon, CLI, web y escritorio (F0 y F1);
+- agentes con Claude Code, Codex, Gemini y otros agentes ACP, Antigravity y Ollama (F2 y F3);
+- memoria observacional opcional (F3.5);
+- visor de archivos, historial y límites de uso (F4);
+- servidor MCP y mascotas (F5);
+- instaladores para Windows y Linux y actualizaciones automáticas (F6).
 
-## Requisitos
+Los instaladores aún **no están firmados** y no hay versión para macOS ni arm64. El detalle de cada fase está en
+[`docs/ROADMAP.md`](docs/ROADMAP.md); cómo instalarlo, en [Instalación](#instalación).
+
+## Requisitos para desarrollar
 
 - Node.js 24 o superior
 - pnpm 12 (`corepack enable` lo activa a partir del campo `packageManager`)
-- Rust estable, solo para `apps/desktop` (fase F1)
+- Rust estable, solo para `apps/desktop`
 
 ## Comandos
 
@@ -404,8 +406,8 @@ packages/core        dominio, árbol de distribución, casos de uso y puertos (s
 packages/testkit     falsos de los puertos, generadores fast-check y suites de conformidad
 packages/jsonrpc     JSON-RPC 2.0 por líneas (puro; lo usan los adaptadores de Codex y ACP)
 packages/adapters    pty-node, pty-host y los proveedores: claude, codex, acp, antigravity, ollama
-packages/client      SDK tipado del protocolo (esqueleto)
-apps/daemon          raíz de composición (esqueleto)
+packages/client      SDK tipado del protocolo
+apps/daemon          raíz de composición: servidor, terminales, agentes, memoria y actualizaciones
 apps/web             interfaz SolidJS + Vite (terminales y panel de agente)
 apps/cli            CLI `nexo`
 apps/mcp            servidor MCP por stdio (cliente más del daemon)
