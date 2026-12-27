@@ -104,7 +104,7 @@ export function AgentPanel(props: {
     )
   }
   const pending = () => agent.pendingIds()
-  const listFocusable = createMemo(() => agent.preludeCount > 0 && agent.status() !== 'working')
+  const listFocusable = createMemo(() => agent.status() !== 'working')
   const hasSession = () => props.sessionId !== undefined || agent.sessionId !== undefined
 
   const focusPending = (step: 1 | -1) => {

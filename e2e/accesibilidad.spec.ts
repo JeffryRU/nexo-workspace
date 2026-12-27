@@ -14,7 +14,7 @@ import {
   WCAG_TAGS,
 } from './accesibilidad.ts'
 import { buildScene, dialog, narrow, type Scene, tab, VIEWS } from './escena.ts'
-import { expect, test } from './stack.ts'
+import { expect, prepare, test } from './stack.ts'
 
 /**
  * Auditoría de accesibilidad (issue #94) sobre la escena de `equipos.spec.ts` (#85):
@@ -43,9 +43,7 @@ async function open(browser: Browser, size: { width: number; height: number }, r
     reducedMotion: reduced ? 'reduce' : 'no-preference',
   })
   const app = await context.newPage()
-  await app.addInitScript(() => {
-    globalThis.__NEXO_E2E__ = true
-  })
+  await prepare(app)
   await app.goto(scene.stack.url())
   await expect(tab(app, 'base')).toBeAttached()
   return { app, context }

@@ -167,3 +167,12 @@ F6 queda completa: el usuario descarga un instalador, lo ejecuta y obtiene la ap
   (u otra elegida, guardada en `settings.json`); `settings.get|configure` y `settings.changed`; clave de API de Anthropic solo en memoria del daemon
   (`nexo settings credential … --stdin`); el ejecutable de Claude del `PATH` se vuelve a buscar en cada comprobación; diálogo «Ajustes» en la web con
   «Volver a detectar proveedores». Ver «Ajustes en caliente».
+
+## Rediseño como gestor de agentes
+
+Siete fases aprobadas, en este orden: ventana nueva, agentes a tu manera, memoria a la vista, agente maestro, Nexo Chat, configurar
+hablando y personalización.
+
+- **Fase 1, ventana nueva** (hecho; la ventana clásica sigue disponible en Ajustes): lista de agentes por urgencia, tablero con respuesta desde la
+  tarjeta, «Ir a» con `Ctrl+K`, terminal en un cajón, detalles del agente, iconos de estado con silueta propia e imagen de proveedor
+  elegida por el usuario. Ver «Ventana de agentes (rediseño, fase 1)».

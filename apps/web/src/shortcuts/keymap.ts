@@ -22,6 +22,9 @@ export type ShortcutAction =
   | 'agent.split-right'
   | 'terminal.search'
   | 'attention.next'
+  | 'goto.open'
+  | 'board.toggle'
+  | 'terminal.toggle'
   | 'help.toggle'
 
 /** Combinaciones por acción, p. ej. `Alt+Shift+T`. Editable: es un mapa plano. */
@@ -51,6 +54,10 @@ export const DEFAULT_KEYMAP: KeyMap = {
   'agent.split-right': ['Alt+Shift+E'],
   'terminal.search': ['Ctrl+Shift+F'],
   'attention.next': ['Alt+Shift+N'],
+  // Ctrl+K es de la shell dentro de una terminal: allí vale la segunda.
+  'goto.open': ['Ctrl+K', 'Alt+Shift+K'],
+  'board.toggle': ['Alt+Shift+B'],
+  'terminal.toggle': ['Ctrl+Ñ', 'Ctrl+`'],
   'help.toggle': ['Ctrl+Shift+P', '?'],
 }
 
@@ -130,7 +137,7 @@ export function matchShortcut(
   keymap: KeyMap,
   context: { inTerminal: boolean; inEditable: boolean },
 ): ShortcutAction | undefined {
-  if (isShellReserved(e)) return undefined
+  if (context.inTerminal && isShellReserved(e)) return undefined
   const combo = comboOf(e)
   // Teclas sin modificadores (p. ej. «?») solo cuando no se está escribiendo.
   const plain = !e.ctrlKey && !e.altKey && !e.metaKey

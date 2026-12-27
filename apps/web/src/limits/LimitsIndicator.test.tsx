@@ -45,6 +45,16 @@ describe('indicador de límites', () => {
     expect(h.client.callsOf('limits.status')).toHaveLength(1)
   })
 
+  it('en la ventana de agentes, una barra por proveedor con su peor límite', async () => {
+    const h = await mountHistory({ limits: [codex()] })
+    h.appModel.settings.setWindowStyle('agents')
+    await settle(10)
+    const row = el(h.container, '.agent-sidebar .limits-row')
+    expect(row?.querySelector('strong')?.textContent).toBe('42 %')
+    expect(el(h.container, '.agent-sidebar .limits-bar-fill')?.style.width).toBe('42%')
+    expect(chips(h.container)).toEqual([])
+  })
+
   it('umbrales: 70 % pasa a alto y 90 % a crítico', async () => {
     const mk = (id: string, p: number): ProviderLimits => ({
       provider: id,

@@ -50,7 +50,8 @@ describe('atención visible', () => {
   it('el nombre accesible es el título; el estado y los pendientes se leen después, en la descripción', async () => {
     const { set, getByRole, getAllByRole } = await mount()
     await set('q1', 'needs-input')
-    await set('p1', 'done')
+    // El panel sin foco: lo terminado en el enfocado se da por visto.
+    await set('p2', 'done')
     // Antes: «Necesita tu respuesta Pestaña t2 1» (estado delante y el contador pegado al nombre).
     expect(
       getByRole('tab', {

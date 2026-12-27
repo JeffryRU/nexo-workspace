@@ -43,6 +43,9 @@ export function createUiState(keymap: KeyMap = DEFAULT_KEYMAP) {
   const [searchOpen, setSearchOpen] = createSignal(false)
   const [memoryOpen, setMemoryOpen] = createSignal(false)
   const [historyOpen, setHistoryOpen] = createSignal(false)
+  /** Texto con el que se abre el historial (lo pone «Ir a»). */
+  const [historyQuery, setHistoryQuery] = createSignal('')
+  const [goToOpen, setGoToOpen] = createSignal(false)
   const [companionOpen, setCompanionOpen] = createSignal(false)
   const [settingsOpen, setSettingsOpen] = createSignal(false)
   /** Cajón de espacios abierto (solo existe en ventanas estrechas; no se guarda). */
@@ -71,6 +74,10 @@ export function createUiState(keymap: KeyMap = DEFAULT_KEYMAP) {
     setMemoryOpen,
     historyOpen,
     setHistoryOpen,
+    historyQuery,
+    setHistoryQuery,
+    goToOpen,
+    setGoToOpen,
     companionOpen,
     setCompanionOpen,
     settingsOpen,

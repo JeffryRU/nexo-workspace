@@ -4,7 +4,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { formatFinding, splitFindings, toFindings, WCAG_TAGS } from './accesibilidad.ts'
 import { buildScene, narrow, type Scene, tab, VIEWS } from './escena.ts'
-import { expect, test } from './stack.ts'
+import { expect, prepare, test } from './stack.ts'
 
 /**
  * Contraste alto (forced-colors). Con un tema de contraste de Windows, WebView2 sustituye fondos y colores por los del
@@ -134,12 +134,21 @@ async function probe(app: Page, focusAfterTab: boolean): Promise<Probe> {
       const track = el.parentElement
       if (track !== null && !ring(track)) problems.push('barra de límites sin borde ni contorno')
     }
-    // Puntos de atención: con relleno o con borde; y los estados «needs-input» y «error» con un anillo o forma propia.
+    // Iconos de estado: pintados de un color que se ve y con una silueta distinta para cada estado.
+    const outlines = new Map<string, string>()
     for (const el of document.querySelectorAll('.attention-dot')) {
       if (!on(el)) continue
       count('punto-atencion')
-      if (!shown(getComputedStyle(el).backgroundColor) && !ring(el))
-        problems.push(`punto de atención invisible (${el.getAttribute('data-attention')})`)
+      const state = el.getAttribute('data-attention') ?? ''
+      const icon = el.querySelector('svg')
+      const size = icon?.getBoundingClientRect().width ?? 0
+      if (icon === null || size < 12 || !shown(getComputedStyle(icon).stroke))
+        problems.push(`icono de estado invisible (${state})`)
+      const outline = [...el.querySelectorAll('path')].map((p) => p.getAttribute('d')).join()
+      const twin = outlines.get(outline)
+      if (twin !== undefined && twin !== state)
+        problems.push(`«${state}» y «${twin}» tienen el mismo icono de estado`)
+      outlines.set(outline, state)
     }
     for (const el of document.querySelectorAll('.attention-count')) {
       if (!on(el)) continue
@@ -180,9 +189,7 @@ test.describe('contraste alto: forced-colors (WebView2 con tema de contraste de 
           forcedColors: 'active',
         })
         const app = await context.newPage()
-        await app.addInitScript(() => {
-          globalThis.__NEXO_E2E__ = true
-        })
+        await prepare(app)
         const problems: string[] = []
         const totals: Record<string, number> = {}
         const findings = []

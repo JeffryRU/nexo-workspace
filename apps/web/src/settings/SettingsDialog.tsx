@@ -6,6 +6,7 @@ import { useModel } from '../app/model.tsx'
 import { es, format } from '../i18n/es.ts'
 import { Dialog } from '../ui/Dialog.tsx'
 import { SETTINGS_KEY, useSettings } from './queries.ts'
+import { WindowSections } from './WindowSections.tsx'
 import './settings.css'
 
 const PROVIDERS_TIMEOUT_MS = 60_000
@@ -88,6 +89,7 @@ export function SettingsDialog() {
         class="settings-dialog"
         onClose={() => app.ui.setSettingsOpen(false)}
       >
+        <WindowSections />
         <Show when={settings.isError}>
           <p class="settings-error" role="alert">
             {format(es.settings.loadFailed, { message: errorText(settings.error) })}

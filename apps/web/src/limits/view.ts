@@ -109,6 +109,14 @@ export function formatResetAt(ms: number | undefined): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
+/** Solo la hora (`16:00`) si es dentro de un día; más allá, el día y el mes (`30/12`). */
+export function formatResetTime(ms: number, now = Date.now()): string {
+  const full = formatResetAt(ms)
+  if (full === '?') return full
+  const [date = '', time = ''] = full.split(' ')
+  return Math.abs(ms - now) < 24 * 60 * 60_000 ? time : date.split('-').slice(1).reverse().join('/')
+}
+
 /** Tiempo que falta hasta `resetsAt` en palabras (`en 2 h 5 min`); `ya pasó` si es anterior a `now`. */
 export function formatRemaining(resetsAt: number | undefined, now: number): string | undefined {
   if (resetsAt === undefined || !Number.isFinite(resetsAt) || !Number.isFinite(now))

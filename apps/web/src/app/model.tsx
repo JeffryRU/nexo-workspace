@@ -6,11 +6,19 @@ import { type AttentionModel, createAttentionModel } from '../attention/model.ts
 import { createNotifications, type Notifications } from '../attention/notifications.ts'
 import { type Notifier, nullNotifier } from '../attention/notifier.ts'
 import type { DaemonSession } from '../daemon/session.ts'
-import { createSettings, type Settings, type SettingsStorage } from '../state/settings.ts'
+import { createRosterModel, type RosterModel } from '../roster/model.ts'
+import { browserRasterize, type Rasterize } from '../settings/rasterize.ts'
+import {
+  createSettings,
+  type Settings,
+  type SettingsStorage,
+  type StoredSettings,
+} from '../state/settings.ts'
 import { PaneSession, SessionRegistry } from '../terminal/pane-session.ts'
 import type { XtermFactory } from '../terminal/xterm-adapter.ts'
 import { readyXtermLoader, type XtermLoader } from '../terminal/xterm-loader.ts'
 import { createViewerHistory, type ViewerHistory } from '../viewer/history.ts'
+import { createWindowModel, type WindowModel } from '../window/model.ts'
 
 export type AppModel = DaemonSession & {
   sessions: SessionRegistry
@@ -19,7 +27,13 @@ export type AppModel = DaemonSession & {
   agents: AgentRegistry
   attention: AttentionModel
   settings: Settings
+  /** Qué se ve y dónde según el estilo de ventana elegido. */
+  window: WindowModel
+  /** Los agentes de todos los espacios, por urgencia. */
+  roster: RosterModel
   notifications: Notifications
+  /** Reduce las imágenes que el usuario elige para los proveedores. */
+  rasterize: Rasterize
   frame: (cb: () => void) => void
   /** Pila «Atrás» de cada visor. */
   viewerHistory: ViewerHistory
@@ -51,6 +65,10 @@ export function createAppModel(
     notifier?: Notifier
     /** Dónde se guardan los ajustes (por omisión, solo en memoria). */
     storage?: SettingsStorage | undefined
+    /** Valores de los ajustes que aún no se guardaron (por omisión, los de fábrica). */
+    settingsDefaults?: Partial<StoredSettings>
+    /** Lectura de imágenes (por omisión, la del navegador). */
+    rasterize?: Rasterize
   } = {},
 ): AppModel {
   const xtermLoader = typeof xterm === 'function' ? readyXtermLoader(xterm) : xterm
@@ -83,7 +101,7 @@ export function createAppModel(
       }),
   )
   const attention = createAttentionModel({ store: session.store, agents })
-  const settings = createSettings(options.storage)
+  const settings = createSettings(options.storage, options.settingsDefaults)
   const notifications = createNotifications({
     notifier: options.notifier ?? nullNotifier,
     settings,
@@ -96,7 +114,10 @@ export function createAppModel(
     agents,
     attention,
     settings,
+    window: createWindowModel({ ...session, settings }),
+    roster: createRosterModel({ store: session.store, agents, attention }),
     notifications,
+    rasterize: options.rasterize ?? browserRasterize,
     frame,
     viewerHistory: createViewerHistory(),
   }

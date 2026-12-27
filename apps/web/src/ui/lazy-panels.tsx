@@ -1,6 +1,7 @@
 import { lazy } from 'solid-js'
 import type { AgentPanel as AgentPanelComponent } from '../agent/AgentPanel.tsx'
 import type { Markdown as MarkdownComponent } from '../agent/markdown.tsx'
+import type { PendingCard as PendingCardComponent } from '../agent/PendingCard.tsx'
 
 /**
  * El panel de agente (redactor, bloques, lista virtual) y el analizador de Markdown (`marked`) son módulos aparte: no
@@ -15,10 +16,13 @@ export const AgentPanel: Preloadable<typeof AgentPanelComponent> = lazy(() =>
 export const Markdown: Preloadable<typeof MarkdownComponent> = lazy(() =>
   import('../agent/markdown.tsx').then((m) => ({ default: m.Markdown })),
 )
+export const PendingCard: Preloadable<typeof PendingCardComponent> = lazy(() =>
+  import('../agent/PendingCard.tsx').then((m) => ({ default: m.PendingCard })),
+)
 
 /** Descarga los paneles diferidos; una vez descargados, montarlos es síncrono. */
 export function loadPanels(): Promise<unknown> {
-  return Promise.all([AgentPanel.preload(), Markdown.preload()])
+  return Promise.all([AgentPanel.preload(), Markdown.preload(), PendingCard.preload()])
 }
 
 /** Empieza a descargarlos en reposo, sin propagar fallos (al montarlos se reintenta). */

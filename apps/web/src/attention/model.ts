@@ -4,9 +4,7 @@ import type { AgentRegistry } from '../agent/registry.ts'
 import { aggregateAttention } from '../layout/tree.ts'
 import type { AppState, TabState, WorkspaceState } from '../state/model.ts'
 import type { AppStore } from '../state/store.ts'
-
-/** Orden de salto: primero lo que espera una respuesta, luego los errores y por último lo terminado. */
-const JUMP_ORDER: readonly Attention[] = ['needs-input', 'error', 'done']
+import { byUrgency, DEMANDING } from './urgency.ts'
 
 export type PaneRef = { paneId: string; workspaceId: string; tabId: string; attention: Attention }
 
@@ -87,7 +85,7 @@ function collect(
     for (const t of w.tabs) {
       for (const p of t.panes) {
         const attention = shown(p.id, p.attention)
-        if (JUMP_ORDER.includes(attention)) {
+        if (DEMANDING.includes(attention)) {
           out.push({ paneId: p.id, workspaceId: w.id, tabId: t.id, attention })
         }
       }
@@ -105,7 +103,7 @@ export function nextPane(
   current: string | undefined,
 ): PaneRef | undefined {
   if (refs.length === 0) return undefined
-  const ordered = JUMP_ORDER.flatMap((a) => refs.filter((r) => r.attention === a))
+  const ordered = byUrgency(refs)
   const i = ordered.findIndex((r) => r.paneId === current)
   return ordered[(i + 1) % ordered.length]
 }

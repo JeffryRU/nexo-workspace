@@ -4,7 +4,6 @@ import { useMutation, useQueryClient } from '@tanstack/solid-query'
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import { type AppModel, useModel } from '../app/model.tsx'
 import { es, format } from '../i18n/es.ts'
-import { activeTabOf } from '../state/store.ts'
 import { Dialog } from '../ui/Dialog.tsx'
 import { EmptyState } from '../ui/EmptyState.tsx'
 import { useCurrentWorkspaceId } from '../ui/parts.tsx'
@@ -26,11 +25,8 @@ const RENEW_CHOICES = [20_000, 50_000, 100_000, 200_000, 500_000] as const
 export function useMemoryCwd() {
   const app = useModel()
   const workspaceId = useCurrentWorkspaceId()
-  const tab = createMemo(() =>
-    activeTabOf(app.store.state.workspaces.find((w) => w.id === workspaceId())),
-  )
   return createMemo(() => {
-    const focused = tab()?.focusedPaneId
+    const focused = app.window.currentTab()?.focusedPaneId
     const fromAgent = focused == null ? undefined : app.agents.get(focused)?.session()?.cwd
     if (fromAgent !== undefined) return fromAgent
     return app.store.state.workspaces.find((w) => w.id === workspaceId())?.cwd
@@ -120,7 +116,7 @@ function ObservationItem(props: { observation: Observation }) {
     if (id === undefined) return
     app.ui.setJump({ sessionId: o().sessionId, from: o().range.from, to: o().range.to })
     app.ui.setMemoryOpen(false)
-    void app.actions.revealPane(PaneId.parse(id))
+    void app.window.reveal(PaneId.parse(id))
   }
   return (
     <li class="memory-obs" data-priority={o().priority} data-scope={o().scope}>

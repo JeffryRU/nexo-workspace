@@ -51,3 +51,35 @@
 .settings-error {
   color: var(--danger);
 }
+.settings-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--hit);
+  padding-right: var(--space-4);
+  cursor: pointer;
+}
+.settings-icons {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.settings-icons li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+/* Hueco fijo: elegir o quitar una imagen no mueve los nombres. */
+.settings-icon-box {
+  display: inline-grid;
+  place-items: center;
+  width: var(--icon-lg);
+  height: var(--icon-lg);
+}
+.settings-icon-name {
+  flex: 1;
+  min-width: 6rem;
+}

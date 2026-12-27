@@ -1,22 +1,21 @@
+/* Icono de estado: la silueta dice el estado y el color lo refuerza (docs/diseno.md, «Iconos de estado»). */
 .attention-dot {
   flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--attention-idle);
+  display: inline-flex;
+  color: var(--attention-idle);
 }
 .attention-dot[data-attention="working"] {
-  background: var(--attention-working);
+  color: var(--attention-working);
   animation: pulse 1.4s ease-in-out infinite;
 }
 .attention-dot[data-attention="needs-input"] {
-  background: var(--attention-needs-input);
+  color: var(--attention-needs-input);
 }
 .attention-dot[data-attention="done"] {
-  background: var(--attention-done);
+  color: var(--attention-done);
 }
 .attention-dot[data-attention="error"] {
-  background: var(--attention-error);
+  color: var(--attention-error);
 }
 @keyframes pulse {
   50% {
@@ -72,6 +71,16 @@
 .text-button:hover {
   background: var(--bg-hover);
 }
+/* La acción principal de una vista. Texto oscuro sobre el acento: 7,9:1, por encima del 4,5:1 de AA. */
+.text-button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #11141a;
+  font-weight: 600;
+}
+.text-button.primary:hover {
+  background: color-mix(in srgb, var(--accent) 88%, white);
+}
 
 .inline-edit {
   min-width: 0;
@@ -82,25 +91,6 @@
   border: 1px solid var(--accent);
   border-radius: var(--radius);
   padding: 1px var(--space-3);
-}
-
-/* Atención visible: needs-input pide una respuesta, done espera a que se vea, error falla. */
-.attention-dot[data-attention="needs-input"] {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--attention-needs-input) 35%, transparent);
-  animation: alert-ring 1.8s ease-in-out infinite;
-}
-.attention-dot[data-attention="error"] {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--attention-error) 35%, transparent);
-}
-@keyframes alert-ring {
-  50% {
-    box-shadow: 0 0 0 5px color-mix(in srgb, var(--attention-needs-input) 15%, transparent);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .attention-dot[data-attention="needs-input"] {
-    animation: none;
-  }
 }
 
 .attention-count {
@@ -186,35 +176,11 @@
   color: var(--attention-done);
 }
 
-/* Contraste alto: el punto de atención se pintaba solo con color y `box-shadow`. Con colores de sistema y la forma:
-   reposo = anillo gris, trabajando = lleno Highlight, pide respuesta = lleno con anillo, hecho = anillo grueso,
-   error = cuadrado lleno. */
+/* Contraste alto: los colores de estado se pierden; queda la silueta, en el color de texto del sistema. */
 @media (forced-colors: active) {
   .attention-dot {
-    forced-color-adjust: none;
-    border: 1px solid GrayText;
-    background: Canvas;
-    box-shadow: none;
+    color: CanvasText;
     animation: none;
-  }
-  .attention-dot[data-attention="working"] {
-    background: Highlight;
-    border-color: Highlight;
-  }
-  .attention-dot[data-attention="needs-input"] {
-    background: CanvasText;
-    border-color: CanvasText;
-    outline: 2px solid CanvasText;
-    outline-offset: 1px;
-  }
-  .attention-dot[data-attention="done"] {
-    background: Canvas;
-    border: 2px solid CanvasText;
-  }
-  .attention-dot[data-attention="error"] {
-    background: CanvasText;
-    border-color: CanvasText;
-    border-radius: 1px;
   }
   .attention-count {
     outline: 1px solid CanvasText;

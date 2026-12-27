@@ -28,7 +28,10 @@ async function mountWithLoader(importer: Parameters<typeof createXtermLoader>[0]
   const created: FakeXterm[] = []
   const loader = createXtermLoader(importer)
   const session = createDaemonSession({ info, makeClient: () => client, frame: frames.frame })
-  const model = createAppModel(session, loader, frames.frame, { webglDelayMs: 0 })
+  const model = createAppModel(session, loader, frames.frame, {
+    webglDelayMs: 0,
+    settingsDefaults: { windowStyle: 'classic' },
+  })
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const view = render(() => (
     <QueryClientProvider client={queryClient}>

@@ -39,7 +39,7 @@ describe('esqueleto', () => {
     for (const part of [
       '.workbench > .side-column',
       '.main > .tabbar',
-      '.main > .stage',
+      '.main .stage',
       '.main > .statusbar',
     ]) {
       expect(container.querySelector(part)).not.toBeNull()

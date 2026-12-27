@@ -37,6 +37,7 @@ export default defineConfig({
         'contraste.spec.ts',
         'primer-arranque.spec.ts',
         'uso-interfaz.spec.ts',
+        'ventana-agentes.spec.ts',
       ],
       use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } },
     },

@@ -44,19 +44,30 @@ describe('atajos de la shell', () => {
     expect(matchShortcut(e, DEFAULT_KEYMAP, inTerm)).toBeUndefined()
   })
 
-  it('ningún atajo por defecto choca con Ctrl+letra', () => {
-    for (const combos of Object.values(DEFAULT_KEYMAP)) {
-      for (const c of combos) expect(isReservedCombo(c)).toBe(false)
+  it('ningún atajo por defecto depende de Ctrl+letra: si usa una, tiene otra que vale en la terminal', () => {
+    for (const [action, combos] of Object.entries(DEFAULT_KEYMAP)) {
+      const reserved = combos.filter(isReservedCombo)
+      expect(reserved, action).toEqual(action === 'goto.open' ? ['Ctrl+K'] : [])
+      expect(combos.length, action).toBeGreaterThan(reserved.length)
     }
   })
 
-  it('propiedad: cualquier Ctrl+letra sin otros modificadores nunca dispara un atajo', () => {
+  it('propiedad: cualquier Ctrl+letra sin otros modificadores nunca dispara un atajo en una terminal', () => {
     fc.assert(
       fc.property(fc.constantFrom(...'abcdefghijklmnopqrstuvwxyz'.split('')), (k) => {
         const e = ev(k, { ctrlKey: true, code: `Key${k.toUpperCase()}` })
-        expect(matchShortcut(e, DEFAULT_KEYMAP, outside)).toBeUndefined()
+        expect(matchShortcut(e, DEFAULT_KEYMAP, inTerm)).toBeUndefined()
+        // Fuera, solo «Ir a»: el resto de Ctrl+letra (copiar, pegar, deshacer…) es del navegador y los campos.
+        expect(matchShortcut(e, DEFAULT_KEYMAP, outside)).toBe(k === 'k' ? 'goto.open' : undefined)
       }),
     )
+  })
+
+  it('el cajón de la terminal responde desde dentro de una terminal', () => {
+    const enye = ev('ñ', { ctrlKey: true, code: 'Semicolon' })
+    expect(matchShortcut(enye, DEFAULT_KEYMAP, inTerm)).toBe('terminal.toggle')
+    const grave = ev('`', { ctrlKey: true, code: 'Backquote' })
+    expect(matchShortcut(grave, DEFAULT_KEYMAP, inTerm)).toBe('terminal.toggle')
   })
 })
 

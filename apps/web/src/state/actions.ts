@@ -64,6 +64,9 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+/** Pestaña recién creada y el espacio en el que está. */
+export type CreatedTab = { workspaceId: WorkspaceId; tabId: TabId }
+
 export type Actions = ReturnType<typeof createActions>
 
 /** Órdenes del usuario hacia el daemon. Todas pasan por `@nexo/client`, que valida con zod. */
@@ -128,14 +131,14 @@ export function createActions(deps: {
   const actions = {
     currentWorkspaceId,
 
-    async newWorkspace(): Promise<void> {
+    async newWorkspace(): Promise<CreatedTab | undefined> {
       const n = store.snapshot().workspaces.length + 1
       const created = await run((c) =>
         c.call('workspace.create', { name: `${es.sidebar.workspaceDefaultName} ${n}` }),
       )
-      if (created === undefined) return
+      if (created === undefined) return undefined
       ui.setActiveWorkspaceId(created.workspace.id)
-      await run((c) => c.call('tab.create', { workspaceId: created.workspace.id }))
+      return actions.newTab(created.workspace.id)
     },
 
     /**
@@ -218,11 +221,16 @@ export function createActions(deps: {
       return (await run((c) => c.call('workspace.close', { workspaceId }))) !== undefined
     },
 
-    async newTab(workspaceId: WorkspaceId | undefined = currentWorkspaceId()): Promise<void> {
+    /** Devuelve la pestaña creada, si se creó. */
+    async newTab(
+      workspaceId: WorkspaceId | undefined = currentWorkspaceId(),
+    ): Promise<CreatedTab | undefined> {
       // Sin ningún espacio (primer arranque) la pestaña nueva crea también el espacio: los botones «+» y los atajos
       // que enseña la bienvenida no pueden quedarse sin hacer nada.
       if (workspaceId === undefined) return actions.newWorkspace()
-      await run((c) => c.call('tab.create', { workspaceId }))
+      const created = await run((c) => c.call('tab.create', { workspaceId }))
+      const tabId = created?.tab?.id
+      return tabId === undefined ? undefined : { workspaceId, tabId }
     },
 
     /** Pestaña nueva con un panel de agente (`tab.create` no admite `kind`: se divide y se cierra el panel inicial). */
@@ -356,15 +364,6 @@ export function createActions(deps: {
         c.call('pane.split', { paneId: fromPaneId, direction: 'row', kind: 'viewer', path }),
       )
       if (split !== undefined) await actions.focusPane(split.pane.id)
-    },
-
-    /** Abre `path` en el visor de la pestaña activa (desde el panel con foco). Sin pestaña activa, no hace nada. */
-    async openInViewerHere(path: string): Promise<void> {
-      const s = store.snapshot()
-      const workspace = findWorkspace(s, ui.activeWorkspaceId()) ?? s.workspaces[0]
-      const paneId = workspace === undefined ? undefined : activeTabOf(workspace)?.focusedPaneId
-      if (paneId == null) return
-      await actions.openInViewer(paneId, path)
     },
 
     /**

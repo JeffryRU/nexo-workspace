@@ -2,12 +2,19 @@ import type { Attention } from '@nexo/contracts'
 import { createMemo, type JSX, onMount, Show } from 'solid-js'
 import { useModel } from '../app/model.tsx'
 import { es, plural } from '../i18n/es.ts'
-import { activeTabOf } from '../state/store.ts'
-import { Icon } from './Icon.tsx'
+import { Icon, type IconName } from './Icon.tsx'
 import './parts.css'
 
+const STATE_ICON = {
+  idle: 'state-idle',
+  working: 'state-working',
+  'needs-input': 'state-needs-input',
+  done: 'state-done',
+  error: 'state-error',
+} as const satisfies Record<Attention, IconName>
+
 /**
- * Punto de estado. Suelto (cabecera de un panel) es una imagen con el estado por nombre; `decorative` dentro de un
+ * Icono de estado: cada uno tiene su silueta, así que se distingue también sin color. Suelto (cabecera de un panel) es una imagen con el estado por nombre; `decorative` dentro de un
  * botón que ya dice el estado en su descripción (ver `AttentionLabel`), para que no se lea delante del nombre.
  */
 export function AttentionDot(props: { attention: Attention; decorative?: boolean }) {
@@ -21,7 +28,9 @@ export function AttentionDot(props: { attention: Attention; decorative?: boolean
           role="img"
           aria-label={es.attention[props.attention]}
           title={es.attention[props.attention]}
-        />
+        >
+          <Icon name={STATE_ICON[props.attention]} size="sm" />
+        </span>
       }
     >
       <span
@@ -29,7 +38,9 @@ export function AttentionDot(props: { attention: Attention; decorative?: boolean
         data-attention={props.attention}
         aria-hidden="true"
         title={es.attention[props.attention]}
-      />
+      >
+        <Icon name={STATE_ICON[props.attention]} size="sm" />
+      </span>
     </Show>
   )
 }
@@ -126,9 +137,8 @@ export function useCurrentWorkspaceId() {
 }
 
 export function useCurrentTab() {
-  const { store } = useModel()
-  const id = useCurrentWorkspaceId()
-  return createMemo(() => activeTabOf(store.state.workspaces.find((w) => w.id === id())))
+  const app = useModel()
+  return createMemo(() => app.window.currentTab())
 }
 
 /** Edición en línea: Intro confirma, Esc cancela, perder el foco confirma. */

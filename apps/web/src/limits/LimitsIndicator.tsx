@@ -12,6 +12,7 @@ import {
   formatPercent,
   formatRemaining,
   formatResetAt,
+  formatResetTime,
   type ProviderSummary,
   percentOf,
   replaceProvider,
@@ -53,7 +54,10 @@ export function useLimits() {
 }
 
 /** Indicador de la barra de estado: el peor porcentaje por proveedor, con color por umbral, y su detalle. */
-export function LimitsIndicator() {
+export function LimitsIndicator(props: {
+  /** En vez de porcentajes sueltos, una barra por proveedor con su reinicio (barra lateral de agentes). */
+  bars?: boolean
+}) {
   const { query, summaries } = useLimits()
   const names = useProviderNames()
   const [open, setOpen] = createSignal(false)
@@ -82,6 +86,7 @@ export function LimitsIndicator() {
       <div
         ref={root}
         class="limits"
+        classList={{ 'limits-as-bars': props.bars === true }}
         onKeyDown={(e) => {
           if (e.key === 'Escape' && open()) {
             e.stopPropagation()
@@ -99,7 +104,12 @@ export function LimitsIndicator() {
         >
           {/* El nombre sale del contenido (WCAG 2.5.3: el texto visible forma parte del nombre accesible). */}
           <span class="sr-only">{es.limits.label}: </span>
-          <For each={summaries()}>
+          <Show when={props.bars}>
+            <For each={summaries()}>
+              {(s) => <SummaryBar summary={s} name={names.name(s.provider)} />}
+            </For>
+          </Show>
+          <For each={props.bars ? [] : summaries()}>
             {(s) => (
               <span
                 class="limits-chip"
@@ -123,6 +133,28 @@ export function LimitsIndicator() {
         </Show>
       </div>
     </Show>
+  )
+}
+
+/** El límite más apretado de un proveedor en dos líneas: nombre, porcentaje, hora de reinicio y barra. */
+function SummaryBar(props: { summary: ProviderSummary; name: string }) {
+  const tightest = () =>
+    props.summary.limits.windows.find((w) => percentOf(w) === props.summary.worst)
+  const duration = () => windowDuration(tightest()?.windowMinutes)
+  const level = () => (props.summary.reached ? 'high' : props.summary.level)
+  return (
+    <span class="limits-row" data-provider={props.summary.provider} data-level={level()}>
+      <span class="limits-row-name ellipsis" title={props.name}>
+        {[props.name, duration()].filter((part) => part !== undefined).join(' · ')}
+      </span>
+      <strong>{summaryText(props.summary)}</strong>
+      <Show when={tightest()?.resetsAt}>
+        {(at) => <span class="limits-row-reset">{formatResetTime(at())}</span>}
+      </Show>
+      <span class="limits-bar" aria-hidden="true">
+        <span class="limits-bar-fill" style={{ width: `${props.summary.worst ?? 0}%` }} />
+      </span>
+    </span>
   )
 }
 

@@ -115,7 +115,10 @@ test.describe('CLI y ventana sobre el mismo daemon', () => {
     // F5: el token ya no está en la dirección, pero la pestaña lo conserva en sessionStorage.
     await app.reload()
     await expect(app.getByRole('tab', { name: 'antes' })).toBeVisible()
-    expect(await app.evaluate(() => globalThis.localStorage.length)).toBe(0)
+    // En localStorage solo están los ajustes de la prueba (`prepare`): la aplicación no guarda ahí el token.
+    expect(await app.evaluate(() => ({ ...globalThis.localStorage }))).toEqual({
+      'nexo.settings': '{"windowStyle":"classic"}',
+    })
     expect(new URL(app.url()).searchParams.has('t')).toBe(false)
     const oldToken = stack.token
 

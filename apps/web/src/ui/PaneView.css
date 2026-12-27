@@ -109,3 +109,45 @@
     outline-offset: -2px;
   }
 }
+
+/* Cabecera de un agente en su ventana: título, proveedor y estado en palabras; en paneles bajos vuelve a una línea. */
+.pane-header.rich .pane-title {
+  display: grid;
+  min-width: 0;
+  color: var(--fg-strong);
+}
+.pane-sub {
+  color: var(--fg-muted);
+  font-size: var(--text-xs);
+}
+.pane-state {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.pane-state[data-attention="needs-input"] {
+  color: var(--attention-needs-input);
+}
+.pane-state[data-attention="error"] {
+  color: var(--attention-error);
+}
+@container pane (min-height: 450.02px) {
+  .pane-header.rich {
+    min-height: 48px;
+  }
+  .pane-header.rich .pane-title > :first-child {
+    font-size: var(--text-lg);
+    font-weight: 600;
+  }
+}
+@container pane (max-height: 450px) {
+  .pane-sub {
+    display: none;
+  }
+}
+@container pane (max-width: 420px) {
+  .pane-state > span:last-child {
+    display: none;
+  }
+}

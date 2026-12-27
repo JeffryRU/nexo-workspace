@@ -2,27 +2,7 @@ import { fireEvent, screen } from '@solidjs/testing-library'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SETTINGS_KEY } from '../state/settings.ts'
 import { mountApp } from '../test-app.tsx'
-import { mkTab, mkWorkspace, snapshotOf } from '../test-helpers.ts'
-
-/** `matchMedia` controlable: `set(true)` simula una ventana estrecha y avisa a quien escucha. */
-function stubViewport(narrow: boolean) {
-  let matches = narrow
-  const listeners = new Set<(e: { matches: boolean }) => void>()
-  vi.stubGlobal('matchMedia', (q: string) => ({
-    get matches() {
-      return q.includes('max-width: 759') ? matches : false
-    },
-    media: q,
-    addEventListener: (_: string, fn: (e: { matches: boolean }) => void) => listeners.add(fn),
-    removeEventListener: (_: string, fn: (e: { matches: boolean }) => void) => listeners.delete(fn),
-  }))
-  return {
-    set(next: boolean) {
-      matches = next
-      for (const fn of listeners) fn({ matches })
-    },
-  }
-}
+import { mkTab, mkWorkspace, snapshotOf, stubViewport } from '../test-helpers.ts'
 
 function memoryStorage() {
   const data = new Map<string, string>()

@@ -1,0 +1,603 @@
+/* Ventana de agentes: barra lateral, tablero, cajón de la terminal, detalles y «Ir a». */
+.workbench[data-window="agents"] {
+  --sidebar-width: 296px;
+}
+.workbench[data-window="agents"] .main {
+  display: flex;
+  flex-direction: column;
+}
+.main[hidden],
+.workbench[data-window="agents"] .main[hidden] {
+  display: none;
+}
+.workbench[data-sidebar="page"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* ---- zona principal ---- */
+.stage-row {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+.workbench[data-window="agents"] .stage-row {
+  flex: 1;
+}
+.stage-row[hidden],
+.workbench[data-window="agents"] .stage-row[hidden] {
+  display: none;
+}
+.stage-row > .stage {
+  flex: 1;
+}
+.provider-mark {
+  flex: none;
+  width: var(--icon-lg);
+  height: var(--icon-lg);
+  object-fit: contain;
+}
+
+/* ---- barra lateral ---- */
+.agent-sidebar {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  padding: var(--space-3);
+}
+.agent-sidebar-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+  padding-left: var(--space-3);
+  color: var(--fg-muted);
+}
+.agent-sidebar-brand {
+  flex: 1;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  color: var(--fg-strong);
+}
+/* Aquí los botones de estado son solo icono: su texto queda como nombre accesible. */
+.agent-sidebar-head .status-label,
+.side-tools .status-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.agent-sidebar-head .status-toggle,
+.side-tools .status-toggle {
+  justify-content: center;
+  padding: 0;
+}
+.view-switch {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.view-switch button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  min-height: var(--hit);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+.new-agent {
+  flex: none;
+  min-height: var(--control-h);
+}
+.agent-sidebar-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.side-section {
+  margin-bottom: var(--space-4);
+}
+.side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--hit);
+  margin: 0;
+  padding: 0 var(--space-1) 0 var(--space-3);
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.side-note {
+  padding-right: var(--space-2);
+  font-weight: 400;
+}
+.side-empty {
+  margin: 0;
+  padding: 0 var(--space-3);
+}
+.agent-sidebar .ws-list {
+  padding: 0;
+}
+.agent-sidebar .ws-item {
+  padding: 0;
+}
+.agent-sidebar .ws-create {
+  padding: 0;
+}
+.agent-sidebar .ws-name {
+  font-weight: 400;
+  color: var(--fg);
+}
+.agent-sidebar .ws-item.active .ws-name {
+  color: var(--fg-strong);
+  font-weight: 600;
+}
+.ws-label {
+  flex: 1;
+}
+.ws-agents {
+  min-width: 1ch;
+  text-align: right;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+/* El botón de cerrar ocupa el sitio del número al pasar por encima, sin reservar hueco para los dos. */
+@media (hover: hover) {
+  .agent-sidebar .ws-row {
+    position: relative;
+  }
+  .agent-sidebar .ws-row > .icon-button {
+    position: absolute;
+    right: 0;
+  }
+  .agent-sidebar .ws-row:hover .ws-agents,
+  .agent-sidebar .ws-row:focus-within .ws-agents {
+    visibility: hidden;
+  }
+}
+.agent-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+.agent-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.agent-row:hover {
+  background: var(--bg-hover);
+}
+.agent-row[aria-current="true"] {
+  background: var(--bg-active);
+}
+.agent-row-text {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+}
+.agent-row-title {
+  color: var(--fg-strong);
+}
+.agent-row.demanding .agent-row-title {
+  font-weight: 600;
+}
+.agent-row-sub {
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+}
+.agent-row-provider {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  max-width: 72px;
+  color: var(--fg-muted);
+  font-size: var(--text-xs);
+}
+.agent-row-provider > .ellipsis {
+  max-width: 100%;
+}
+.agent-sidebar-foot {
+  position: relative;
+  flex: none;
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+}
+.side-tools {
+  display: flex;
+  align-items: center;
+}
+.side-terminal {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--hit);
+  margin-left: auto;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  cursor: pointer;
+}
+.side-terminal:hover,
+.side-terminal[aria-pressed="true"] {
+  background: var(--bg-hover);
+  color: var(--fg-strong);
+}
+/* Ventanas bajas: todo se desplaza junto, o la lista se quedaría sin sitio entre la cabecera y el pie. */
+@media (max-height: 520px) {
+  .agent-sidebar {
+    overflow-y: auto;
+  }
+  .agent-sidebar-body {
+    flex: none;
+    overflow: visible;
+  }
+}
+
+/* ---- tarjeta de un agente ---- */
+.agent-card {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+}
+.agent-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+}
+.agent-card-head > .ellipsis {
+  flex: 1;
+}
+.agent-card-time {
+  flex: none;
+}
+.agent-card-title {
+  margin: 0;
+  font-size: var(--text-md);
+}
+.agent-card-title button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--hit);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-strong);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.agent-card-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.agent-card-detail {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+/* El detalle completo de un permiso siempre se puede leer antes de responder: se desplaza, no se corta. */
+.agent-card .perm pre.output {
+  max-height: 180px;
+  overflow: auto;
+}
+.agent-card .blk {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* ---- tablero ---- */
+.board {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+}
+.board-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  flex: none;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+.board-head h1 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-lg);
+  color: var(--fg-strong);
+}
+.board-head select {
+  min-width: 0;
+  max-width: 200px;
+  min-height: var(--hit);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  color: var(--fg-strong);
+  font: inherit;
+}
+.board-columns {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(230px, 1fr));
+  gap: var(--space-5);
+  min-height: 0;
+  padding: var(--space-4);
+  overflow: auto;
+}
+.board-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.board-column h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--fg-strong);
+}
+.board-column h2 .muted {
+  margin-left: auto;
+  font-weight: 400;
+}
+.board-empty {
+  margin: 0;
+}
+/* Sin ancho para cuatro columnas se apilan, con lo urgente arriba. */
+@container main (max-width: 900px) {
+  .board-columns {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+}
+
+/* ---- cajón de la terminal ---- */
+.terminal-drawer {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  height: clamp(160px, 40%, 520px);
+  min-width: 0;
+  border-top: 1px solid var(--border);
+}
+.terminal-drawer.covers {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  border-top: 0;
+}
+.terminal-drawer .tabbar {
+  flex: none;
+}
+.terminal-drawer-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-3);
+  color: var(--fg-strong);
+  font-weight: 600;
+}
+.terminal-drawer-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: var(--bg-sunken);
+}
+
+/* ---- detalles ---- */
+.details-panel {
+  flex: none;
+  width: 292px;
+  padding: var(--space-3);
+  overflow-y: auto;
+  border-left: 1px solid var(--border);
+}
+.details-panel section {
+  margin-bottom: var(--space-4);
+}
+.details-panel .plan-entries,
+.details-none {
+  margin: 0;
+  padding: 0 var(--space-3);
+}
+.details-panel .plan-entries li {
+  padding: var(--space-2) 0;
+}
+.details-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.details-files button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--hit);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.details-files button:hover {
+  background: var(--bg-hover);
+}
+.details-files .ellipsis {
+  flex: 1;
+}
+.details-files .add {
+  color: var(--ok);
+}
+.details-files .del {
+  color: var(--danger);
+}
+.details-session {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3) var(--space-5);
+  margin: 0;
+  padding: 0 var(--space-3);
+}
+.details-session dt {
+  color: var(--fg-muted);
+}
+.details-session dd {
+  margin: 0;
+  text-align: right;
+}
+/* Sin sitio para una conversación cómoda al lado, los detalles (y su botón) no se muestran. */
+@container main (max-width: 860px) {
+  .details-panel,
+  .details-toggle {
+    display: none;
+  }
+}
+
+/* ---- «Ir a» ---- */
+.modal.goto-dialog {
+  align-self: start;
+  width: min(640px, 100%);
+  max-height: min(560px, 100%);
+  margin-top: 8vh;
+}
+.goto-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex: none;
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--border);
+}
+.goto-head input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--control-h);
+  border: 0;
+  background: transparent;
+  color: var(--fg-strong);
+  font: inherit;
+  font-size: var(--text-lg);
+}
+/* El campo tiene el foco siempre que el diálogo está abierto: lo marca la línea de la cabecera, no un recuadro. */
+.goto-head input:focus-visible {
+  outline: none;
+}
+.goto-head:has(input:focus-visible) {
+  border-bottom: 2px solid var(--focus-ring);
+}
+.goto-dialog .dialog-body {
+  padding: var(--space-3);
+}
+.goto-group {
+  margin: var(--space-3) var(--space-4) var(--space-2);
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+}
+.goto-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: var(--control-h);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.goto-option[aria-selected="true"] {
+  background: var(--bg-active);
+}
+.goto-label {
+  color: var(--fg-strong);
+}
+.goto-hint {
+  flex: 0 1 auto;
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+}
+@media (max-width: 520px), (max-height: 480px) {
+  .modal.goto-dialog {
+    width: 100%;
+    max-height: none;
+    margin-top: 0;
+  }
+}
+
+/* ---- estados de los botones ---- */
+.agent-card-title button:hover {
+  text-decoration: underline;
+}
+.view-switch button:hover {
+  color: var(--fg-strong);
+}
+.view-switch button[aria-pressed="true"] {
+  background: rgb(171 178 191 / 0.16);
+  color: var(--fg-strong);
+}
+
+/* Contraste alto (docs/diseno.md): los fondos que marcan lo elegido desaparecen; lo dice un contorno del sistema. */
+@media (forced-colors: active) {
+  .view-switch button[aria-pressed="true"],
+  .agent-row[aria-current="true"]:not(:focus-visible),
+  .side-terminal[aria-pressed="true"]:not(:focus-visible),
+  .goto-option[aria-selected="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .agent-row:hover:not(:focus-visible):not([aria-current="true"]),
+  .side-terminal:hover:not(:focus-visible):not([aria-pressed="true"]),
+  .details-files button:hover:not(:focus-visible) {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+}

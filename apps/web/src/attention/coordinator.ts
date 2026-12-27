@@ -1,12 +1,10 @@
 import type { Attention } from '@nexo/contracts'
 import { es, format } from '../i18n/es.ts'
 import type { Notifier } from './notifier.ts'
+import { byUrgency, DEMANDING } from './urgency.ts'
 
 /** Estados que merecen avisar al usuario cuando la ventana no tiene foco. */
-export const NOTIFY_ATTENTIONS: readonly Attention[] = ['needs-input', 'error', 'done']
-
-/** Más urgente primero: a qué panel lleva una notificación agrupada. */
-const URGENCY: Record<string, number> = { 'needs-input': 0, error: 1, done: 2 }
+export const NOTIFY_ATTENTIONS = DEMANDING
 
 export type PaneSignal = { paneId: string; attention: Attention; label: string }
 
@@ -136,9 +134,11 @@ export class NotificationCoordinator {
     this.#queue.clear()
     if (this.#disposed || !this.#deps.enabled() || this.#deps.windowFocused()) return
     // Lo que ya no es cierto (se respondió, se enfocó, se cerró) no se avisa.
-    const items = queued.filter((c) => this.#current.get(c.paneId)?.attention === c.attention)
+    // La más urgente primero: a ella lleva una notificación agrupada.
+    const items = byUrgency(
+      queued.filter((c) => this.#current.get(c.paneId)?.attention === c.attention),
+    )
     if (items.length === 0) return
-    items.sort((a, b) => (URGENCY[a.attention] ?? 9) - (URGENCY[b.attention] ?? 9))
     const first = items[0] as Candidate
     const now = this.#deps.now()
     this.#lastFlush = now

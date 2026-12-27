@@ -43,6 +43,10 @@ En cada vista se comprueba (`audit`):
 - el texto con elipsis lleva `title` y el texto no se corta sin elipsis;
 - el ancho de lectura del agente no pasa de `--reading-width` (880 px).
 
+La ventana de agentes tiene su propia prueba, `e2e/ventana-agentes.spec.ts`: 1440×900, 960×600, 480×900, 480×360 y
+1280×720 con contraste alto, con las mismas comprobaciones (`audit`) y axe. `NEXO_VENTANA_CAPTURAS=<carpeta>` guarda una
+captura por pantalla y tamaño.
+
 ## Cómo correrla
 
 Desde la raíz (en un VPS o máquina holgada: arranca un daemon por prueba y compila la web):

@@ -67,7 +67,7 @@ export function CompanionToggle() {
       onClick={() => app.ui.setCompanionOpen(true)}
       {...warm('companion')}
     >
-      <Icon name="smile" />
+      <Icon name="cat" />
       <span class="status-label">{es.companion.open}</span>
     </button>
   )
@@ -85,7 +85,7 @@ export function SettingsToggle() {
       onClick={() => app.ui.setSettingsOpen(true)}
       {...warm('settings')}
     >
-      <Icon name="sliders" />
+      <Icon name="gear" />
       <span class="status-label">{es.settings.open}</span>
     </button>
   )

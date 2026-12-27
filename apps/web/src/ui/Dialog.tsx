@@ -1,4 +1,4 @@
-import { createEffect, createMemo, type JSX, on, onCleanup, onMount } from 'solid-js'
+import { createEffect, createMemo, type JSX, on, onCleanup, onMount, Show } from 'solid-js'
 import { trapTab } from './focus-trap.ts'
 import { Icon } from './Icon.tsx'
 import { watchScroll } from './scroll-region.ts'
@@ -39,7 +39,7 @@ const openDialogs: HTMLElement[] = []
 
 /**
  * Diálogo modal: fondo, caja con `role="dialog"`, cabecera común y cuerpo con desplazamiento interno. Enfoca la
- * caja al abrir, atrapa Tab, cierra con Esc (o `onEscape`, que puede, por ejemplo, volver un paso atrás) y al
+ * caja al abrir (o el elemento marcado con `data-dialog-focus`), atrapa Tab, cierra con Esc (o `onEscape`, que puede, por ejemplo, volver un paso atrás) y al
  * desmontarse devuelve el foco a lo que lo tenía. En anchos estrechos ocupa toda la ventana.
  * Se monta dentro de un `<Show when={abierto}>`.
  */
@@ -53,6 +53,8 @@ export function Dialog(props: {
   refocus?: () => unknown
   class?: string
   actions?: JSX.Element
+  /** Cabecera propia, con su botón de cerrar, en vez de la común. */
+  header?: JSX.Element
   children: JSX.Element
 }): JSX.Element {
   let box!: HTMLDivElement
@@ -82,7 +84,7 @@ export function Dialog(props: {
     previous = document.activeElement
     openDialogs.push(box)
     window.addEventListener('keydown', onWindowKey, true)
-    box.focus()
+    ;(box.querySelector<HTMLElement>('[data-dialog-focus]') ?? box).focus()
   })
   createEffect(
     on(
@@ -113,12 +115,19 @@ export function Dialog(props: {
           } else trapTab(box, e)
         }}
       >
-        <DialogHeader
-          title={props.label}
-          closeLabel={props.closeLabel}
-          onClose={() => onClose()()}
-          actions={props.actions}
-        />
+        <Show
+          when={props.header}
+          fallback={
+            <DialogHeader
+              title={props.label}
+              closeLabel={props.closeLabel}
+              onClose={() => onClose()()}
+              actions={props.actions}
+            />
+          }
+        >
+          {props.header}
+        </Show>
         {/* Región con desplazamiento: si el contenido no cabe (ventanas bajas) se llega a ella con teclado (WCAG 2.1.1,
             axe: scrollable-region-focusable). Se marca por ref porque `noNoninteractiveTabindex` de Biome no distingue un
             contenedor desplazable de un `div` decorativo. */}
