@@ -21,3 +21,7 @@ ignoreWorkspaceCycles: true
 allowBuilds:
   node-pty: true
   esbuild: false
+
+# GHSA-wp8c-jm64-5g84: el plugin pide parse5 ^7.1.2 y la corrección solo existe en la 8. Quitar cuando el plugin la admita.
+overrides:
+  "babel-plugin-jsx-dom-expressions>parse5": "^8.1.1"
