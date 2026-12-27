@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest'
 import {
   browserStorage,
   createSettings,
+  DEFAULT_SETTINGS,
+  MAX_ICON_CHARS,
   readSettings,
   SETTINGS_KEY,
   type SettingsStorage,
@@ -21,16 +23,8 @@ function memory(initial?: string): SettingsStorage & { data: Map<string, string>
 
 describe('settings', () => {
   it('por omisión las notificaciones están desactivadas', () => {
-    expect(readSettings(undefined)).toEqual({
-      notifications: false,
-      companionHidden: false,
-      sidebarCollapsed: false,
-    })
-    expect(readSettings(memory())).toEqual({
-      notifications: false,
-      companionHidden: false,
-      sidebarCollapsed: false,
-    })
+    expect(readSettings(undefined)).toEqual(DEFAULT_SETTINGS)
+    expect(readSettings(memory())).toEqual(DEFAULT_SETTINGS)
   })
 
   it('guarda y recupera el ajuste', () =>
@@ -39,9 +33,8 @@ describe('settings', () => {
       const a = createSettings(storage)
       a.setNotifications(true)
       expect(JSON.parse(storage.data.get(SETTINGS_KEY) as string)).toEqual({
+        ...DEFAULT_SETTINGS,
         notifications: true,
-        companionHidden: false,
-        sidebarCollapsed: false,
       })
       expect(createSettings(storage).notifications()).toBe(true)
       a.setNotifications(false)
@@ -106,6 +99,71 @@ describe('settings: mascota oculta', () => {
   })
 })
 
+const PNG = 'data:image/png;base64,iVBORw0KGgo='
+
+describe('settings: ventana y proveedores', () => {
+  it('el estilo de ventana se guarda y uno desconocido vuelve al de fábrica', () =>
+    createRoot((dispose) => {
+      const storage = memory()
+      const a = createSettings(storage)
+      expect(a.windowStyle()).toBe('agents')
+      a.setWindowStyle('classic')
+      expect(createSettings(storage).windowStyle()).toBe('classic')
+      expect(readSettings(memory('{"windowStyle":"otra"}')).windowStyle).toBe('agents')
+      dispose()
+    }))
+
+  it('los valores de partida mandan solo sobre lo que no se guardó', () => {
+    const defaults = { ...DEFAULT_SETTINGS, windowStyle: 'classic' } as const
+    expect(readSettings(memory('{"detailsOpen":false}'), defaults)).toEqual({
+      ...defaults,
+      detailsOpen: false,
+    })
+    expect(readSettings(memory('{"windowStyle":"agents"}'), defaults).windowStyle).toBe('agents')
+  })
+
+  it('la imagen de un proveedor se guarda, se recupera y se quita', () =>
+    createRoot((dispose) => {
+      const storage = memory()
+      const a = createSettings(storage)
+      expect(a.setProviderIcon('claude', PNG)).toBe(true)
+      expect(createSettings(storage).providerIcon('claude')).toBe(PNG)
+      expect(a.setProviderIcon('claude', undefined)).toBe(true)
+      expect(a.providerIcon('claude')).toBeUndefined()
+      expect(createSettings(storage).providerIcon('claude')).toBeUndefined()
+      dispose()
+    }))
+
+  it('rechaza imágenes que no son un PNG incrustado y nombres hostiles', () =>
+    createRoot((dispose) => {
+      const s = createSettings(memory())
+      for (const bad of [
+        '',
+        'https://ejemplo.test/a.png',
+        'javascript:alert(1)',
+        'data:image/svg+xml;base64,PHN2Zz4=',
+        'data:text/html;base64,PGI+',
+        `${PNG}" onerror="x`,
+        `data:image/png;base64,${'A'.repeat(MAX_ICON_CHARS)}`,
+      ])
+        expect(s.setProviderIcon('claude', bad), bad.slice(0, 40)).toBe(false)
+      for (const id of ['', '__proto__', 'Claude', '../x', 'a'.repeat(40)])
+        expect(s.setProviderIcon(id, PNG), id).toBe(false)
+      expect(s.providerIcon('__proto__')).toBeUndefined()
+      expect(s.providerIcon('constructor')).toBeUndefined()
+      dispose()
+    }))
+
+  it('al leer descarta las imágenes inválidas y pone un tope a cuántas guarda', () => {
+    const many = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`p${i}`, PNG]))
+    const read = (providerIcons: unknown) =>
+      readSettings(memory(JSON.stringify({ providerIcons }))).providerIcons
+    expect(read({ claude: PNG, codex: 'http://x', MALO: PNG, gemini: 7 })).toEqual({ claude: PNG })
+    expect(Object.keys(read(many))).toHaveLength(32)
+    for (const junk of [null, 'x', 7, [PNG]]) expect(read(junk)).toEqual({})
+  })
+})
+
 describe('settings (adversarial y propiedades)', () => {
   it('basura guardada cae a los valores por omisión', () => {
     for (const raw of [
@@ -118,19 +176,14 @@ describe('settings (adversarial y propiedades)', () => {
       '{"notifications":"yes"}',
       '{"notifications":1}',
     ]) {
-      expect(readSettings(memory(raw))).toEqual({
-        notifications: false,
-        companionHidden: false,
-        sidebarCollapsed: false,
-      })
+      expect(readSettings(memory(raw))).toEqual(DEFAULT_SETTINGS)
     }
   })
 
   it('ignora campos desconocidos y prototipos hostiles', () => {
     expect(readSettings(memory('{"notifications":true,"__proto__":{"x":1},"otro":1}'))).toEqual({
+      ...DEFAULT_SETTINGS,
       notifications: true,
-      companionHidden: false,
-      sidebarCollapsed: false,
     })
   })
 
