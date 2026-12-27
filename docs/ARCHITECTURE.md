@@ -1765,7 +1765,7 @@ lista). Tiene dos vistas:
   pintan con el **mismo `BlockView` del panel de agente** (Markdown seguro, diffs, acciones plegables), pero con un modelo de solo lectura
   (`createReadOnlyModel`): la sesión figura como cerrada, así que un permiso o una pregunta que quedó pendiente sale desactivado, no hay
   redactor y nada llama a `agent.send` ni a `agent.respond`. Los enlaces a archivos del texto usan el entorno Markdown de la F4.2 con la carpeta de
-  la sesión: abren el visor (`actions.openInViewerHere`, desde el panel con foco) y cierran la ventana; no hay `loadImage`, así que ninguna imagen se
+  la sesión: abren el visor (`window.openFile`, desde el panel con foco de la zona principal) y cierran la ventana; no hay `loadImage`, así que ninguna imagen se
   carga (ni local ni remota).
 
 **Decisión: la búsqueda es del cliente.** Filtra, sin mayúsculas ni acentos, por título, nombre y carpeta **sobre lo ya cargado**; la ventana
@@ -2746,6 +2746,34 @@ propiedades (fast-check: `decodeBase64`, `mergeState`, `resolveAsset`, geometrí
 expulsiones no queda ninguna URL viva). E2E con el daemon real y el paquete de prueba del testkit (`e2e/companion.spec.ts`): sin mascota por omisión,
 elegir y que sobreviva a recargar, estados reales del agente (`lento`, `permiso`), que no tape nada, ocultar, paquete borrado y paquete no válido.
 Capturas: `docs/capturas/f5-*.png` (`NEXO_CAPTURAS=1 pnpm e2e -g capturas`); la app solo tiene tema oscuro, así que no hay variante clara.
+
+## Ventana de agentes (rediseño, fase 1)
+
+La interfaz tiene dos estilos de ventana, elegidos en Ajustes (`windowStyle`, preferencia local): **`agents`**, por omisión, donde lo principal son los
+agentes y la terminal es un apartado secundario, y **`classic`**, la de siempre. Solo cambia `apps/web`: ni el protocolo ni el daemon saben que existen, y
+una pestaña sigue siendo una pestaña. La clásica se retira cuando la nueva cubra el trabajo diario.
+
+- **Reglas puras, sin interfaz.** `attention/urgency.ts` es la única lista de urgencia (necesita respuesta, error, terminado sin ver, trabajando, en reposo) y la usan
+  el salto al siguiente panel, los avisos, la lista y el tablero. `roster/describe.ts` resume a un agente en una línea (título, qué hace, archivos cambiados),
+  `window/columns.ts` reparte el tablero, `window/goto.ts` busca y `window/tabs.ts` dice en qué zona va una pestaña.
+- **`roster/model.ts`** junta el árbol de paneles, la atención que ve el usuario y el documento de cada sesión (`AgentPaneModel`); no guarda nada propio. La lista trabaja
+  con ids y cada fila lee lo suyo, así un agente que escribe solo repinta su fila.
+- **`window/model.ts`** decide qué se ve y dónde: una pestaña con solo terminales va al cajón inferior; con un agente o un visor, a la zona principal. Pestañas, atajos y
+  avisos le preguntan (`tabsIn`, `currentTab`, `reveal`) y no distinguen estilos por su cuenta. El daemon guarda una sola pestaña activa por espacio: la última de
+  cada zona se recuerda aquí. Los atajos van a la zona que tiene el teclado, y a ninguna si lo que se ve es el tablero.
+- **Vistas:** `AgentSidebar` (agentes por urgencia, espacios, límites y accesos), `Board` (columnas: te necesita, trabajando, terminado, en reposo; filtros por espacio y
+  proveedor), `TerminalDrawer` (ocultarlo no cierra nada), `DetailsPanel` (plan, archivos cambiados y sesión) y `GoToDialog` (combobox con agentes, espacios y acciones).
+  En estrecho (< 760 px) la lista es la pantalla de inicio, a ventana completa, y el agente más urgente se responde sin abrirlo.
+- **Responder fuera de la conversación:** la tarjeta del tablero monta el mismo bloque de permiso o pregunta del panel (`agent/PendingCard.tsx`), con todo el detalle y todas las opciones, y
+  responde a ese `blockId`. Va con clave: si el pendiente cambia, se monta de nuevo y un clic tardío no contesta al siguiente.
+- **Imagen de cada proveedor.** Nexo no incluye logos de terceros: el usuario elige una imagen en Ajustes. Entra por el puerto `Rasterize` (`settings/rasterize.ts`; el
+  navegador la carga en un `<img>`, que no ejecuta scripts, y guarda solo el PNG de 64 px redibujado, nunca el archivo) y se valida al guardar y al leer
+  (`data:image/png` en base64, con topes de tamaño y de número). Sin imagen se muestra solo el nombre.
+- **Atajos nuevos:** `Ctrl+K` (fuera de una terminal, donde es de la shell) o `Alt+Shift+K` abre «Ir a»; `Alt+Shift+B`, el tablero; `Ctrl+Ñ` o ``Ctrl+` ``, la terminal.
+
+Pruebas: unitarias, de propiedades y adversariales junto a cada módulo (`window/window*.test.tsx` monta la ventana entera con varios agentes) y
+`e2e/ventana-agentes.spec.ts` (siete pantallas a cinco tamaños, con contraste alto, axe y una jornada con el daemon real). Las demás especificaciones siguen
+probando la ventana clásica (`prepare(page, 'classic')`).
 
 ## Pulido visual y responsive (F5.4)
 

@@ -5,8 +5,8 @@ Reglas de diseño que la interfaz cumple y que se comprueban solas. Complementa 
 ## Iconos
 
 El componente `Icon` (`apps/web/src/ui/Icon.tsx`) pinta SVG en línea: `viewBox="0 0 24 24"`, `fill="none"`,
-`stroke="currentColor"`, trazo de **1,75** con extremos y uniones redondeados. Solo `stop`, `circle-half` y `ellipsis`
-llevan formas rellenas (siempre `currentColor`). Nunca se pone `width`/`height` en el SVG: el tamaño sale de una clase.
+`stroke="currentColor"`, trazo de **1,75** con extremos y uniones redondeados. Solo `stop`, `circle-half`,
+`ellipsis` y los estados `state-needs-input` y `state-done` llevan formas rellenas (siempre `currentColor`). Nunca se pone `width`/`height` en el SVG: el tamaño sale de una clase.
 
 | Token       | Clase     |  px | Uso                                                                                                                       |
 | ----------- | --------- | --: | ------------------------------------------------------------------------------------------------------------------------- |
@@ -24,6 +24,21 @@ Reglas:
 - Todo botón que solo tiene icono lleva `aria-label` y `title`. Los iconos son `aria-hidden`.
 - Si hace falta un icono nuevo: coordenadas dentro de 24, a ser posible enteras (o múltiplos de 1,5, que a 16 px caen en
   la rejilla), y registrarlo en `ICONS` (el registro lo valida `Icon.design.test.tsx`).
+
+### Estados de un agente
+
+Cada estado tiene su silueta, además de su color (`AttentionDot`): se distinguen en blanco y negro y con contraste alto.
+
+| Estado                | Icono               | Forma                                   |
+| --------------------- | ------------------- | --------------------------------------- |
+| Necesita tu respuesta | `state-needs-input` | Rombo macizo con un signo de admiración |
+| Con error             | `state-error`       | Octógono con un aspa                    |
+| Terminado, sin ver    | `state-done`        | Círculo macizo con una marca            |
+| Trabajando            | `state-working`     | Dos arcos abiertos                      |
+| En reposo             | `state-idle`        | Círculo vacío                           |
+
+Los proveedores se distinguen por su nombre y, si el usuario la eligió en Ajustes, por su imagen (`ProviderMark`). El
+repositorio y los instaladores no incluyen logos de terceros.
 
 ## Alineación y espaciado
 
