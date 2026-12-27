@@ -1,6 +1,6 @@
 import { createRoot } from 'solid-js'
 import { describe, expect, it } from 'vitest'
-import { createSettings, SETTINGS_KEY } from '../state/settings.ts'
+import { createSettings, DEFAULT_SETTINGS, SETTINGS_KEY } from '../state/settings.ts'
 import { FakeNotifier } from './fake-notifier.ts'
 import { createNotifications } from './notifications.ts'
 import type { Notifier } from './notifier.ts'
@@ -31,9 +31,8 @@ describe('createNotifications', () => {
       expect(n.state()).toBe('on')
       expect(n.enabled()).toBe(true)
       expect(JSON.parse(data.get(SETTINGS_KEY) as string)).toEqual({
+        ...DEFAULT_SETTINGS,
         notifications: true,
-        companionHidden: false,
-        sidebarCollapsed: false,
       })
       await n.toggle()
       expect(n.state()).toBe('off')

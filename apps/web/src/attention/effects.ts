@@ -2,7 +2,6 @@ import type { PaneId } from '@nexo/contracts'
 import { createEffect, on, onCleanup, onMount } from 'solid-js'
 import type { AppModel } from '../app/model.tsx'
 import { es, format } from '../i18n/es.ts'
-import { activeTabOf, findWorkspace } from '../state/store.ts'
 import { NotificationCoordinator, type PaneSignal } from './coordinator.ts'
 import { type FocusDocument, type FocusTarget, trackWindowFocus } from './focus.ts'
 
@@ -19,7 +18,7 @@ export function useAttentionEffects(
   model: AppModel,
   env: AttentionEnv = { win: window, doc: document },
 ): void {
-  const { store, ui, actions, attention, notifications } = model
+  const { store, ui, attention, notifications } = model
 
   onMount(() => {
     onCleanup(trackWindowFocus(env.win, env.doc, ui.setWindowFocused))
@@ -28,10 +27,10 @@ export function useAttentionEffects(
   // El `done` se da por visto al enfocar el panel con la ventana a la vista (decisión del cliente, no del servidor).
   createEffect(() => {
     if (!ui.windowFocused()) return
-    const workspace = findWorkspace(store.state, actions.currentWorkspaceId())
-    const tab = activeTabOf(workspace)
-    const focused = tab?.panes.find((p) => p.id === tab.focusedPaneId)
-    if (focused?.attention === 'done') attention.markSeen(focused.id)
+    for (const tab of model.window.visibleTabs()) {
+      const focused = tab.panes.find((p) => p.id === tab.focusedPaneId)
+      if (focused?.attention === 'done') attention.markSeen(focused.id)
+    }
   })
   // Y se olvida al salir de `done`, para que el siguiente sí se muestre.
   createEffect(() => attention.forgetSeen())
@@ -48,7 +47,7 @@ export function useAttentionEffects(
     notifier: notifications.notifier,
     enabled: notifications.enabled,
     windowFocused: ui.windowFocused,
-    reveal: (paneId) => void actions.revealPane(paneId as PaneId),
+    reveal: (paneId) => void model.window.reveal(paneId as PaneId),
     now: () => Date.now(),
     setTimer: (cb, ms) => setTimeout(cb, ms),
     clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
