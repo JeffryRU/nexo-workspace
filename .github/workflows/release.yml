@@ -101,7 +101,8 @@ jobs:
           name: instaladores-${{ matrix.platform }}
           path: dist/installers
           if-no-files-found: error
-          retention-days: 14
+          # Pesan unos 250 MB por ejecución y un repositorio privado tiene cuota de almacenamiento.
+          retention-days: 3
 
   # Solo con una etiqueta `v*`: borrador de release con los instaladores y SHA256SUMS. Nunca se publica solo.
   draft-release:

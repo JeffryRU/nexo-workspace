@@ -2323,7 +2323,8 @@ Guía de usuario en [docs/instalacion.md](instalacion.md). Sobre el paquete de F
 - **Configuración** (`apps/desktop/src-tauri/tauri.bundle.conf.json`, mezclada con `tauri.conf.json`): `bundle.active`, iconos, categoría
   (`DeveloperTool`), editor, descripciones, el recurso `resources/nexo/` -> `nexo/`, NSIS por usuario (`installMode: currentUser`, sin
   administrador, español e inglés) y `.deb` (`section: devel`). `targets: all`; el CI elige con `--bundles` (Linux `deb,appimage`; Windows `nsis,msi`).
-  Licencia de Nexo: Apache-2.0 (`LICENSE`, `package.json`, `Cargo.toml` y `bundle.license`).
+  Nexo es privado, con todos los derechos reservados (`LICENSE`; `UNLICENSED` en `package.json` y `LicenseRef-Proprietary` en `Cargo.toml` y
+  `bundle.license`).
 - **Dónde caen los recursos** (comprobado con instaladores reales en el CI): `.deb` `/usr/lib/Nexo Workspace/nexo` con el ejecutable en
   `/usr/bin`; AppImage `usr/lib/Nexo Workspace/nexo` dentro de la imagen; NSIS `<carpeta>\nexo` junto al `.exe`. En los tres, `resource_dir()` es la carpeta
   que contiene `nexo/`, que es lo que asume `launcher.rs`. `node` y `bin/nexo` conservan el bit de ejecución en `.deb` y AppImage.
@@ -2376,6 +2377,7 @@ la app de escritorio solo relanza; la web informa y pide confirmación.
 - **Origen**: `GET https://api.github.com/repos/<repo>/releases/latest`, con `<repo>` = `JeffryRU/nexo-workspace` o `NEXO_UPDATE_REPO`
   (`owner/nombre`, validado con `UpdateRepo`). La etiqueta debe ser `v<versión>` (SemVer); solo cuenta si es **mayor** que `DAEMON_VERSION`
   (precedencia SemVer, `compareVersions`). Sin token ni datos del usuario: `User-Agent: nexo-workspace/<versión>`.
+  Por eso con el repositorio **privado** no hay actualizaciones automáticas: GitHub responde 404 y se trata como «sin releases».
 - **Activación**: `NEXO_UPDATE_CHECK` (`0`/`false` apaga, `1`/`true` fuerza). Por omisión solo el daemon **empaquetado** busca; en desarrollo
   queda apagado y `update.check` responde `enabled: false` sin salir a la red. Primera búsqueda a los 60 s del arranque y luego cada 6 h;
   `update.check` usa una caché de 10 min salvo con `refresh: true`, y las búsquedas simultáneas comparten una sola petición.

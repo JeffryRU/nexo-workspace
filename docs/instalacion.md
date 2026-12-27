@@ -19,6 +19,12 @@ instalar Node, pnpm ni clonar el repositorio. Los instaladores salen del workflo
 - Los proveedores de agentes se instalan aparte, cada uno a su manera (ver [Proveedores](#proveedores-y-sus-sesiones)).
   Sin ninguno, Nexo funciona igual como espacio de terminales.
 
+## Conseguir el instalador
+
+Con el repositorio privado, la página de releases solo la ven el titular y los colaboradores, con su sesión de GitHub iniciada. En un
+repositorio personal privado, un colaborador recibe también permiso de escritura sobre el código. Para dar Nexo a alguien sin ese
+acceso, pásale el instalador y `SHA256SUMS` directamente.
+
 ## Verificar la descarga
 
 Cada release publica `SHA256SUMS` junto a los instaladores. Descarga ambos a la misma carpeta y comprueba:
@@ -77,6 +83,9 @@ internet, así que verifica antes la suma. Si tu sistema no tiene FUSE 2, extrae
 ## Actualizar
 
 ### Automáticamente
+
+**Solo funciona si las releases son públicas.** La app consulta GitHub sin credenciales; con el repositorio privado GitHub responde
+404, igual que si no hubiera releases, y la app no avisa de versiones nuevas. En ese caso actualiza [a mano](#a-mano).
 
 La app busca versiones nuevas en las **releases publicadas** de GitHub (un minuto después de arrancar y luego cada 6 horas). Si
 hay una, aparece **«Actualización disponible vX.Y.Z»** en la barra de estado; al pulsarlo ves las novedades y, según cómo la
@@ -160,7 +169,7 @@ Si arrancas Nexo desde el menú y no desde una terminal, tu `PATH` puede ser má
 
 ## Licencias
 
-Nexo se distribuye con la licencia Apache 2.0. En `<instalación>/nexo` están `LICENSE`, `THIRD-PARTY-NOTICES.txt` (dependencias de npm y de Rust), `NOTICE` (iconos) y `node/LICENSE` (Node.js).
+Nexo es software privado con todos los derechos reservados: solo pueden usarlo su titular y quien este autorice. En `<instalación>/nexo` están `LICENSE`, `THIRD-PARTY-NOTICES.txt` (dependencias de npm y de Rust), `NOTICE` (iconos) y `node/LICENSE` (Node.js).
 
 ## Mascota de ejemplo (opcional)
 
