@@ -166,7 +166,9 @@ subcarpeta es el `id`):
 | Windows | `%LOCALAPPDATA%\Nexo\companions\<id>\`            |
 | Linux   | `<directorio de estado de Nexo>/companions/<id>/` |
 
-`NEXO_STATE_DIR` cambia el directorio de datos. No hace falta reiniciar: el daemon vuelve a leer la carpeta al listar.
+`NEXO_STATE_DIR` cambia el directorio de datos. La ruta exacta de tu instalación la enseña la ventana «Mascota» mientras no hay
+ninguna (con un botón para copiarla) y también `nexo companion list`. No hace falta reiniciar: el daemon vuelve a leer la carpeta al
+listar.
 
 ### Probarla
 

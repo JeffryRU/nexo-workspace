@@ -29,6 +29,7 @@ const FIXED_KEYS = [
   ['agent.pending', ['Alt+Shift+ArrowDown', 'Alt+Shift+ArrowUp']],
   ['agent.interrupt', ['Escape']],
   ['rename', ['F2']],
+  ['close', ['Delete']],
   ['viewer.back', ['Alt+ArrowLeft']],
 ] as const
 

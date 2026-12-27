@@ -59,6 +59,21 @@ describe('CompanionService', () => {
     expect((await service.list()).selected).toBeNull()
   })
 
+  it('list dice la carpeta de los paquetes si se la dieron (y no la inventa si no)', async () => {
+    const { service } = await rig()
+    expect(await service.list()).not.toHaveProperty('dir')
+    const { port, store, bus, clock } = await rig()
+    const withDir = new CompanionService({
+      port,
+      store,
+      bus,
+      clock,
+      dir: '/home/ana/.local/state/nexo/companions',
+    })
+    expect((await withDir.list()).dir).toBe('/home/ana/.local/state/nexo/companions')
+    withDir.close()
+  })
+
   it('list, get y asset sirven el paquete', async () => {
     const { service } = await rig()
     const list = await service.list()

@@ -300,3 +300,36 @@ export class FakeXterm implements XtermHandle {
     this.#onResize({ cols, rows })
   }
 }
+
+/**
+ * `tab.close` y `workspace.close` en el falso como en el daemon real: avisan del cierre (`layout.changed` y
+ * `workspace.changed`) antes de responder. Trabaja sobre su propia copia del estado inicial del cliente.
+ */
+export function closesLikeDaemon(client: FakeClient, firstSeq = 100) {
+  let seq = firstSeq
+  let workspaces = structuredClone(client.snapshot.workspaces)
+  client.handlers.set('tab.close', (params) => {
+    const { tabId } = params as { tabId: string }
+    const workspace = workspaces.find((w) => w.tabs.some((t) => t.id === tabId))
+    if (workspace === undefined) throw Object.assign(new Error('no existe'), { code: 'NOT_FOUND' })
+    workspace.tabs = workspace.tabs.filter((t) => t.id !== tabId)
+    const next = workspace.tabs[0]?.id
+    if (next === undefined) delete workspace.activeTabId
+    else workspace.activeTabId = next
+    client.emit(
+      'layout.changed',
+      { workspaceId: workspace.id, tabId, layout: null, focusedPaneId: null, panes: [] },
+      ++seq,
+    )
+    client.emit('workspace.changed', { workspace: summaryOf(workspace) }, ++seq)
+    return {}
+  })
+  client.handlers.set('workspace.close', (params) => {
+    const { workspaceId } = params as { workspaceId: string }
+    if (!workspaces.some((w) => w.id === workspaceId))
+      throw Object.assign(new Error('no existe'), { code: 'NOT_FOUND' })
+    workspaces = workspaces.filter((w) => w.id !== workspaceId)
+    client.emit('workspace.changed', { workspaceId, removed: true }, ++seq)
+    return {}
+  })
+}

@@ -16,6 +16,18 @@ describe('ajustes en caliente (adversarial)', () => {
     expect(dialog?.textContent).toContain('<img src=x onerror=alert(1)>')
   })
 
+  it('el sistema nunca se nombra con un id crudo: tampoco al cambiar en vivo ni si es desconocido', async () => {
+    const h = await mountSettings({ settings: { platform: 'darwin' } })
+    await openSettings(h)
+    const current = () =>
+      dialogOf(h)?.querySelector('[data-testid="settings-current"]')?.textContent
+    expect(current()).toContain('la de tu sistema (macOS)')
+    h.client.emit('settings.changed', view({ platform: 'other' }))
+    await settle(4)
+    expect(current()).toContain('la de tu sistema')
+    expect(current()).not.toMatch(/\(|other|darwin|win32|linux/)
+  })
+
   it('un error del daemon al guardar se anuncia y no cambia nada', async () => {
     const h = await mountSettings()
     await openSettings(h)

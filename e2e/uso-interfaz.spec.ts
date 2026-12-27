@@ -109,6 +109,43 @@ test.describe('uso de la interfaz', () => {
     await expect(app.locator('.agent-panel')).toHaveCount(0)
   })
 
+  test('tras un clic, Supr pregunta antes de cerrar una pestaña o un espacio con terminales', async ({
+    stack,
+    app,
+  }) => {
+    for (const name of ['uno', 'dos', 'tres']) await stack.newTab(name, ECHO_SCRIPT)
+    await app.goto(stack.url())
+    const tabs = app.getByRole('tab')
+    await expect(tabs).toHaveCount(3)
+    // El clic deja el foco en la pestaña o en el nombre del espacio: una pulsación suelta no se lleva las terminales.
+    const cases = [
+      [app.getByRole('tab', { name: 'dos' }), 'Cerrar la pestaña'],
+      [app.locator('.ws-name').first(), 'Cerrar el espacio'],
+    ] as const
+    for (const [target, title] of cases) {
+      await target.click()
+      await app.keyboard.press('Delete')
+      const question = app.getByRole('dialog', { name: title })
+      await expect(question.getByRole('button', { name: 'Cancelar' })).toBeFocused()
+      await app.keyboard.press('Escape')
+      await expect(question).toHaveCount(0)
+      await expect(target).toBeFocused()
+      await expect(tabs).toHaveCount(3)
+    }
+
+    // Al aceptar se cierra y el foco sigue en la lista, aunque el panel que queda a la vista lo tome solo.
+    await app.getByRole('tab', { name: 'dos' }).click()
+    await app.keyboard.press('Delete')
+    await app.getByRole('button', { name: 'Cerrar de todos modos' }).click()
+    await expect(tabs).toHaveCount(2)
+    await expect(app.locator('button[role="tab"][aria-selected="true"]')).toBeFocused()
+    await app.locator('.ws-name').first().click()
+    await app.keyboard.press('Delete')
+    await app.getByRole('button', { name: 'Cerrar de todos modos' }).click()
+    await expect(app.locator('.ws-name')).toHaveCount(0)
+    await expect(app.getByRole('button', { name: 'Nuevo espacio' })).toBeFocused()
+  })
+
   test('«Atrás» del visor vuelve al archivo anterior con el botón y con Alt+←', async ({
     stack,
     app,

@@ -121,6 +121,26 @@ describe('registro de métodos y eventos', () => {
     expect(COMPANION_STATES).toEqual(['idle', 'thinking', 'waiting', 'busy', 'done', 'error'])
   })
 
+  it('list puede decir la carpeta de los paquetes: solo una ruta absoluta y sin controles', () => {
+    const r = companionMethods['companion.list'].result
+    const base = { companions: [], invalid: [], selected: null }
+    expect(r.safeParse(base).success).toBe(true)
+    for (const dir of [
+      '/home/ana/.local/state/nexo/companions',
+      'C:\\Users\\Ana\\Nexo\\companions',
+    ])
+      expect(r.safeParse({ ...base, dir }).success, dir).toBe(true)
+    for (const dir of [
+      '',
+      'companions',
+      '../x',
+      '/a\u001b[31m',
+      '/a\nb',
+      `/${'a'.repeat(LIMITS.maxPathLength)}`,
+    ])
+      expect(r.safeParse({ ...base, dir }).success, JSON.stringify(dir)).toBe(false)
+  })
+
   it('select admite id o null y rechaza claves de más', () => {
     const p = companionMethods['companion.select'].params
     expect(p.safeParse({ id: null }).success).toBe(true)

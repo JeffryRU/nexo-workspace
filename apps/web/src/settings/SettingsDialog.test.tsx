@@ -1,6 +1,7 @@
 import { fireEvent } from '@solidjs/testing-library'
 import { describe, expect, it } from 'vitest'
 import { settle } from '../agent/test-helpers.ts'
+import { systemSourceText } from './SettingsDialog.tsx'
 import { dialogOf, mountSettings, openSettings, view } from './test-helpers.ts'
 
 const text = (el: Element | null | undefined) => el?.textContent ?? ''
@@ -10,6 +11,29 @@ const button = (h: Awaited<ReturnType<typeof mountSettings>>, label: string) =>
   [...(dialogOf(h)?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(
     (b) => text(b) === label,
   ) as HTMLButtonElement
+
+describe('origen de la carpeta predeterminada', () => {
+  it('nombra el sistema como lo conoce una persona, no por su id de Node', () => {
+    expect(systemSourceText('linux')).toBe('la de tu sistema (Linux)')
+    expect(systemSourceText('win32')).toBe('la de tu sistema (Windows)')
+    expect(systemSourceText('darwin')).toBe('la de tu sistema (macOS)')
+    expect(systemSourceText('other')).toBe('la de tu sistema')
+  })
+
+  it('en el diálogo, Windows sale como «Windows» y no como «win32»', async () => {
+    const h = await mountSettings({
+      settings: {
+        platform: 'win32',
+        defaultCwd: 'C:\\Users\\Ana',
+        systemDefaultCwd: 'C:\\Users\\Ana',
+      },
+    })
+    await openSettings(h)
+    const current = text(dialogOf(h)?.querySelector('[data-testid="settings-current"]'))
+    expect(current).toContain('la de tu sistema (Windows)')
+    expect(current).not.toContain('win32')
+  })
+})
 
 describe('ajustes en caliente', () => {
   it('el campo de carpeta del redactor muestra la carpeta predeterminada efectiva', async () => {
@@ -52,7 +76,7 @@ describe('ajustes en caliente', () => {
     expect(dialog?.getAttribute('role')).toBe('dialog')
     expect(dialog?.getAttribute('aria-label')).toBe('Ajustes')
     expect(text(dialog?.querySelector('[data-testid="settings-current"]'))).toContain(
-      'Ahora: /home/ana · la de tu sistema (linux)',
+      'Ahora: /home/ana · la de tu sistema (Linux)',
     )
     expect(input(h).value).toBe('/home/ana')
     expect(text(dialog?.querySelector('[data-testid="settings-credentials"]'))).toContain(

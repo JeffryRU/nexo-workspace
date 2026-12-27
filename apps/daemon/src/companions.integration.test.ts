@@ -58,7 +58,13 @@ describe('companion.* en el daemon', () => {
     const daemon = await startTestDaemon({ companionTiming: FAST })
     daemons.push(daemon)
     const { api } = await connect(daemon)
-    expect(await api.list()).toEqual({ companions: [], invalid: [], selected: null })
+    // Dice dónde copiar un paquete: la carpeta real, aunque aún no exista.
+    expect(await api.list()).toEqual({
+      companions: [],
+      invalid: [],
+      selected: null,
+      dir: join(daemon.stateDir, 'companions'),
+    })
     expect(await api.state()).toMatchObject({ state: 'idle', selected: null })
   })
 
