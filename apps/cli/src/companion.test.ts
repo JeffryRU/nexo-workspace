@@ -61,7 +61,24 @@ describe('nexo companion', () => {
     }))
     expect(await runCli(['companion', 'list'], env.deps)).toBe(0)
     expect(env.cap.out).toContain('sin mascota')
-    expect(env.cap.out).toContain('no hay paquetes')
+    expect(env.cap.out).toContain('no hay paquetes en <estado>/companions')
+  })
+
+  it('list dice la carpeta real de los paquetes cuando el daemon la da', async () => {
+    const env = makeEnv()
+    const dir = '/home/ana/.local/state/nexo/companions'
+    env.client.handlers.set('companion.list', () => ({
+      companions: [],
+      invalid: [],
+      selected: null,
+      dir,
+    }))
+    expect(await runCli(['companion', 'list'], env.deps)).toBe(0)
+    expect(env.cap.out).toContain(`no hay paquetes en ${dir}`)
+    const full = makeEnv()
+    full.client.handlers.set('companion.list', () => ({ ...list(), dir }))
+    expect(await runCli(['companion', 'list'], full.deps)).toBe(0)
+    expect(full.cap.out).toContain(`carpeta: ${dir}`)
   })
 
   it('--json: la salida cumple su esquema, también con la opción antes del subcomando', async () => {

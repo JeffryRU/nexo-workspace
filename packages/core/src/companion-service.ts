@@ -1,9 +1,10 @@
-import type {
-  Attention,
-  CompanionId,
-  CompanionStateView,
-  MethodParams,
-  MethodResult,
+import {
+  AbsolutePath,
+  type Attention,
+  type CompanionId,
+  type CompanionStateView,
+  type MethodParams,
+  type MethodResult,
 } from '@nexo/contracts'
 import { base64Encode, companionTarget } from './companion-rules.ts'
 import { CompanionStateMachine, type CompanionTiming } from './companion-state.ts'
@@ -23,6 +24,11 @@ export type CompanionServiceDeps = {
   clock: ClockPort
   logger?: LoggerPort
   timing?: CompanionTiming
+  /**
+   * Carpeta de los paquetes, para decírsela al usuario en `companion.list` (la interfaz la enseña cuando no hay
+   * ninguna mascota). Solo se publica si es una ruta absoluta válida.
+   */
+  dir?: string
 }
 
 function toDomain(error: unknown): DomainError {
@@ -49,6 +55,7 @@ function toDomain(error: unknown): DomainError {
  */
 export class CompanionService {
   readonly #deps: CompanionServiceDeps
+  readonly #dir: AbsolutePath | undefined
   readonly #machine: CompanionStateMachine
   readonly #sessions = new Map<string, Attention>()
   readonly #off: Unsubscribe
@@ -59,6 +66,8 @@ export class CompanionService {
 
   constructor(deps: CompanionServiceDeps) {
     this.#deps = deps
+    const dir = AbsolutePath.safeParse(deps.dir)
+    this.#dir = dir.success ? dir.data : undefined
     this.#machine = new CompanionStateMachine({
       clock: deps.clock,
       ...(deps.timing === undefined ? {} : { timing: deps.timing }),
@@ -86,7 +95,12 @@ export class CompanionService {
     await this.#ready
     try {
       const { companions, invalid } = await this.#deps.port.list()
-      return { companions, invalid, selected: this.#selected }
+      return {
+        companions,
+        invalid,
+        selected: this.#selected,
+        ...(this.#dir === undefined ? {} : { dir: this.#dir }),
+      }
     } catch (error) {
       throw toDomain(error)
     }

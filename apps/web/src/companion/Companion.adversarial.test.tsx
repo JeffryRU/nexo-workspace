@@ -1,6 +1,6 @@
 import { fireEvent } from '@solidjs/testing-library'
 import * as fc from 'fast-check'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { settle } from '../agent/test-helpers.ts'
 import { CompanionAssetCache } from './cache.ts'
 import { fakeSource, mkPackage, mountCompanion, stubObjectUrls } from './test-helpers.ts'
@@ -9,7 +9,10 @@ let urls: ReturnType<typeof stubObjectUrls>
 beforeEach(() => {
   urls = stubObjectUrls()
 })
-afterEach(() => urls.restore())
+afterEach(() => {
+  urls.restore()
+  vi.unstubAllGlobals()
+})
 
 const SINCE = 1_700_000_000_000
 
@@ -131,6 +134,42 @@ describe('mascota (adversarial): carreras', () => {
     g.open() // la consulta vieja ("sin mascota") llega tarde
     await settle(15)
     expect(h.dock()?.dataset.companion).toBe('tiny')
+  })
+})
+
+describe('mascota (adversarial): carpeta de paquetes', () => {
+  it('sin portapapeles o si lo rechaza, la ruta queda seleccionada y se dice', async () => {
+    const dir = '/home/ana/.local/state/nexo/companions'
+    for (const clipboard of [
+      undefined,
+      {
+        writeText: async () => {
+          throw new Error('denegado')
+        },
+      },
+    ]) {
+      vi.stubGlobal('navigator', { ...navigator, clipboard })
+      const h = await mountCompanion({ packages: {}, selected: null, dir })
+      await h.open()
+      fireEvent.click(h.getByRole('button', { name: 'Copiar la ruta' }))
+      await settle()
+      expect(h.container.querySelector('.companion-folder [role="status"]')?.textContent).toContain(
+        'No se pudo copiar',
+      )
+      expect(globalThis.getSelection()?.toString()).toBe(dir)
+      h.unmount()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('una ruta con marcado o enorme se pinta como texto y no rompe', async () => {
+    const dir = `/tmp/<img src=x onerror=alert(1)>/${'carpeta-'.repeat(400)}companions`
+    const h = await mountCompanion({ packages: {}, selected: null, dir })
+    await h.open()
+    const path = h.container.querySelector('.companion-folder-path') as HTMLElement
+    expect(path.textContent).toBe(dir)
+    expect(path.querySelector('img')).toBeNull()
+    expect(h.container.querySelector('.companion-dialog img')).toBeNull()
   })
 })
 

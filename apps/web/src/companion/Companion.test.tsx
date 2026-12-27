@@ -43,6 +43,55 @@ describe('mascota: sin mascota', () => {
   })
 })
 
+describe('mascota: ninguna instalada', () => {
+  const DIR = '/home/ana/.local/state/nexo/companions'
+
+  it('enseña la ruta real de la carpeta, sin remitir a docs ni a un «directorio de datos»', async () => {
+    const h = await mountCompanion({ packages: {}, selected: null, dir: DIR })
+    await h.open()
+    const empty = dialog(h).querySelector('.companion-empty') as HTMLElement
+    expect(empty.textContent).toContain('Aún no hay mascotas')
+    expect(empty.querySelector('.companion-folder-path')?.textContent).toBe(DIR)
+    expect(dialog(h).textContent).not.toMatch(/docs\/mascotas|directorio de datos/)
+  })
+
+  it('«Copiar la ruta» la deja en el portapapeles y lo dice', async () => {
+    const copied: string[] = []
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      clipboard: { writeText: async (text: string) => void copied.push(text) },
+    })
+    const h = await mountCompanion({ packages: {}, selected: null, dir: DIR })
+    await h.open()
+    const button = h.getByRole('button', { name: 'Copiar la ruta' })
+    fireEvent.click(button)
+    await settle()
+    expect(copied).toEqual([DIR])
+    expect(dialog(h).querySelector('.companion-folder [role="status"]')?.textContent).toBe(
+      'Ruta copiada.',
+    )
+  })
+
+  it('el grupo de radios no repite «Mascota» a la vista pero conserva su nombre accesible', async () => {
+    const h = await mountCompanion({ selected: null, dir: DIR })
+    await h.open()
+    const group = h.getByRole('group', { name: 'Elige la mascota' })
+    // `sr-only`: oculta a la vista y fuera de la auditoría de texto cortado de equipos.spec.ts.
+    expect(group.querySelector('legend')?.className).toBe('sr-only')
+    // Con mascotas instaladas no se enseña la carpeta (la lista es lo importante).
+    expect(dialog(h).querySelector('.companion-folder')).toBeNull()
+  })
+
+  it('un daemon que no da la carpeta deja el texto sin ruta ni botón de copiar', async () => {
+    const h = await mountCompanion({ packages: {}, selected: null })
+    await h.open()
+    expect(dialog(h).querySelector('.companion-empty')?.textContent).toContain(
+      'la carpeta «companions» de los datos de Nexo',
+    )
+    expect(h.queryByRole('button', { name: 'Copiar la ruta' })).toBeNull()
+  })
+})
+
 describe('mascota: dibujo', () => {
   it('dibuja la imagen del estado como <img> con una URL de objeto y un nombre accesible', async () => {
     const h = await mountCompanion()

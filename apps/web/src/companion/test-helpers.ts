@@ -132,6 +132,8 @@ export type CompanionHarnessOptions = {
   state?: CompanionStateView['state']
   invalid?: { id: string; reason: string }[]
   stateFails?: boolean
+  /** Carpeta de los paquetes que dice `companion.list` (un daemon antiguo no la da). */
+  dir?: string
   storage?: { getItem(k: string): string | null; setItem(k: string, v: string): void }
 }
 
@@ -160,6 +162,7 @@ export async function mountCompanion(options: CompanionHarnessOptions = {}) {
     })),
     invalid: options.invalid ?? [],
     selected: view.selected,
+    ...(options.dir === undefined ? {} : { dir: options.dir }),
   }))
   client.handlers.set('companion.get', (p) => source.get(p as MethodParams<'companion.get'>))
   client.handlers.set('companion.asset', (p) => source.asset(p as MethodParams<'companion.asset'>))

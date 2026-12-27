@@ -61,10 +61,10 @@ describe('acciones', () => {
     client.handlers.set('workspace.create', () => ({ workspace: mkWorkspace('w9') }))
     await actions.newWorkspace()
     await actions.renameWorkspace(wid('w1'), 'otro')
-    await actions.closeWorkspace(wid('w2'))
+    expect(await actions.closeWorkspace(wid('w2'))).toBe(true)
     await actions.newTab(wid('w1'))
     await actions.renameTab(tid('t1'), 'x')
-    await actions.closeTab(tid('t1'))
+    expect(await actions.closeTab(tid('t1'))).toBe(true)
     await actions.splitPane(pid('p'), 'row')
     await actions.closePane(pid('p'))
     await actions.resizeDivider(tid('t1'), [0], 1, 5)
@@ -139,7 +139,7 @@ describe('acciones', () => {
     client.handlers.set('tab.close', () => {
       throw new Error('no existe')
     })
-    await expect(actions.closeTab(tid('t1'))).resolves.toBeUndefined()
+    await expect(actions.closeTab(tid('t1'))).resolves.toBe(false)
     expect(ui.error()).toContain('no existe')
     ui.dismissError()
     expect(ui.error()).toBeUndefined()
@@ -209,7 +209,7 @@ describe('acciones', () => {
   it('sin cliente (reconectando) las acciones no hacen nada ni fallan', async () => {
     const store = createAppStore()
     const actions = createActions({ client: () => undefined, store, ui: createUiState() })
-    await expect(actions.closeTab(tid('t1'))).resolves.toBeUndefined()
+    await expect(actions.closeTab(tid('t1'))).resolves.toBe(false)
   })
 })
 
