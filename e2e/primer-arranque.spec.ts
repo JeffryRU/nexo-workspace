@@ -8,7 +8,7 @@ import { auditAlignment } from './alineacion.ts'
 import { audit } from './equipos.ts'
 import { FAKE_ACP, FAKE_AGY, FAKE_CODEX } from './providers.ts'
 import { robiPackage } from './robi.ts'
-import { expect, Stack, test, WEB_ORIGIN } from './stack.ts'
+import { expect, prepare, Stack, test, WEB_ORIGIN } from './stack.ts'
 
 /**
  * Primer arranque y estados vacíos (issue #99). Cada estado se monta con un daemon real sin escena (o con la mínima
@@ -28,9 +28,7 @@ const SLEEP = ['--', process.execPath, '-e', 'setInterval(()=>{},1000)']
 async function open(browser: Browser, stack: Stack, size: { width: number; height: number }) {
   const context = await browser.newContext({ viewport: size })
   const app = await context.newPage()
-  await app.addInitScript(() => {
-    globalThis.__NEXO_E2E__ = true
-  })
+  await prepare(app)
   await app.goto(stack.url())
   return { app, context }
 }
@@ -341,8 +339,8 @@ test.describe('primer arranque y estados vacíos (#99)', () => {
       await app.addInitScript(() => {
         const w = globalThis as unknown as { __TAURI__: unknown; __nexoDaemonInfo: () => unknown }
         w.__TAURI__ = { core: { invoke: () => w.__nexoDaemonInfo() } }
-        globalThis.__NEXO_E2E__ = true
       })
+      await prepare(app)
       await stack.killDaemon()
       await app.goto(WEB_ORIGIN)
       const screen = app.locator('main.status-screen')
@@ -374,8 +372,8 @@ test.describe('primer arranque y estados vacíos (#99)', () => {
       await app.addInitScript(() => {
         const w = globalThis as unknown as { __TAURI__: unknown; __nexoDaemonInfo: () => unknown }
         w.__TAURI__ = { core: { invoke: () => w.__nexoDaemonInfo() } }
-        globalThis.__NEXO_E2E__ = true
       })
+      await prepare(app)
       await stack.killDaemon()
       await app.goto(WEB_ORIGIN)
       const screen = app.locator('main.status-screen')
@@ -466,9 +464,7 @@ test.describe('mascota Robi a nivel de píxel (#99)', () => {
       const app = await context.newPage()
       const problems: string[] = []
       try {
-        await app.addInitScript(() => {
-          globalThis.__NEXO_E2E__ = true
-        })
+        await prepare(app)
         await app.goto(stack.url())
         const dock = app.locator('.companion-dock')
         await expect(dock).toBeVisible()
@@ -545,9 +541,7 @@ test.describe('mascota Robi a nivel de píxel (#99)', () => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
     const app = await context.newPage()
     try {
-      await app.addInitScript(() => {
-        globalThis.__NEXO_E2E__ = true
-      })
+      await prepare(app)
       await app.goto(stack.url())
       await expect(app.locator('.companion-dock')).toBeVisible()
       await app.setViewportSize({ width: 1280, height: 500 })

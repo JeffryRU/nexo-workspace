@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test'
 import { auditAlignment, comparePadding, type PaddingMetrics } from './alineacion.ts'
 import { AUDIT_DEFAULTS, audit, type Combo, matrix } from './equipos.ts'
 import { buildScene, narrow, openTab, type Scene, tab, VIEWS } from './escena.ts'
-import { expect, test } from './stack.ts'
+import { expect, prepare, test } from './stack.ts'
 
 /**
  * Auditoría responsive en equipos reales (issue #85). Recorre las vistas y los estados importantes en una matriz
@@ -44,9 +44,7 @@ test.describe('equipos reales: matriz de tamaños, escalado y zoom (#85)', () =>
       deviceScaleFactor: combo.dsf,
     })
     const app = await context.newPage()
-    await app.addInitScript(() => {
-      globalThis.__NEXO_E2E__ = true
-    })
+    await prepare(app)
     const problems: string[] = []
     const padding: Record<string, PaddingMetrics> = {}
     try {
@@ -153,9 +151,7 @@ test.describe('equipos reales: matriz de tamaños, escalado y zoom (#85)', () =>
         deviceScaleFactor: size.dsf,
       })
       const app = await context.newPage()
-      await app.addInitScript(() => {
-        globalThis.__NEXO_E2E__ = true
-      })
+      await prepare(app)
       const measured: Record<string, number> = {}
       try {
         await app.goto(scene.stack.url())
@@ -217,9 +213,7 @@ test.describe('equipos reales: matriz de tamaños, escalado y zoom (#85)', () =>
       deviceScaleFactor: 1.25,
     })
     const app = await context.newPage()
-    await app.addInitScript(() => {
-      globalThis.__NEXO_E2E__ = true
-    })
+    await prepare(app)
     const problems: string[] = []
     try {
       await app.goto(scene.stack.url())

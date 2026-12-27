@@ -184,6 +184,24 @@ declare global {
     | undefined
 }
 
+/**
+ * Prepara una página antes de abrirla: activa los ganchos de prueba y elige el estilo de ventana, salvo que la prueba ya
+ * lo haya cambiado (recargar no lo repone). Por omisión la clásica, que es la que recorren las pruebas anteriores a la
+ * ventana de agentes.
+ */
+export async function prepare(
+  page: Page,
+  windowStyle: 'classic' | 'agents' = 'classic',
+): Promise<void> {
+  await page.addInitScript((style) => {
+    globalThis.__NEXO_E2E__ = true
+    // En `about:blank` no hay almacenamiento y pedirlo lanza.
+    if (location.origin === 'null') return
+    if (localStorage.getItem('nexo.settings') === null)
+      localStorage.setItem('nexo.settings', JSON.stringify({ windowStyle: style }))
+  }, windowStyle)
+}
+
 type Fixtures = { stack: Stack; app: Page }
 
 export const test = base.extend<Fixtures>({
@@ -197,9 +215,7 @@ export const test = base.extend<Fixtures>({
     }
   },
   app: async ({ page }, use) => {
-    await page.addInitScript(() => {
-      globalThis.__NEXO_E2E__ = true
-    })
+    await prepare(page)
     await use(page)
   },
 })
