@@ -1,7 +1,7 @@
 import type { PaneId } from '@nexo/contracts'
 import type { AppModel } from '../app/model.tsx'
 import { type Direction, neighborPane } from '../layout/tree.ts'
-import { activeTabOf, findWorkspace } from '../state/store.ts'
+import { findWorkspace } from '../state/store.ts'
 import { GOTO_ACTIONS, matchShortcut, type ShortcutAction } from './keymap.ts'
 
 const DIRECTIONS: Partial<Record<ShortcutAction, Direction>> = {
@@ -13,21 +13,24 @@ const DIRECTIONS: Partial<Record<ShortcutAction, Direction>> = {
 
 /** Ejecuta la acción de un atajo sobre el estado actual. */
 export function runShortcut(action: ShortcutAction, model: AppModel): void {
-  const { store, ui, actions } = model
+  const { store, ui, actions, window: view } = model
   const state = store.snapshot()
   const workspace = findWorkspace(state, actions.currentWorkspaceId())
-  const tab = activeTabOf(workspace)
+  const tab = view.currentTab()
+  // Los atajos de pestaña recorren las de la zona que tiene el teclado (los agentes o las terminales del cajón).
+  const tabs = view.tabsIn(workspace, view.zone())
   const focused = tab?.focusedPaneId ?? undefined
 
   const goToTab = (index: number) => {
-    const target = workspace?.tabs[index]
-    if (workspace !== undefined && target !== undefined)
-      void actions.selectTab(workspace.id, target.id)
+    const target = tabs[index]
+    if (workspace === undefined || target === undefined) return
+    if (view.zone() === 'terminal') view.selectTerminal(workspace.id, target.id)
+    else view.selectStage(workspace.id, target.id)
   }
   const cycle = (step: number) => {
     if (workspace === undefined || tab === undefined) return
-    const i = workspace.tabs.findIndex((t) => t.id === tab.id)
-    const n = workspace.tabs.length
+    const i = tabs.findIndex((t) => t.id === tab.id)
+    const n = tabs.length
     goToTab((i + step + n) % n)
   }
 
@@ -46,7 +49,7 @@ export function runShortcut(action: ShortcutAction, model: AppModel): void {
 
   switch (action) {
     case 'tab.new':
-      void actions.newTab(workspace?.id)
+      void view.newTerminal(workspace?.id)
       return
     case 'pane.close':
       if (focused !== undefined) void actions.closePane(focused as PaneId)
@@ -58,7 +61,7 @@ export function runShortcut(action: ShortcutAction, model: AppModel): void {
       if (focused !== undefined) void actions.splitPane(focused as PaneId, 'column')
       return
     case 'agent.new-tab':
-      void actions.newAgentTab(workspace?.id)
+      void view.newAgent(workspace?.id)
       return
     case 'agent.split-right':
       if (focused !== undefined) void actions.splitAgent(focused as PaneId, 'row')
@@ -71,11 +74,20 @@ export function runShortcut(action: ShortcutAction, model: AppModel): void {
       return
     case 'attention.next': {
       const target = model.attention.next(focused)
-      if (target !== undefined) void actions.revealPane(target.paneId as PaneId)
+      if (target !== undefined) void view.reveal(target.paneId as PaneId)
       return
     }
     case 'terminal.search':
       ui.setSearchOpen(!ui.searchOpen())
+      return
+    case 'goto.open':
+      ui.setGoToOpen(!ui.goToOpen())
+      return
+    case 'board.toggle':
+      if (view.agentsWindow()) view.showView(view.boardShown() ? 'agents' : 'board')
+      return
+    case 'terminal.toggle':
+      view.toggleTerminal()
       return
     case 'help.toggle':
       ui.setHelpOpen(!ui.helpOpen())

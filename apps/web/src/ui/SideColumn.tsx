@@ -2,25 +2,29 @@ import { onCleanup, onMount, Show } from 'solid-js'
 import { useModel } from '../app/model.tsx'
 import { CompanionDock } from '../companion/CompanionDock.tsx'
 import { es } from '../i18n/es.ts'
+import { AgentSidebar } from '../window/AgentSidebar.tsx'
 import { trapTab } from './focus-trap.ts'
 import { Sidebar } from './Sidebar.tsx'
-import { SIDE_COLUMN_ID } from './TabBar.tsx'
+import { SIDE_COLUMN_ID } from './tab-ids.ts'
 import './SideColumn.css'
 
 /** Cómo se muestra la columna lateral (barra de espacios + mascota). */
-export type SideMode = 'full' | 'rail' | 'hidden' | 'drawer'
+export type SideMode = 'full' | 'rail' | 'hidden' | 'drawer' | 'page'
 
 /**
  * Columna lateral. `full`: barra y mascota a su ancho. `rail`: colapsada, queda un carril estrecho solo con la
  * mascota (si no hay mascota, `hidden`). `drawer`: en ventanas estrechas es un cajón superpuesto (con la mascota
- * dentro) que se abre con el botón de la barra de pestañas.
+ * dentro) que se abre con el botón de la barra de pestañas. `page`: la lista de agentes a toda la ventana (estrecha).
  */
 export function SideColumn(props: { mode: SideMode }) {
+  const app = useModel()
   return (
     <>
-      <Show when={props.mode === 'full'}>
+      <Show when={props.mode === 'full' || props.mode === 'page'}>
         <div class="side-column" id={SIDE_COLUMN_ID}>
-          <Sidebar />
+          <Show when={app.window.agentsWindow()} fallback={<Sidebar />}>
+            <AgentSidebar narrow={props.mode === 'page'} />
+          </Show>
           <CompanionDock />
         </div>
       </Show>

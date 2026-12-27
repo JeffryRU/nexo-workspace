@@ -10,9 +10,11 @@ import { LimitsIndicator } from './limits/LimitsIndicator.tsx'
 import { useMemoryEvents } from './memory/queries.ts'
 import { useSettingsEvents } from './settings/queries.ts'
 import { installShortcuts } from './shortcuts/handler.ts'
+import { activeTabOf } from './state/store.ts'
 import { ConfirmDialog } from './ui/ConfirmDialog.tsx'
 import {
   CompanionDialog,
+  GoToDialog,
   HelpDialog,
   HistoryDialog,
   MemoryDialog,
@@ -40,6 +42,10 @@ import { TabBar } from './ui/TabBar.tsx'
 import { createNarrow } from './ui/use-narrow.ts'
 import { UpdateIndicator } from './update/UpdateIndicator.tsx'
 import { useViewerHistoryTracking } from './viewer/history.ts'
+import { Board } from './window/Board.tsx'
+import { DetailsPanel } from './window/DetailsPanel.tsx'
+import { TerminalDrawer } from './window/TerminalDrawer.tsx'
+import { zoneOf } from './window/tabs.ts'
 import './styles/app.css'
 
 export type AppProps =
@@ -72,7 +78,7 @@ export function App(props: { state: AppProps | undefined }) {
 }
 
 function Workbench(props: { model: AppModel }) {
-  const { store, status, sessions, agents, request, ui, settings } = props.model
+  const { store, status, sessions, agents, request, ui, settings, window: view } = props.model
   // Hasta tener el primer snapshot no hay nada que mostrar salvo el estado de la conexión.
   const everOpened = createMemo<boolean>((was) => was || status() === 'open', false)
 
@@ -85,11 +91,23 @@ function Workbench(props: { model: AppModel }) {
   const narrow = createNarrow()
   createEffect(() => {
     ui.setNarrow(narrow())
-    if (!narrow()) ui.setDrawerOpen(false)
+    // En la ventana de agentes estrecha la lista es la pantalla de inicio; en la clásica, un cajón que empieza cerrado.
+    ui.setDrawerOpen(narrow() && view.agentsWindow())
+  })
+  // Al ir y volver del cajón la zona principal recuerda la última pestaña que mostró cada espacio.
+  createEffect(() => {
+    for (const w of store.state.workspaces) {
+      const tab = activeTabOf(w)
+      if (tab !== undefined && zoneOf(tab) === 'stage') view.rememberStage(w.id, tab.id)
+    }
   })
   const sideMode = (): SideMode =>
     narrow()
-      ? 'drawer'
+      ? view.listCovers()
+        ? 'page'
+        : view.agentsWindow()
+          ? 'hidden'
+          : 'drawer'
       : !settings.sidebarCollapsed()
         ? 'full'
         : companion.shown() === undefined
@@ -131,37 +149,59 @@ function Workbench(props: { model: AppModel }) {
       }
     >
       <CompanionProvider value={companion}>
-        <div class="workbench" data-sidebar={sideMode() === 'drawer' ? 'hidden' : sideMode()}>
+        <div
+          class="workbench"
+          data-window={settings.windowStyle()}
+          data-sidebar={sideMode() === 'drawer' ? 'hidden' : sideMode()}
+        >
           <SideColumn mode={sideMode()} />
-          <div class="main">
-            <TabBar />
-            <Stage />
+          <div class="main" hidden={view.listCovers()}>
+            <Show when={!view.boardShown() && !view.terminalCovers()}>
+              <TabBar />
+            </Show>
+            <div class="stage-row" hidden={!view.stageShown()}>
+              <Stage />
+              <Show when={view.agentsWindow() && settings.detailsOpen()}>
+                <DetailsPanel />
+              </Show>
+            </div>
+            <Show when={view.boardShown() && !view.terminalCovers()}>
+              <Board />
+            </Show>
+            <Show when={view.terminalShown()}>
+              <TerminalDrawer />
+            </Show>
             <SearchBar />
-            <footer class="statusbar">
-              <div class="statusbar-start">
-                <span class="statusbar-name ellipsis" title={es.appName}>
-                  {es.appName}
-                </span>
-                <LimitsIndicator />
-              </div>
-              <div class="statusbar-end">
-                <UpdateIndicator />
-                <HistoryToggle />
-                <MemoryToggle />
-                <CompanionToggle />
-                <SettingsToggle />
-                <NotificationToggle />
-                <HelpToggle />
-                <Show when={info.data}>
-                  {(d) => <span class="statusbar-version muted">v{d().version}</span>}
-                </Show>
-              </div>
-            </footer>
+            <Show when={!view.agentsWindow()}>
+              <footer class="statusbar">
+                <div class="statusbar-start">
+                  <span class="statusbar-name ellipsis" title={es.appName}>
+                    {es.appName}
+                  </span>
+                  <LimitsIndicator />
+                </div>
+                <div class="statusbar-end">
+                  <UpdateIndicator />
+                  <HistoryToggle />
+                  <MemoryToggle />
+                  <CompanionToggle />
+                  <SettingsToggle />
+                  <NotificationToggle />
+                  <HelpToggle />
+                  <Show when={info.data}>
+                    {(d) => <span class="statusbar-version muted">v{d().version}</span>}
+                  </Show>
+                </div>
+              </footer>
+            </Show>
           </div>
           <ReconnectBanner />
           {/* Diálogos diferidos: su módulo se descarga al abrirlos (o antes, en reposo o al apuntar su botón). Sin Suspense: las consultas de dentro no deben ocultar todo el diálogo mientras cargan. */}
           <Show when={ui.helpOpen()}>
             <HelpDialog />
+          </Show>
+          <Show when={ui.goToOpen()}>
+            <GoToDialog />
           </Show>
           <Show when={ui.memoryOpen()}>
             <MemoryDialog />

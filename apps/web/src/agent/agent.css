@@ -509,28 +509,6 @@ button:disabled {
 .plan h4 {
   margin: 0 0 var(--space-2);
 }
-.plan ol {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.plan li {
-  display: flex;
-  gap: var(--space-3);
-}
-/* El icono ocupa la primera línea de texto, así que queda centrado con ella aunque el texto se parta. */
-.plan li .status-icon {
-  height: 1lh;
-}
-.plan li[data-status="completed"] {
-  color: var(--fg-muted);
-}
-.plan li[data-status="completed"] .plan-text {
-  text-decoration: line-through;
-}
-.plan li[data-status="in-progress"] {
-  color: var(--attention-working);
-}
 .err {
   border-color: var(--danger);
 }

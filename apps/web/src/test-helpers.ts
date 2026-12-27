@@ -10,6 +10,7 @@ import {
   type Workspace,
   WorkspaceId,
 } from '@nexo/contracts'
+import { vi } from 'vitest'
 import type { ClientLike } from './daemon/session.ts'
 import type { StoreEvent } from './state/model.ts'
 import type { XtermHandle } from './terminal/xterm-adapter.ts'
@@ -109,6 +110,26 @@ export const attentionEvent = (paneId: string, attention: Attention, seq: number
   seq,
   data: { paneId: pid(paneId), attention },
 })
+
+/** `matchMedia` controlable: `set(true)` simula una ventana estrecha y avisa a quien escucha. */
+export function stubViewport(narrow: boolean) {
+  let matches = narrow
+  const listeners = new Set<(e: { matches: boolean }) => void>()
+  vi.stubGlobal('matchMedia', (q: string) => ({
+    get matches() {
+      return q.includes('max-width: 759') ? matches : false
+    },
+    media: q,
+    addEventListener: (_: string, fn: (e: { matches: boolean }) => void) => listeners.add(fn),
+    removeEventListener: (_: string, fn: (e: { matches: boolean }) => void) => listeners.delete(fn),
+  }))
+  return {
+    set(next: boolean) {
+      matches = next
+      for (const fn of listeners) fn({ matches })
+    },
+  }
+}
 
 /** Planificador de fotogramas manual. */
 export function manualFrames() {

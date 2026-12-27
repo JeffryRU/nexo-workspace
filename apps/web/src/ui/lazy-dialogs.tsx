@@ -1,10 +1,10 @@
 import { type Component, lazy } from 'solid-js'
 
 /**
- * Los diálogos (historial, memoria, mascotas, ajustes, ayuda) son módulos aparte que se descargan al abrirlos. Para que el
+ * Los diálogos (historial, memoria, mascotas, ajustes, ayuda, «Ir a») son módulos aparte que se descargan al abrirlos. Para que el
  * primer uso no se note se precargan en reposo (`preloadDialogs`) y al apuntar o enfocar su botón (`preload`).
  */
-export type DialogName = 'history' | 'memory' | 'companion' | 'settings' | 'help'
+export type DialogName = 'history' | 'memory' | 'companion' | 'settings' | 'help' | 'goto'
 
 const loaders = {
   history: () => import('../history/HistoryDialog.tsx').then((m) => ({ default: m.HistoryDialog })),
@@ -14,6 +14,7 @@ const loaders = {
   settings: () =>
     import('../settings/SettingsDialog.tsx').then((m) => ({ default: m.SettingsDialog })),
   help: () => import('./HelpDialog.tsx').then((m) => ({ default: m.HelpDialog })),
+  goto: () => import('../window/GoToDialog.tsx').then((m) => ({ default: m.GoToDialog })),
 } satisfies Record<DialogName, () => Promise<{ default: Component }>>
 
 export const HistoryDialog = lazy(loaders.history)
@@ -21,6 +22,7 @@ export const MemoryDialog = lazy(loaders.memory)
 export const CompanionDialog = lazy(loaders.companion)
 export const SettingsDialog = lazy(loaders.settings)
 export const HelpDialog = lazy(loaders.help)
+export const GoToDialog = lazy(loaders.goto)
 
 const components = {
   history: HistoryDialog,
@@ -28,6 +30,7 @@ const components = {
   companion: CompanionDialog,
   settings: SettingsDialog,
   help: HelpDialog,
+  goto: GoToDialog,
 } satisfies Record<DialogName, { preload: () => Promise<unknown> }>
 
 /**
@@ -48,6 +51,7 @@ export const DIALOG_NAMES: readonly DialogName[] = [
   'companion',
   'settings',
   'help',
+  'goto',
 ]
 
 /** Descarga todos los diálogos de uno en uno, cediendo el hilo entre cada uno. */

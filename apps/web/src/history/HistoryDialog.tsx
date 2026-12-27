@@ -43,7 +43,9 @@ export function HistoryDialog() {
   const [picked, setPicked] = createSignal<Picked | undefined>()
   // La sesión elegida no sobrevive al cierre, lo cierre quien lo cierre (p. ej. un enlace a un archivo).
   createEffect(() => {
-    if (!app.ui.historyOpen()) setPicked(undefined)
+    if (app.ui.historyOpen()) return
+    setPicked(undefined)
+    app.ui.setHistoryQuery('')
   })
   const close = () => app.ui.setHistoryOpen(false)
 
@@ -81,7 +83,9 @@ function useResume(onResumed: () => void) {
         sessionId: s.sessionId,
         cwd: s.cwd,
       })
-      if (ok) onResumed()
+      if (!ok) return
+      app.window.showStage()
+      onResumed()
     } finally {
       setBusy(false)
     }
@@ -91,7 +95,8 @@ function useResume(onResumed: () => void) {
 
 function HistoryList(props: { onPick: (p: Picked) => void; onResumed: () => void }) {
   const [provider, setProvider] = createSignal<string | undefined>()
-  const [query, setQuery] = createSignal('')
+  const { ui } = useModel()
+  const [query, setQuery] = createSignal(untrack(ui.historyQuery))
   const names = useProviderNames()
   const list = useHistoryList(provider)
   const { busy, resume } = useResume(props.onResumed)
@@ -333,7 +338,7 @@ function SessionView(props: { picked: Picked; onBack: () => void; onResumed: () 
     baseDir: props.picked.cwd,
     openFile: (path: string) => {
       app.ui.setHistoryOpen(false)
-      void app.actions.openInViewerHere(path)
+      void app.window.openFile(path)
     },
   }
   const s = () => props.picked.session

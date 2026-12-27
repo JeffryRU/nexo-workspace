@@ -5,6 +5,7 @@ import {
   formatPercent,
   formatRemaining,
   formatResetAt,
+  formatResetTime,
   HIGH_AT,
   levelOf,
   percentOf,
@@ -58,6 +59,14 @@ describe('límites: formato', () => {
     expect(windowDuration(90)).toBe('1 h 30 min')
     expect(windowDuration(0)).toBeUndefined()
     expect(windowDuration(Number.NaN)).toBeUndefined()
+  })
+
+  it('el reinicio corto es una hora si es hoy y una fecha si queda más de un día', () => {
+    const now = new Date(2026, 11, 27, 10, 0).getTime()
+    expect(formatResetTime(new Date(2026, 11, 27, 16, 5).getTime(), now)).toBe('16:05')
+    expect(formatResetTime(new Date(2026, 11, 30, 16, 5).getTime(), now)).toBe('30/12')
+    expect(formatResetTime(Number.NaN, now)).toBe('?')
+    expect(formatResetTime(Number.POSITIVE_INFINITY, now)).toBe('?')
   })
 
   it('fecha de reinicio local y tiempo restante', () => {

@@ -18,7 +18,7 @@ const sources = (): { file: string; text: string }[] =>
     .map((file) => ({ file, text: read(file) }))
 
 /** Rellenos permitidos: solo estos iconos pintan una forma sólida (el resto es trazo). */
-const FILLED = new Set(['stop', 'circle-half', 'ellipsis'])
+const FILLED = new Set(['stop', 'circle-half', 'ellipsis', 'state-needs-input', 'state-done'])
 
 describe('registro de iconos', () => {
   it('todos usan el mismo viewBox 24, trazo currentColor de 1,75 y extremos redondeados', () => {
@@ -46,7 +46,7 @@ describe('registro de iconos', () => {
     }
   })
 
-  it('solo stop, circle-half y ellipsis llevan relleno, y siempre currentColor', () => {
+  it('solo stop, circle-half, ellipsis y los estados macizos llevan relleno, y siempre currentColor', () => {
     for (const name of ICON_NAMES) {
       const svg = render(() => <Icon name={name} />).container.querySelector('svg')
       const fills = [...(svg?.querySelectorAll('path') ?? [])]

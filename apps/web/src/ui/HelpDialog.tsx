@@ -21,6 +21,9 @@ const HELP_ORDER = [
   'agent.split-right',
   'terminal.search',
   'attention.next',
+  'goto.open',
+  'board.toggle',
+  'terminal.toggle',
   'help.toggle',
 ] as const satisfies readonly ShortcutAction[]
 

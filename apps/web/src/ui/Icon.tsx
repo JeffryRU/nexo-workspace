@@ -4,10 +4,13 @@ import './icons.css'
 /**
  * Iconos propios en SVG en línea: viewBox 24, trazo uniforme de 1.75 px, `currentColor`, sin dependencias.
  * Casi todos los trazos son del conjunto Lucide (https://lucide.dev, licencia ISC; ver NOTICE en la raíz del
- * repositorio); `sparkle` y `circle-half` son dibujos propios. Se pintan siempre `aria-hidden`: el nombre
- * accesible lo pone el botón o el elemento que los contiene (`aria-label` y `title`).
+ * repositorio); `sparkle`, `circle-half`, `cat`, `agent`, `board` y los de estado (`state-*`) son dibujos propios. Se
+ * pintan siempre `aria-hidden`: el nombre accesible lo pone el botón o el elemento que los contiene (`aria-label` y
+ * `title`).
  */
-type Shape = string | { d: string; fill: true }
+type Shape = string | { d: string; fill: true; stroke?: 'none' }
+
+const DOC = 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z'
 
 const CIRCLE = 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0'
 const FRAME = 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z'
@@ -77,6 +80,54 @@ const ICONS = {
     { d: 'M12 10.4a1.6 1.6 0 1 0 0 3.2a1.6 1.6 0 0 0 0-3.2z', fill: true },
     { d: 'M19 10.4a1.6 1.6 0 1 0 0 3.2a1.6 1.6 0 0 0 0-3.2z', fill: true },
   ],
+  agent: [
+    'M7 8h10a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-5a3 3 0 0 1 3-3z',
+    'M12 8V4',
+    'M9.5 13v1',
+    'M14.5 13v1',
+  ],
+  list: ['M4 6h.01', 'M4 12h.01', 'M4 18h.01', 'M9 6h11', 'M9 12h11', 'M9 18h11'],
+  board: ['M4 4h4v16H4z', 'M10 4h4v10h-4z', 'M16 4h4v13h-4z'],
+  search: ['M3 11a8 8 0 1 0 16 0a8 8 0 1 0-16 0', 'm21 21-4.3-4.3'],
+  expand: [
+    'M8 3H5a2 2 0 0 0-2 2v3',
+    'M21 8V5a2 2 0 0 0-2-2h-3',
+    'M3 16v3a2 2 0 0 0 2 2h3',
+    'M16 21h3a2 2 0 0 0 2-2v-3',
+  ],
+  'panel-right': [FRAME, 'M15 3v18'],
+  file: [DOC, 'M14 3v6h6'],
+  diff: [DOC, 'M14 3v6h6', 'M12 11v4', 'M10 13h4', 'M10 17h4'],
+  edit: ['M12 20h9', 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'],
+  cat: [
+    'M4 4l5 3.2c2-.5 4-.5 6 0L20 4v9a8 7.5 0 0 1-16 0z',
+    'M9 12.2v.8',
+    'M15 12.2v.8',
+    'M10.3 16.3l1.7.9 1.7-.9',
+  ],
+  gear: [
+    'M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z',
+    'M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
+  ],
+  // Estados de un agente: cada uno tiene su silueta, así se distinguen sin mirar el color. Los rellenos llevan la
+  // marca calada (`evenodd`), que deja ver el fondo.
+  'state-needs-input': [
+    {
+      d: 'M12 1.5 22.5 12 12 22.5 1.5 12zM10.7 6.8h2.6v6.4h-2.6zM10.7 15.2h2.6v2.6h-2.6z',
+      fill: true,
+      stroke: 'none',
+    },
+  ],
+  'state-working': ['M12 3a9 9 0 1 1-9 9', 'M12 8a4 4 0 1 1-4 4'],
+  'state-done': [
+    {
+      d: 'M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0zM7.5 10.6 6 12.1l4.5 4.5L18 9.1l-1.5-1.5-6 6z',
+      fill: true,
+      stroke: 'none',
+    },
+  ],
+  'state-idle': ['M4.5 12a7.5 7.5 0 1 0 15 0a7.5 7.5 0 1 0-15 0'],
+  'state-error': ['M8 2.5h8L21.5 8v8L16 21.5H8L2.5 16V8z', 'm9 9 6 6', 'm15 9-6 6'],
 } as const satisfies Record<string, readonly Shape[]>
 
 export type IconName = keyof typeof ICONS
@@ -101,7 +152,11 @@ export function Icon(props: { name: IconName; size?: IconSize; class?: string })
     >
       <For each={shapes()}>
         {(shape) =>
-          typeof shape === 'string' ? <path d={shape} /> : <path d={shape.d} fill="currentColor" />
+          typeof shape === 'string' ? (
+            <path d={shape} />
+          ) : (
+            <path d={shape.d} stroke={shape.stroke} fill="currentColor" fill-rule="evenodd" />
+          )
         }
       </For>
     </svg>

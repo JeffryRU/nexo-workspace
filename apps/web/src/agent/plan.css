@@ -1,0 +1,26 @@
+.plan-entries {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.plan-entries li {
+  display: flex;
+  gap: var(--space-3);
+}
+/* El icono ocupa la primera línea de texto, así que queda centrado con ella aunque el texto se parta. */
+.plan-entries .status-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--icon-md);
+  height: 1lh;
+}
+.plan-entries li[data-status="completed"] {
+  color: var(--fg-muted);
+}
+.plan-entries li[data-status="completed"] .plan-text {
+  text-decoration: line-through;
+}
+.plan-entries li[data-status="in-progress"] {
+  color: var(--attention-working);
+}

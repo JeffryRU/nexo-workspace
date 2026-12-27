@@ -31,7 +31,7 @@ export async function mountApp(
     session,
     loader === undefined ? factory : loader(factory),
     frames.frame,
-    { webglDelayMs: 0, ...options },
+    { webglDelayMs: 0, settingsDefaults: { windowStyle: 'classic' }, ...options },
   )
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const view = render(() => (

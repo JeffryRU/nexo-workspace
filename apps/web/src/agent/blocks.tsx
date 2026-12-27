@@ -3,6 +3,7 @@ import {
   createContext,
   createMemo,
   createSignal,
+  createUniqueId,
   For,
   type JSX,
   Match,
@@ -19,6 +20,7 @@ import { PendingNavContext, pendingPosition, useCompact } from './compact.ts'
 import { diffStats, parseDiff } from './diff.ts'
 import { formatDuration, usageParts } from './format.ts'
 import { Markdown } from './markdown.tsx'
+import { PlanEntries } from './PlanEntries.tsx'
 import type { AgentPaneModel } from './pane-model.ts'
 
 /** Lo que los bloques necesitan de su modelo: el panel de agente lo cumple y la vista de historial usa una versión de solo lectura. */
@@ -178,6 +180,14 @@ const STATUS_ICON = {
   error: 'x',
 } as const satisfies Record<string, IconName>
 
+const KIND_ICON = {
+  read: 'file',
+  edit: 'edit',
+  exec: 'terminal',
+  search: 'search',
+  other: 'ellipsis',
+} as const satisfies Record<Of<'action'>['kind'], IconName>
+
 function ActionView(props: { block: Of<'action'> }) {
   const b = () => props.block
   const meta = () => {
@@ -203,6 +213,7 @@ function ActionView(props: { block: Of<'action'> }) {
           >
             <Icon name={STATUS_ICON[b().status]} size="sm" />
           </span>
+          <Icon name={KIND_ICON[b().kind]} size="sm" class="kind-icon" />
           <span class="kind">{es.agent.actionKind[b().kind]}</span>
           <span class="fold-title ellipsis" title={b().title}>
             {b().title}
@@ -334,7 +345,8 @@ function PendingCounter(props: { id: string }) {
 function PermissionView(props: { block: Of<'permission'> }) {
   const model = useAgentModel()
   const compact = useCompact()
-  const hintId = `perm-hint-${props.block.id}`
+  // Id propio de la vista: el mismo permiso puede verse a la vez en su panel y en el tablero.
+  const hintId = createUniqueId()
   const [sending, setSending] = createSignal(false)
   let group!: HTMLFieldSetElement
   const pending = () => props.block.state === 'pending'
@@ -548,33 +560,11 @@ function QuestionView(props: { block: Of<'question'> }) {
   )
 }
 
-const PLAN_ICON = {
-  pending: 'circle',
-  'in-progress': 'circle-half',
-  completed: 'check',
-} as const satisfies Record<string, IconName>
-
 function PlanView(props: { block: Of<'plan'> }) {
   return (
     <section class="plan" aria-label={es.agent.plan}>
       <h4>{es.agent.plan}</h4>
-      <ol>
-        <For each={props.block.entries}>
-          {(e) => (
-            <li data-status={e.status}>
-              <span
-                class="status-icon"
-                role="img"
-                aria-label={es.agent.planStatus[e.status]}
-                title={es.agent.planStatus[e.status]}
-              >
-                <Icon name={PLAN_ICON[e.status]} size="sm" />
-              </span>
-              <span class="plan-text">{e.text}</span>
-            </li>
-          )}
-        </For>
-      </ol>
+      <PlanEntries entries={props.block.entries} />
       <Show when={props.block.markdown}>{(m) => <Markdown text={m()} />}</Show>
     </section>
   )

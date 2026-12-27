@@ -142,3 +142,39 @@
     font-weight: 700;
   }
 }
+/* Barra lateral de agentes: una barra por proveedor. El color cambia al acercarse al tope; el número lo dice siempre. */
+.limits-as-bars .limits-toggle {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+  width: 100%;
+  height: auto;
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+}
+.limits-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--space-2) var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+.limits-row strong {
+  color: var(--fg-strong);
+}
+.limits-row-reset {
+  color: var(--fg-muted);
+}
+@media (forced-colors: none) {
+  .limits-row .limits-bar {
+    background: var(--bg-hover);
+  }
+  .limits-row .limits-bar-fill {
+    background: var(--fg);
+  }
+  .limits-row[data-level="warn"] .limits-bar-fill {
+    background: var(--warn);
+  }
+  .limits-row[data-level="high"] .limits-bar-fill {
+    background: var(--danger);
+  }
+}
