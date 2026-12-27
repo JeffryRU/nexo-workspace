@@ -6,7 +6,7 @@ export const view = (over: Partial<SettingsView> = {}): SettingsView => ({
   defaultCwdSource: 'system',
   systemDefaultCwd: '/home/ana',
   platform: 'linux',
-  credentials: { claudeOAuthToken: false, anthropicApiKey: false },
+  credentials: { anthropicApiKey: false },
   ...over,
 })
 

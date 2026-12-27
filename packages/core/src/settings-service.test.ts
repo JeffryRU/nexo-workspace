@@ -56,7 +56,7 @@ describe('SettingsService', () => {
       defaultCwdSource: 'system',
       systemDefaultCwd: '/home/ana',
       platform: 'linux',
-      credentials: { claudeOAuthToken: false, anthropicApiKey: false },
+      credentials: { anthropicApiKey: false },
     })
   })
 
@@ -105,15 +105,15 @@ describe('SettingsService', () => {
   it('aplica credenciales solo en memoria y la vista dice solo si hay', async () => {
     const { service, applied, saved } = make()
     const view = await service.configure({
-      credentials: { claudeOAuthToken: 'sk-ant-oat01-abcdefgh' },
+      credentials: { anthropicApiKey: 'sk-ant-api03-abcdefgh' },
     })
-    expect(applied).toEqual([{ claudeOAuthToken: 'sk-ant-oat01-abcdefgh' }])
-    expect(view.credentials).toEqual({ claudeOAuthToken: true, anthropicApiKey: false })
+    expect(applied).toEqual([{ anthropicApiKey: 'sk-ant-api03-abcdefgh' }])
+    expect(view.credentials).toEqual({ anthropicApiKey: true })
     expect(JSON.stringify(view)).not.toContain('sk-ant')
     expect(saved).toEqual([])
-    const cleared = await service.configure({ credentials: { claudeOAuthToken: null } })
-    expect(applied.at(-1)).toEqual({ claudeOAuthToken: null })
-    expect(cleared.credentials.claudeOAuthToken).toBe(false)
+    const cleared = await service.configure({ credentials: { anthropicApiKey: null } })
+    expect(applied.at(-1)).toEqual({ anthropicApiKey: null })
+    expect(cleared.credentials.anthropicApiKey).toBe(false)
   })
 
   it('sin aplicador de credenciales responde PROVIDER_UNAVAILABLE y no guarda la carpeta', async () => {
@@ -148,13 +148,13 @@ describe('SettingsService', () => {
       await codeOf(() =>
         service.configure({
           defaultCwd: '/home/ana/proyecto',
-          credentials: { claudeOAuthToken: 'sk-ant-oat01-abcdefgh' },
+          credentials: { anthropicApiKey: 'sk-ant-api03-abcdefgh' },
         }),
       ),
     ).toBe('INTERNAL')
     expect(service.defaultCwd()).toBe('/home/ana')
     expect(applied).toEqual([])
-    expect(service.view().credentials.claudeOAuthToken).toBe(false)
+    expect(service.view().credentials.anthropicApiKey).toBe(false)
   })
 
   it('el despachador expone settings.* y sin servicio responde PROVIDER_UNAVAILABLE', async () => {

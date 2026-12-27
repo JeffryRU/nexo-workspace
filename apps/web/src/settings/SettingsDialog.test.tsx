@@ -69,7 +69,7 @@ describe('ajustes en caliente', () => {
 
   it('el botón de la barra abre el diálogo con la carpeta, su origen y las credenciales', async () => {
     const h = await mountSettings({
-      settings: { credentials: { claudeOAuthToken: true, anthropicApiKey: false } },
+      settings: { credentials: { anthropicApiKey: true } },
     })
     await openSettings(h)
     const dialog = dialogOf(h)
@@ -80,7 +80,7 @@ describe('ajustes en caliente', () => {
     )
     expect(input(h).value).toBe('/home/ana')
     expect(text(dialog?.querySelector('[data-testid="settings-credentials"]'))).toContain(
-      'Token OAuth de Claude: en memoria',
+      'Clave de API de Anthropic: en memoria',
     )
     expect(button(h, 'Usar la del sistema').disabled).toBe(true)
     // Sin cambios no hay nada que guardar.

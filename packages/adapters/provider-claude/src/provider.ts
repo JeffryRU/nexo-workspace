@@ -62,14 +62,14 @@ const UNAVAILABLE_MESSAGE =
 export type ClaudeProviderOptions = {
   /** Transporte del SDK; por omisión el real (`@anthropic-ai/claude-agent-sdk`). */
   transport?: ClaudeTransport
-  /** Entorno del daemon: de él sale la autenticación (`ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`). */
+  /** Entorno del daemon: de él sale la autenticación (`ANTHROPIC_API_KEY`); si no trae, la sesión de Claude Code. */
   env?: Readonly<Record<string, string | undefined>>
   /** Ejecutable de Claude Code; por omisión el que trae el SDK. */
   pathToClaudeCodeExecutable?: string
   /** Busca el ejecutable en cada comprobación de disponibilidad (sin `pathToClaudeCodeExecutable`). */
   resolveExecutable?: () => string | undefined
   /**
-   * Credenciales en memoria (`CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`) por encima de `env`; valen para las
+   * Credenciales en memoria (`ANTHROPIC_API_KEY`) por encima de `env`; valen para las
    * sesiones que se abran después. Debe devolver un objeto nuevo en cada cambio.
    */
   credentials?: () => Readonly<Record<string, string | undefined>>

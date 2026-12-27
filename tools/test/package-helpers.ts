@@ -52,6 +52,10 @@ export async function miniBundle(dirs: string[]): Promise<{ dir: string; pinned:
     'daemon/pty-host.mjs',
     'cli/nexo.mjs',
     'mcp/nexo-mcp.mjs',
+    'node/LICENSE',
+    'LICENSE',
+    'NOTICE',
+    'THIRD-PARTY-NOTICES.txt',
   ]
   for (const f of files) {
     await mkdir(join(dir, f, '..'), { recursive: true })

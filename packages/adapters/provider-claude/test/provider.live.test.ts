@@ -7,7 +7,7 @@ import { createClaudeProvider } from '../src/provider.ts'
 
 /**
  * Prueba real contra Claude Code: solo con `NEXO_LIVE_CLAUDE=1` (y credenciales propias en el entorno:
- * ANTHROPIC_API_KEY o CLAUDE_CODE_OAUTH_TOKEN). No corre en el CI ni en `pnpm check`: se lanza con
+ * la sesión de `claude` o ANTHROPIC_API_KEY). No corre en el CI ni en `pnpm check`: se lanza con
  * `pnpm --filter @nexo/adapter-provider-claude test:live`. Un modelo pequeño y un prompt trivial.
  */
 const live = process.env.NEXO_LIVE_CLAUDE === '1'

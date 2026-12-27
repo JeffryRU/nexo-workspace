@@ -514,11 +514,16 @@ al llegar el `result` del SDK (con `stopReason: 'interrupted'` si el usuario int
 por cada solicitud pendiente y se deniega al SDK con `interrupt: true`. Si el proceso muere llega un bloque `error`
 fatal y `exit` (sin `turn-end`), y la sesión rechaza todo con `CLOSED`.
 
-**Autenticación.** Nexo no implementa ningún inicio de sesión ni lee ni copia credenciales de claude.ai. El SDK usa lo
-que haya en el entorno del daemon (se le pasa una copia de `process.env`):
+**Autenticación.** Nexo no implementa ningún inicio de sesión ni lee ni copia credenciales de claude.ai. Nexo lanza
+Claude Code con una copia de `process.env`, y es Claude Code quien se autentica:
 
-- `ANTHROPIC_API_KEY`: una clave de la API de Anthropic, o
-- `CLAUDE_CODE_OAUTH_TOKEN`: el token propio del usuario, generado por él con `claude setup-token`.
+- con **su propia sesión**, la que el usuario abrió con `claude` (también con su suscripción); Nexo no la lee, o
+- con `ANTHROPIC_API_KEY`, una clave de la API de Anthropic, que tiene prioridad sobre la sesión.
+
+Nexo **no ofrece ninguna forma de darle un token de suscripción** (`claude setup-token`): las
+[condiciones de Anthropic](https://code.claude.com/docs/en/legal-and-compliance) no permiten que otra aplicación recoja, guarde o
+intermedie esos tokens. `settings.configure` rechaza los `sk-ant-oat…`. Si el usuario ya tiene `CLAUDE_CODE_OAUTH_TOKEN` en su entorno, Claude
+Code la hereda como cualquier otra variable; Nexo no la pide ni la documenta como opción. Decisión de Jeffry del 26 de diciembre de 2026.
 
 `isAvailable()` solo comprueba que el SDK se pueda importar y que exista el ejecutable de Claude Code (el paquete
 `@anthropic-ai/claude-agent-sdk-<plataforma>` que trae el SDK, o `pathToClaudeCodeExecutable`); no hace llamadas de red
@@ -1837,10 +1842,10 @@ El precalentamiento y las raíces del sandbox de archivos usan la misma regla.
 **Contrato** (`packages/contracts/src/settings.ts`):
 
 - `settings.get {}` → `SettingsView { defaultCwd, defaultCwdSource: 'system'|'user', systemDefaultCwd, platform: 'linux'|'win32'|'darwin'|'other',
-  credentials: { claudeOAuthToken: boolean, anthropicApiKey: boolean } }`. De las credenciales solo se dice **si hay** una en memoria.
-- `settings.configure { defaultCwd?: AbsolutePath | null, credentials?: { claudeOAuthToken?: Secret | null, anthropicApiKey?: Secret | null } }`
+  credentials: { anthropicApiKey: boolean } }`. De las credenciales solo se dice **si hay** una en memoria.
+- `settings.configure { defaultCwd?: AbsolutePath | null, credentials?: { anthropicApiKey?: Secret | null } }`
   (al menos uno) → la vista. `AbsolutePath`: POSIX (`/…`), unidad de Windows (`C:\…`, `C:/…`) o UNC, sin caracteres de control, hasta
-  `maxPathLength`. `Secret`: ASCII imprimible sin espacios, de 8 a `maxCredentialLength` (4096). `null` en la carpeta vuelve a la del
+  `maxPathLength`. `Secret`: ASCII imprimible sin espacios, de 8 a `maxCredentialLength` (4096), y nunca un token de suscripción (`sk-ant-oat…`). `null` en la carpeta vuelve a la del
   sistema; en una credencial, la quita de la memoria (vuelve a mandar el entorno con el que arrancó el daemon).
 - Evento `settings.changed` con la vista (nunca secretos), tras cada `configure` que se aplica.
 
@@ -1862,7 +1867,7 @@ escritura atómica, permisos 600). Un archivo enorme (> 16 KiB), corrupto, con o
 log; una carpeta guardada que ya no existe vuelve a la del sistema al arrancar (con aviso). Las credenciales **nunca llegan a disco**: viven en
 un almacén en memoria (`createCredentialStore`) que entrega un objeto congelado nuevo tras cada cambio; cada valor nuevo se registra en el
 redactor del daemon y el log solo dice qué nombres cambiaron. El proveedor Claude las recibe como `credentials: () => …`: se leen al arrancar
-cada proceso (`CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY` por encima del entorno heredado), el redactor del adaptador aprende sus valores y
+cada proceso (`ANTHROPIC_API_KEY` por encima del entorno heredado), el redactor del adaptador aprende sus valores y
 un proceso precalentado que arrancó con otras credenciales se descarta en vez de reclamarse. Valen para las sesiones que se abran después; las
 abiertas siguen con las suyas.
 
@@ -1871,7 +1876,7 @@ abiertas siguen con las suyas.
 proveedores», que vuelve a pedir `agent.providers`.
 
 **Cliente, CLI e interfaz.** `settingsApi(client)` (`get`, `configure`, `onChanged`). `nexo settings [show]`, `nexo settings default-cwd <ruta>`
-(relativa a la carpeta actual) `| --system` y `nexo settings credential claude-oauth-token|anthropic-api-key --stdin | --clear`: el secreto
+(relativa a la carpeta actual) `| --system` y `nexo settings credential anthropic-api-key --stdin | --clear`: el secreto
 **solo** por la entrada estándar (hasta 16 KiB, se recorta el salto de línea final y se valida antes de mandarlo); como argumento se rechaza
 sin repetirlo, porque quedaría en el historial y en la lista de procesos. En la web, el campo «Carpeta» del redactor de un agente sin sesión
 muestra «Carpeta predeterminada: <ruta>» y se actualiza con `settings.changed` (la consulta `['settings']` se sustituye con el evento y se
@@ -2318,7 +2323,7 @@ Guía de usuario en [docs/instalacion.md](instalacion.md). Sobre el paquete de F
 - **Configuración** (`apps/desktop/src-tauri/tauri.bundle.conf.json`, mezclada con `tauri.conf.json`): `bundle.active`, iconos, categoría
   (`DeveloperTool`), editor, descripciones, el recurso `resources/nexo/` -> `nexo/`, NSIS por usuario (`installMode: currentUser`, sin
   administrador, español e inglés) y `.deb` (`section: devel`). `targets: all`; el CI elige con `--bundles` (Linux `deb,appimage`; Windows `nsis,msi`).
-  **No hay campo de licencia**: el repositorio aún no declara una.
+  Licencia de Nexo: Apache-2.0 (`LICENSE`, `package.json`, `Cargo.toml` y `bundle.license`).
 - **Dónde caen los recursos** (comprobado con instaladores reales en el CI): `.deb` `/usr/lib/Nexo Workspace/nexo` con el ejecutable en
   `/usr/bin`; AppImage `usr/lib/Nexo Workspace/nexo` dentro de la imagen; NSIS `<carpeta>\nexo` junto al `.exe`. En los tres, `resource_dir()` es la carpeta
   que contiene `nexo/`, que es lo que asume `launcher.rs`. `node` y `bin/nexo` conservan el bit de ejecución en `.deb` y AppImage.
@@ -2328,6 +2333,10 @@ Guía de usuario en [docs/instalacion.md](instalacion.md). Sobre el paquete de F
 - **Datos del usuario**: el instalador y el desinstalador no tocan el directorio de estado (`%LOCALAPPDATA%\Nexo`, `~/.local/state/nexo`).
 - **Icono**: `apps/desktop/icon.svg` es el maestro (propio): azulejo oscuro de la interfaz con un `>` en el azul de acento y un cursor de bloque, de trazo grueso
   y redondeado para que se lea a 16 px. `pnpm tauri icon icon.svg` (desde `apps/desktop`) genera `src-tauri/icons/` (PNG, `.ico` y `.icns`).
+- **Avisos de licencias** (`tools/package/third-party.mjs`): el paquete lleva `LICENSE`, `NOTICE`, `node/LICENSE` (del archivo oficial) y `THIRD-PARTY-NOTICES.txt`, con los
+  paquetes npm (cierre de `dependencies` del daemon, el pty host, la CLI, el MCP y la web) y, con `--with-rust-notices` (lo usa `release.yml`), los crates enlazados
+  en el escritorio según `cargo metadata`. Se generan en cada construcción; `verifyBundle` y el smoke de los instaladores fallan si faltan. ConPTY de Windows Terminal
+  viaja en `node-pty` sin su licencia: el texto está en `tools/package/licenses/`.
 - **Mascota de ejemplo**: `build-bundle` copia `examples/companions/robi` a `nexo/companions/robi` (entra en el manifiesto). No se instala sola en el
   directorio del usuario: «sin mascota» sigue siendo el valor predeterminado y copiarla es un paso explícito (docs/instalacion.md).
 - **Claude Code**: los instaladores no lo traen (~380 MB). `apps/daemon/src/main.ts` resuelve el ejecutable en este orden: `NEXO_CLAUDE_EXECUTABLE`,
@@ -2339,7 +2348,8 @@ Guía de usuario en [docs/instalacion.md](instalacion.md). Sobre el paquete de F
   disponibilidad (`resolveExecutable` del proveedor), así que instalar Claude Code con el daemon vivo basta con volver a detectar los
   proveedores (ver «Ajustes en caliente»).
 - **Versión única**: `version` de `package.json` (raíz). `tools/version/sync-version.mjs` (`--write`, `--set <x.y.z>`) la copia a todos los `package.json` del
-  espacio de trabajo, `Cargo.toml`, `Cargo.lock` (solo `nexo-desktop`), `tauri.conf.json` y las constantes `DAEMON_VERSION` y `CLI_VERSION`; la prueba
+  espacio de trabajo, `Cargo.toml`, `Cargo.lock` (solo `nexo-desktop`), `tauri.conf.json`, las constantes `DAEMON_VERSION`, `CLI_VERSION` y `MCP_VERSION` y el
+  `clientVersion` que se anuncia a Codex y a los agentes ACP; la prueba
   `tools/test/version.test.ts` (parte de `pnpm check`) falla si algo no coincide.
 - **Workflow `release`** (`.github/workflows/release.yml`): `workflow_dispatch`, etiquetas `v*` y PR que toquen escritorio, daemon, CLI, web o `tools/{package,version}`.
   Matriz Ubuntu y Windows: comprueba la versión única (y con etiqueta, que la etiqueta sea `v<versión>`), construye web, paquete e instaladores, **prueba los
@@ -2366,6 +2376,7 @@ la app de escritorio solo relanza; la web informa y pide confirmación.
 - **Origen**: `GET https://api.github.com/repos/<repo>/releases/latest`, con `<repo>` = `JeffryRU/nexo-workspace` o `NEXO_UPDATE_REPO`
   (`owner/nombre`, validado con `UpdateRepo`). La etiqueta debe ser `v<versión>` (SemVer); solo cuenta si es **mayor** que `DAEMON_VERSION`
   (precedencia SemVer, `compareVersions`). Sin token ni datos del usuario: `User-Agent: nexo-workspace/<versión>`.
+  Por eso con el repositorio **privado** no hay actualizaciones automáticas: GitHub responde 404 y se trata como «sin releases».
 - **Activación**: `NEXO_UPDATE_CHECK` (`0`/`false` apaga, `1`/`true` fuerza). Por omisión solo el daemon **empaquetado** busca; en desarrollo
   queda apagado y `update.check` responde `enabled: false` sin salir a la red. Primera búsqueda a los 60 s del arranque y luego cada 6 h;
   `update.check` usa una caché de 10 min salvo con `refresh: true`, y las búsquedas simultáneas comparten una sola petición.

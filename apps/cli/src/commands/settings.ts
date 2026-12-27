@@ -1,5 +1,10 @@
 import { resolve } from 'node:path'
-import { type CredentialName, CredentialSecret, type SettingsView } from '@nexo/contracts'
+import {
+  AnthropicApiKey,
+  type CredentialName,
+  CredentialSecret,
+  type SettingsView,
+} from '@nexo/contracts'
 import { flag, parseArgv } from '../args.ts'
 import type { Ctx } from '../context.ts'
 import { usageError } from '../errors.ts'
@@ -10,7 +15,6 @@ const SUBCOMMANDS = ['show', 'default-cwd', 'credential'] as const
 
 /** Nombre de cada credencial en la línea de órdenes. */
 const CREDENTIALS: Readonly<Record<string, CredentialName>> = {
-  'claude-oauth-token': 'claudeOAuthToken',
   'anthropic-api-key': 'anthropicApiKey',
 }
 const CREDENTIAL_ARGS = Object.keys(CREDENTIALS).join('|')
@@ -43,7 +47,7 @@ function render(view: SettingsView): string {
   return [
     `Carpeta predeterminada: ${sanitize(view.defaultCwd, 4096)} (${source})`,
     `Carpeta del sistema: ${sanitize(view.systemDefaultCwd, 4096)} · plataforma: ${view.platform}`,
-    `Credenciales: token OAuth de Claude ${has(view.credentials.claudeOAuthToken)}, clave de API de Anthropic ${has(view.credentials.anthropicApiKey)}`,
+    `Credenciales: clave de API de Anthropic ${has(view.credentials.anthropicApiKey)}`,
   ].join('\n')
 }
 
@@ -71,6 +75,9 @@ async function settingsDefaultCwd(ctx: Ctx, args: string[]): Promise<void> {
 
 const CREDENTIAL_USAGE = `nexo settings credential ${CREDENTIAL_ARGS} --stdin | --clear`
 
+const SUBSCRIPTION_TOKEN =
+  'Nexo no recibe tokens de suscripción de Claude: inicia sesión con `claude` en una terminal y Nexo usará esa sesión'
+
 async function settingsCredential(ctx: Ctx, args: string[]): Promise<void> {
   const parsed = parseArgv(args, { stdin: { type: 'boolean' }, clear: { type: 'boolean' } })
   const [name, ...extra] = parsed.positionals
@@ -80,6 +87,7 @@ async function settingsCredential(ctx: Ctx, args: string[]): Promise<void> {
       `la credencial no se acepta como argumento (quedaría en el historial y en la lista de procesos); usa --stdin. Uso: ${CREDENTIAL_USAGE}`,
     )
   }
+  if (name === 'claude-oauth-token') throw usageError(SUBSCRIPTION_TOKEN)
   const key = name === undefined ? undefined : CREDENTIALS[name]
   if (key === undefined) throw usageError(`uso: ${CREDENTIAL_USAGE}`)
   const fromStdin = flag(parsed, 'stdin')
@@ -92,6 +100,7 @@ async function settingsCredential(ctx: Ctx, args: string[]): Promise<void> {
         'la credencial leída no es válida: debe ser ASCII imprimible sin espacios, de 8 a 4096 caracteres',
       )
     }
+    if (!AnthropicApiKey.safeParse(text).success) throw usageError(SUBSCRIPTION_TOKEN)
     value = text
   }
   const client = await ctx.client()

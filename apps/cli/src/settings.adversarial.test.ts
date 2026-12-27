@@ -13,7 +13,7 @@ describe('nexo settings (adversarial)', () => {
   it('un secreto escrito como argumento se rechaza sin repetirlo ni llamar al daemon', async () => {
     const env = makeEnv()
     const code = await runCli(
-      ['settings', 'credential', 'claude-oauth-token', 'sk-ant-oat01-SECRETO-arg-1234'],
+      ['settings', 'credential', 'anthropic-api-key', 'sk-ant-api03-SECRETO-arg-1234'],
       env.deps,
     )
     expect(code).toBe(1)
@@ -33,10 +33,20 @@ describe('nexo settings (adversarial)', () => {
     ]) {
       const env = makeEnv({ stdin: stdinOf(input) })
       const code = await runCli(
-        ['settings', 'credential', 'claude-oauth-token', '--stdin'],
+        ['settings', 'credential', 'anthropic-api-key', '--stdin'],
         env.deps,
       )
       expect(code, JSON.stringify(input)).toBe(1)
+      expect(env.cap.out + env.cap.err).not.toContain('SECRETO')
+      expect(env.client.calls).toEqual([])
+    }
+  })
+
+  it('no recibe tokens de suscripción: ni con el nombre antiguo ni haciéndolos pasar por una clave de API', async () => {
+    for (const name of ['claude-oauth-token', 'anthropic-api-key']) {
+      const env = makeEnv({ stdin: stdinOf('sk-ant-oat01-SECRETO-suscripcion\n') })
+      expect(await runCli(['settings', 'credential', name, '--stdin'], env.deps), name).toBe(1)
+      expect(env.cap.err).toContain('inicia sesión con `claude`')
       expect(env.cap.out + env.cap.err).not.toContain('SECRETO')
       expect(env.client.calls).toEqual([])
     }
@@ -59,7 +69,7 @@ describe('nexo settings (adversarial)', () => {
   })
 
   it('un error del daemon sale con su mensaje y sin el secreto', async () => {
-    const env = makeEnv({ stdin: stdinOf('sk-ant-oat01-SECRETO-daemon-1\n') })
+    const env = makeEnv({ stdin: stdinOf('sk-ant-api03-SECRETO-daemon-1\n') })
     env.client.handlers.set('settings.configure', () => {
       throw new NexoClientError(
         'PROVIDER_UNAVAILABLE',
@@ -67,7 +77,7 @@ describe('nexo settings (adversarial)', () => {
       )
     })
     expect(
-      await runCli(['settings', 'credential', 'claude-oauth-token', '--stdin'], env.deps),
+      await runCli(['settings', 'credential', 'anthropic-api-key', '--stdin'], env.deps),
     ).not.toBe(0)
     expect(env.cap.err).toContain('no admite credenciales')
     expect(env.cap.out + env.cap.err).not.toContain('SECRETO')

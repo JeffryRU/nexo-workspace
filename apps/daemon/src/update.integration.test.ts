@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { startTestDaemon, type TestDaemon } from './test-helpers.ts'
 import { FakeGithub } from './update/fake-github.ts'
 import { GithubUpdatePort } from './update/github-update-port.ts'
+import { DAEMON_VERSION } from './version.ts'
 
 const REPO = 'JeffryRU/nexo-workspace'
 const daemons: TestDaemon[] = []
@@ -66,7 +67,7 @@ describe('update.* en el daemon', () => {
     expect(s).toMatchObject({
       enabled: false,
       available: false,
-      current: '0.0.0',
+      current: DAEMON_VERSION,
       apply: 'replace',
     })
     expect(port.calls.latestRelease).toBe(0)

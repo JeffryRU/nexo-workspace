@@ -60,13 +60,22 @@ export const CredentialSecret = z
   .max(LIMITS.maxCredentialLength)
   .regex(/^[\x21-\x7e]+$/, { message: 'la credencial solo admite ASCII imprimible sin espacios' })
 
-export const CREDENTIAL_NAMES = ['claudeOAuthToken', 'anthropicApiKey'] as const
+/**
+ * Clave de API de Anthropic. Los tokens de suscripción (`sk-ant-oat…`, de `claude setup-token`) se rechazan: las
+ * condiciones de Anthropic no permiten que otra aplicación los reciba. La suscripción se usa con la sesión propia de
+ * Claude Code, que Nexo no toca.
+ */
+export const AnthropicApiKey = CredentialSecret.refine((v) => !/^sk-ant-oat/i.test(v), {
+  message:
+    'es un token de suscripción, no una clave de API: Nexo no los recibe; inicia sesión con `claude`',
+})
+
+export const CREDENTIAL_NAMES = ['anthropicApiKey'] as const
 export const CredentialName = z.enum(CREDENTIAL_NAMES)
 export type CredentialName = z.infer<typeof CredentialName>
 
 /** Qué credenciales en memoria hay (nunca su valor). */
 export const CredentialFlags = z.strictObject({
-  claudeOAuthToken: z.boolean(),
   anthropicApiKey: z.boolean(),
 })
 export type CredentialFlags = z.infer<typeof CredentialFlags>
@@ -85,8 +94,7 @@ export type SettingsView = z.infer<typeof SettingsView>
 /** `null` quita la credencial en memoria (vuelve a mandar el entorno con el que arrancó el daemon). */
 export const CredentialsUpdate = z
   .strictObject({
-    claudeOAuthToken: CredentialSecret.nullable().optional(),
-    anthropicApiKey: CredentialSecret.nullable().optional(),
+    anthropicApiKey: AnthropicApiKey.nullable().optional(),
   })
   .refine((c) => Object.values(c).some((v) => v !== undefined), {
     message: 'indica al menos una credencial',

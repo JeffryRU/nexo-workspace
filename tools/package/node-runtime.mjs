@@ -72,7 +72,7 @@ export function verifyArchive(bytes, name, pinned) {
 }
 
 /** Lee un único archivo de un zip (método 0 o 8, sin zip64) y comprueba su CRC. */
-export function extractZipEntry(zip, matches) {
+export function extractZipEntry(zip, matches, what = 'el ejecutable de node') {
   const eocdMin = 22
   let eocd = -1
   for (let i = zip.length - eocdMin; i >= Math.max(0, zip.length - eocdMin - 0xffff); i--) {
@@ -118,7 +118,7 @@ export function extractZipEntry(zip, matches) {
     }
     return data
   }
-  throw new NodeRuntimeError('el zip no contiene el ejecutable de node')
+  throw new NodeRuntimeError(`el zip no contiene ${what}`)
 }
 
 function run(cmd, args) {
@@ -143,7 +143,7 @@ async function download(url, fetchImpl) {
 
 /**
  * Descarga (o toma de la caché, siempre re-verificada), valida y deja el ejecutable en `destDir`
- * (`node` o `node.exe`). Devuelve `{ path, version, archive, archiveSha256 }`.
+ * (`node` o `node.exe`) con su `LICENSE`. Devuelve `{ path, version, archive, archiveSha256 }`.
  */
 export async function provisionNode({
   platform,
@@ -187,13 +187,21 @@ export async function provisionNode({
       bytes,
       (entry) => entry === `node-v${version}-win-${arch}/node.exe`,
     )
+    const license = extractZipEntry(
+      bytes,
+      (entry) => entry === `node-v${version}-win-${arch}/LICENSE`,
+      'la licencia de node',
+    )
     await writeFile(target, data)
+    await writeFile(join(destDir, 'LICENSE'), license)
   } else {
     const scratch = await mkdtemp(join(tmpdir(), 'nexo-node-'))
     try {
-      const member = `node-v${version}-linux-${arch}/bin/node`
-      await run('tar', ['-xJf', cached, '-C', scratch, member])
-      await copyFile(join(scratch, member), target)
+      const top = `node-v${version}-linux-${arch}`
+      const members = [`${top}/bin/node`, `${top}/LICENSE`]
+      await run('tar', ['-xJf', cached, '-C', scratch, ...members])
+      await copyFile(join(scratch, members[0]), target)
+      await copyFile(join(scratch, members[1]), join(destDir, 'LICENSE'))
     } finally {
       await rm(scratch, { recursive: true, force: true })
     }

@@ -23,11 +23,11 @@ describe('settingsApi', () => {
     const { api, calls } = fake()
     await api.get()
     await api.configure({ defaultCwd: '/home/ana' })
-    await api.configure({ credentials: { claudeOAuthToken: null } })
+    await api.configure({ credentials: { anthropicApiKey: null } })
     expect(calls).toEqual([
       { method: 'settings.get', params: {} },
       { method: 'settings.configure', params: { defaultCwd: '/home/ana' } },
-      { method: 'settings.configure', params: { credentials: { claudeOAuthToken: null } } },
+      { method: 'settings.configure', params: { credentials: { anthropicApiKey: null } } },
     ])
   })
 

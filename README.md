@@ -5,21 +5,23 @@ Codex, Gemini, Antigravity, modelos locales) y terminales reales en pestañas y 
 multiplexor. Un daemon es la única fuente de verdad; la ventana, la CLI y el servidor MCP son clientes
 iguales: cerrar la ventana no mata agentes ni terminales.
 
-Estado: **F2 completa**. Terminales, daemon, CLI, web y escritorio (F0 y F1) están hechos. De la F2 (agente Claude Code)
-va el modelo normalizado de agentes: bloques, protocolo `agent.*` y `AgentProviderPort` con su falso (F2.1), el servicio de agentes de
-`core` (F2.2) y el adaptador `provider-claude` (F2.3, Claude Agent SDK; se autentica con
-`ANTHROPIC_API_KEY` o `CLAUDE_CODE_OAUTH_TOKEN` del entorno del daemon, ver «Proveedor Claude» en
-`docs/ARCHITECTURE.md`), el daemon, el cliente y la CLI de agentes (F2.4) el panel de agente de la interfaz web
-(F2.5) y la atención en la barra con notificaciones del sistema y mediciones de rendimiento del agente (F2.6; ver
-[`docs/ROADMAP.md`](docs/ROADMAP.md)).
+Estado: **F0 a F6 completas**; la primera versión es la **0.1.0**. Hecho:
 
-Empaquetado (F6) completo: instaladores sin firma para Windows y Linux, ver [Instalación](#instalación).
+- terminales, daemon, CLI, web y escritorio (F0 y F1);
+- agentes con Claude Code, Codex, Gemini y otros agentes ACP, Antigravity y Ollama (F2 y F3);
+- memoria observacional opcional (F3.5);
+- visor de archivos, historial y límites de uso (F4);
+- servidor MCP y mascotas (F5);
+- instaladores para Windows y Linux y actualizaciones automáticas (F6).
 
-## Requisitos
+Los instaladores aún **no están firmados** y no hay versión para macOS ni arm64. El detalle de cada fase está en
+[`docs/ROADMAP.md`](docs/ROADMAP.md); cómo instalarlo, en [Instalación](#instalación).
+
+## Requisitos para desarrollar
 
 - Node.js 24 o superior
 - pnpm 12 (`corepack enable` lo activa a partir del campo `packageManager`)
-- Rust estable, solo para `apps/desktop` (fase F1)
+- Rust estable, solo para `apps/desktop`
 
 ## Comandos
 
@@ -85,10 +87,10 @@ Si el daemon no corre, la CLI lo arranca desacoplado (registro en `daemon.log` d
 - `nexo companion list | get <id> | select <id> | none | state`: compañeros (mascotas) como paquetes de datos en `<estado>/companions/<id>/` (`companion.json` + imágenes PNG/WebP/GIF/SVG, sin código); por omisión no hay mascota. La ventana la dibuja en una esquina (botón **Mascota** de la barra de estado para elegirla u ocultarla). Guía para crear una o conectar una externa, con la mascota de ejemplo **Robi** (`examples/companions/robi`): [docs/mascotas.md](docs/mascotas.md); diseño: [Arquitectura](docs/ARCHITECTURE.md#compañeros-f52).
 - `nexo open <ruta> [--pane <panel>]`: muestra un archivo en el visor lateral (Markdown, imágenes, PDF, texto); reutiliza el visor de la pestaña o abre uno nuevo.
 - `nexo daemon status | stop | log`: estado, apagado limpio y registro.
-- `nexo settings [show]`, `nexo settings default-cwd <ruta> | --system`, `nexo settings credential claude-oauth-token|anthropic-api-key --stdin | --clear`:
+- `nexo settings [show]`, `nexo settings default-cwd <ruta> | --system`, `nexo settings credential anthropic-api-key --stdin | --clear`:
   ajustes en caliente, sin reiniciar. Agentes y terminales sin carpeta (ni la del espacio) se abren en la carpeta predeterminada:
   tu carpeta personal según el sistema (`/home/<usuario>`, `C:\Users\<usuario>`) u otra que elijas; se guarda en `settings.json`.
-  Las credenciales solo viven en la memoria del daemon. En la interfaz, el botón «Ajustes» de la barra de estado.
+  La clave de API solo vive en la memoria del daemon. En la interfaz, el botón «Ajustes» de la barra de estado.
 
 Globales: `--json` (salida estable), `--no-start`, `--help`, `--version`. Salida: 0 ok, 1 uso, 2 no
 encontrado, 3 daemon no disponible, 4 error del daemon. Entorno: `NEXO_STATE_DIR`, `NEXO_SHELL`,
@@ -104,16 +106,15 @@ nexo agent respond <id> 1                      # lo mismo desde otra terminal (n
 nexo agent ls | interrupt <id> | close <id>    # todos aceptan --json
 ```
 
-**Probarlo con Claude real.** Nexo no tiene inicio de sesión ni lee credenciales de claude.ai: el daemon usa el
-entorno con el que arranca. Exporta una de estas dos variables antes de arrancar el daemon, o dásela al daemon ya en marcha
-sin reiniciarlo con `nexo settings credential claude-oauth-token --stdin` (o `anthropic-api-key`; el secreto solo por la entrada
-estándar, queda en la memoria del daemon y nunca se guarda en disco):
+**Usarlo con Claude.** Nexo no tiene inicio de sesión ni lee, recibe o guarda credenciales de claude.ai: abre Claude Code en tu
+equipo y este usa **su propia sesión**. Inicia sesión una vez con `claude` en una terminal (vale tu suscripción) y listo.
 
-- `ANTHROPIC_API_KEY`: una clave de API de Anthropic, o
-- `CLAUDE_CODE_OAUTH_TOKEN`: el token propio que genera `claude setup-token` con tu suscripción.
+Si prefieres una clave de API de Anthropic, define `ANTHROPIC_API_KEY` antes de arrancar el daemon o dásela en marcha con
+`nexo settings credential anthropic-api-key --stdin` (solo por la entrada estándar; queda en la memoria del daemon y nunca en disco).
+Con una clave definida, Claude Code la usa en lugar de tu sesión.
 
 ```
-export CLAUDE_CODE_OAUTH_TOKEN=...   # PowerShell: $env:CLAUDE_CODE_OAUTH_TOKEN = '...'
+claude                               # solo la primera vez: inicia sesión y sal
 nexo agent new --cwd .               # arranca el daemon (si hace falta) y abre la sesión
 nexo agent send <id> "hola"
 nexo agent attach <id>
@@ -404,8 +405,8 @@ packages/core        dominio, árbol de distribución, casos de uso y puertos (s
 packages/testkit     falsos de los puertos, generadores fast-check y suites de conformidad
 packages/jsonrpc     JSON-RPC 2.0 por líneas (puro; lo usan los adaptadores de Codex y ACP)
 packages/adapters    pty-node, pty-host y los proveedores: claude, codex, acp, antigravity, ollama
-packages/client      SDK tipado del protocolo (esqueleto)
-apps/daemon          raíz de composición (esqueleto)
+packages/client      SDK tipado del protocolo
+apps/daemon          raíz de composición: servidor, terminales, agentes, memoria y actualizaciones
 apps/web             interfaz SolidJS + Vite (terminales y panel de agente)
 apps/cli            CLI `nexo`
 apps/mcp            servidor MCP por stdio (cliente más del daemon)
@@ -428,3 +429,9 @@ La idea de leer cada conversación como un documento, con permisos en línea y v
 viene de [MegaloIV/lyra-agentes](https://github.com/MegaloIV/lyra-agentes) (MIT). La organización en
 espacios, pestañas y paneles controlables por CLI está inspirada en herdr. Nexo no copia código de
 ninguno de los dos.
+
+## Licencia
+
+[Apache 2.0](LICENSE). Los componentes de terceros conservan la suya: los iconos, en [`NOTICE`](NOTICE); los que van dentro de los
+instaladores, en el `THIRD-PARTY-NOTICES.txt` que se genera al construirlos. Entre ellos está el Claude Agent SDK, que no es software
+libre y se rige por las [condiciones de Anthropic](https://code.claude.com/docs/en/legal-and-compliance).

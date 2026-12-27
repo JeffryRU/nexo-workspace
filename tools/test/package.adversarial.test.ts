@@ -21,7 +21,10 @@ afterEach(async () => {
 
 describe('Node con hash distinto', () => {
   const name = 'node-v9.9.9-win-x64.zip'
-  const real = makeZip([{ name: 'node-v9.9.9-win-x64/node.exe', data: Buffer.from('bueno') }])
+  const real = makeZip([
+    { name: 'node-v9.9.9-win-x64/node.exe', data: Buffer.from('bueno') },
+    { name: 'node-v9.9.9-win-x64/LICENSE', data: Buffer.from('licencia') },
+  ])
   const pinned = { version: '9.9.9', files: { [name]: sha256Hex(real) } }
 
   async function run(download: Buffer, shasums: string) {
@@ -105,6 +108,23 @@ describe('Node con hash distinto', () => {
         }),
       }),
     ).rejects.toThrow(/descarga fallida \(404\)/)
+  })
+
+  it('un archivo oficial sin LICENSE aborta: no se distribuye Node sin su licencia', async () => {
+    const zip = makeZip([{ name: 'node-v9.9.9-win-x64/node.exe', data: Buffer.from('bueno') }])
+    const root = await mkdtemp(join(tmpdir(), 'Nexo adv ñ '))
+    dirs.push(root)
+    await expect(
+      provisionNode({
+        platform: 'win32',
+        arch: 'x64',
+        destDir: join(root, 'node'),
+        cacheDir: join(root, 'cache'),
+        pinned: { version: '9.9.9', files: { [name]: sha256Hex(zip) } },
+        fetchImpl: async () => ({ ok: true, status: 200, arrayBuffer: async () => zip }),
+        crossCheck: false,
+      }),
+    ).rejects.toThrow(/no contiene la licencia/)
   })
 
   it('un hash vacío o de otra longitud nunca coincide', () => {
@@ -198,6 +218,14 @@ describe('paquete corrupto o ausente', () => {
       const { dir, pinned } = await miniBundle(dirs)
       await unlink(join(dir, file))
       await expect(verifyBundle(dir, { pinned })).rejects.toThrow(/falta/)
+    }
+  })
+
+  it('sin los avisos de licencias (los de terceros, los de Nexo o la de Node)', async () => {
+    for (const f of ['THIRD-PARTY-NOTICES.txt', 'LICENSE', 'NOTICE', 'node/LICENSE']) {
+      const { dir, pinned } = await miniBundle(dirs)
+      await rm(join(dir, f))
+      await expect(verifyBundle(dir, { pinned })).rejects.toThrow(`falta ${f}`)
     }
   })
 

@@ -73,7 +73,7 @@ describe('settings.* y carpeta predeterminada en el daemon real', () => {
       defaultCwdSource: 'system',
       systemDefaultCwd: home,
       platform: settingsPlatform(),
-      credentials: { claudeOAuthToken: false, anthropicApiKey: false },
+      credentials: { anthropicApiKey: false },
     })
     const { terminalPane, agentPane } = await workspaceWithoutCwd(client)
     const { session } = await client.call('agent.create', { paneId: agentPane, provider: 'fake' })
@@ -167,15 +167,15 @@ describe('settings.* y carpeta predeterminada en el daemon real', () => {
     const daemon = await startTestDaemon({ agentProviders: ['claude'], homeDir: home })
     daemons.push(daemon)
     const { api } = await connect(daemon)
-    const secret = 'sk-ant-oat01-SECRETO-integracion-1234567890'
-    const view = await api.configure({ credentials: { claudeOAuthToken: secret } })
-    expect(view.credentials).toEqual({ claudeOAuthToken: true, anthropicApiKey: false })
+    const secret = 'sk-ant-api03-SECRETO-integracion-1234567890'
+    const view = await api.configure({ credentials: { anthropicApiKey: secret } })
+    expect(view.credentials).toEqual({ anthropicApiKey: true })
     expect(JSON.stringify(view)).not.toContain('SECRETO')
     expect(daemon.logs.join('\n')).not.toContain('SECRETO')
     expect(daemon.logs.join('\n')).toContain('credenciales en memoria actualizadas')
     await expect(readFile(settingsPath(daemon.stateDir), 'utf8')).rejects.toBeDefined()
-    const cleared = await api.configure({ credentials: { claudeOAuthToken: null } })
-    expect(cleared.credentials.claudeOAuthToken).toBe(false)
+    const cleared = await api.configure({ credentials: { anthropicApiKey: null } })
+    expect(cleared.credentials.anthropicApiKey).toBe(false)
     // El redactor del daemon aprendió el valor: si alguna vez llega a un log, sale tachado.
     daemon.logger.info(`prueba ${secret}`)
     expect(daemon.logs.at(-1)).not.toContain('SECRETO')

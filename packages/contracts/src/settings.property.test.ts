@@ -47,11 +47,11 @@ describe('settings (propiedades)', () => {
       defaultCwdSource: 'system',
       systemDefaultCwd: '/home/ana',
       platform: 'linux',
-      credentials: { claudeOAuthToken: false, anthropicApiKey: false },
+      credentials: { anthropicApiKey: false },
     }
     expect(SettingsView.safeParse(view).success).toBe(true)
     expect(
-      SettingsView.safeParse({ ...view, credentials: { claudeOAuthToken: 'sk-ant-x' } }).success,
+      SettingsView.safeParse({ ...view, credentials: { anthropicApiKey: 'sk-ant-x' } }).success,
     ).toBe(false)
     expect(SettingsView.safeParse({ ...view, token: 'x' }).success).toBe(false)
   })

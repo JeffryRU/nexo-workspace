@@ -54,12 +54,15 @@ describe('SettingsService (adversarial)', () => {
   it('el esquema rechaza credenciales hostiles y campos de más', () => {
     for (const credentials of [
       {},
-      { claudeOAuthToken: 'corto' },
-      { claudeOAuthToken: 'con espacio dentro' },
-      { claudeOAuthToken: 'línea\nnueva-abcdef' },
-      { claudeOAuthToken: 'x'.repeat(5000) },
-      { claudeOAuthToken: 'sk-ant-ñandú-abcdef' },
+      { anthropicApiKey: 'corto' },
+      { anthropicApiKey: 'con espacio dentro' },
+      { anthropicApiKey: 'línea\nnueva-abcdef' },
+      { anthropicApiKey: 'x'.repeat(5000) },
+      { anthropicApiKey: 'sk-ant-ñandú-abcdef' },
       { otra: 'sk-ant-api03-abcdefgh' },
+      { claudeOAuthToken: 'sk-ant-api03-abcdefgh' },
+      { anthropicApiKey: 'sk-ant-oat01-abcdefgh' },
+      { anthropicApiKey: 'SK-ANT-OAT01-abcdefgh' },
     ]) {
       expect(params.safeParse({ credentials }).success, JSON.stringify(credentials)).toBe(false)
     }
@@ -111,8 +114,8 @@ describe('SettingsService (adversarial)', () => {
 
   it('la vista y los eventos nunca llevan el valor de una credencial', async () => {
     const { service, bus } = make(async () => true)
-    const secret = 'sk-ant-oat01-SECRETO-1234567890'
-    await service.configure({ credentials: { claudeOAuthToken: secret, anthropicApiKey: secret } })
+    const secret = 'sk-ant-api03-SECRETO-1234567890'
+    await service.configure({ credentials: { anthropicApiKey: secret } })
     expect(JSON.stringify(service.view())).not.toContain('SECRETO')
     expect(JSON.stringify(bus.events)).not.toContain('SECRETO')
   })

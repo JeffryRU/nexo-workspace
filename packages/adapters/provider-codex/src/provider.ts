@@ -235,7 +235,7 @@ class CodexProvider implements AgentProviderPort {
       redactor: this.#redactor,
       requestTimeoutMs: this.#limits.requestTimeoutMs,
       maxLineLength: this.#o.maxLineLength ?? 32 * 1024 * 1024,
-      clientVersion: '0.0.0',
+      clientVersion: '0.1.0',
     })
   }
 

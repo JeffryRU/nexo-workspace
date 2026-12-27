@@ -19,6 +19,12 @@ instalar Node, pnpm ni clonar el repositorio. Los instaladores salen del workflo
 - Los proveedores de agentes se instalan aparte, cada uno a su manera (ver [Proveedores](#proveedores-y-sus-sesiones)).
   Sin ninguno, Nexo funciona igual como espacio de terminales.
 
+## Conseguir el instalador
+
+Con el repositorio privado, la página de releases solo la ven el titular y los colaboradores, con su sesión de GitHub iniciada. En un
+repositorio personal privado, un colaborador recibe también permiso de escritura sobre el código. Para dar Nexo a alguien sin ese
+acceso, pásale el instalador y `SHA256SUMS` directamente.
+
 ## Verificar la descarga
 
 Cada release publica `SHA256SUMS` junto a los instaladores. Descarga ambos a la misma carpeta y comprueba:
@@ -77,6 +83,9 @@ internet, así que verifica antes la suma. Si tu sistema no tiene FUSE 2, extrae
 ## Actualizar
 
 ### Automáticamente
+
+**Solo funciona si las releases son públicas.** La app consulta GitHub sin credenciales; con el repositorio privado GitHub responde
+404, igual que si no hubiera releases, y la app no avisa de versiones nuevas. En ese caso actualiza [a mano](#a-mano).
 
 La app busca versiones nuevas en las **releases publicadas** de GitHub (un minuto después de arrancar y luego cada 6 horas). Si
 hay una, aparece **«Actualización disponible vX.Y.Z»** en la barra de estado; al pulsarlo ves las novedades y, según cómo la
@@ -158,6 +167,10 @@ hijo y este lee su propia sesión.
 Si arrancas Nexo desde el menú y no desde una terminal, tu `PATH` puede ser más corto que el de tu shell: define la variable
 `NEXO_*_EXECUTABLE` correspondiente o instala el proveedor en una ruta estándar.
 
+## Licencias
+
+Nexo se distribuye con la licencia Apache 2.0. En `<instalación>/nexo` están `LICENSE`, `THIRD-PARTY-NOTICES.txt` (dependencias de npm y de Rust), `NOTICE` (iconos) y `node/LICENSE` (Node.js).
+
 ## Mascota de ejemplo (opcional)
 
 «Sin mascota» es lo predeterminado y el instalador **no instala ninguna por su cuenta**. El paquete trae a Robi en
@@ -193,14 +206,21 @@ Los instaladores los construye el CI (`.github/workflows/release.yml`); no hace 
 ```bash
 pnpm install --frozen-lockfile
 pnpm --filter @nexo/web build
-node tools/package/build-bundle.mjs                                   # paquete de ejecución
+node tools/package/build-bundle.mjs --with-rust-notices               # paquete de ejecución y avisos de licencias
 pnpm --filter @nexo/desktop exec tauri build --config src-tauri/tauri.bundle.conf.json --bundles deb,appimage   # o nsis,msi
 node tools/package/installer-smoke.mjs --dir apps/desktop/src-tauri/target/release/bundle   # INSTALA de verdad: solo en CI o una VM
 ```
 
 - **Versión única**: la fuente es `version` de `package.json` (raíz). `node tools/version/sync-version.mjs --set 0.2.0` la copia
-  a todos los `package.json`, `Cargo.toml`, `Cargo.lock`, `tauri.conf.json` y a las constantes del daemon y la CLI; sin
-  argumentos solo comprueba, y `pnpm check` falla si algo no coincide.
-- **Publicar**: sube la versión, haz merge y crea la etiqueta `v<versión>` (debe coincidir con `package.json`). El workflow
-  construye, prueba los instaladores y deja un **borrador** de release con instaladores y `SHA256SUMS`; publicarlo es manual.
+  a todos los `package.json`, `Cargo.toml`, `Cargo.lock`, `tauri.conf.json` y a las constantes del daemon, la CLI, el MCP y los
+  clientes de Codex y ACP; sin argumentos solo comprueba, y `pnpm check` falla si algo no coincide.
+- **Publicar** (con la versión ya subida en `main` y su CI en verde):
+  1. Crea la etiqueta sobre `main` y súbela; debe ser `v` + la versión de `package.json`:
+     `git fetch origin && git tag -a v0.1.0 origin/main -m "Nexo Workspace 0.1.0" && git push origin v0.1.0`.
+  2. El workflow `Release` construye, prueba los instaladores y deja un **borrador** de release con los cuatro instaladores y
+     `SHA256SUMS`. Si falla, no hay borrador: corrige en `main`, borra la etiqueta y créala de nuevo.
+  3. Descarga los instaladores del borrador, pruébalos en una máquina real, revisa las notas (la app las muestra al actualizar) y
+     pulsa **Publish release** sin marcar «pre-release».
+  - Después de publicar no muevas la etiqueta ni cambies los archivos: corrige con una versión nueva.
+  - Una prerelease (`0.2.0-beta.1`) no llega a las actualizaciones automáticas, que solo miran la última release estable.
 - **Icono**: el maestro es `apps/desktop/icon.svg`. Regenera todos los tamaños con `pnpm tauri icon icon.svg` desde `apps/desktop`.
