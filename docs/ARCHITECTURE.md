@@ -2323,8 +2323,7 @@ Guía de usuario en [docs/instalacion.md](instalacion.md). Sobre el paquete de F
 - **Configuración** (`apps/desktop/src-tauri/tauri.bundle.conf.json`, mezclada con `tauri.conf.json`): `bundle.active`, iconos, categoría
   (`DeveloperTool`), editor, descripciones, el recurso `resources/nexo/` -> `nexo/`, NSIS por usuario (`installMode: currentUser`, sin
   administrador, español e inglés) y `.deb` (`section: devel`). `targets: all`; el CI elige con `--bundles` (Linux `deb,appimage`; Windows `nsis,msi`).
-  Nexo es privado, con todos los derechos reservados (`LICENSE`; `UNLICENSED` en `package.json` y `LicenseRef-Proprietary` en `Cargo.toml` y
-  `bundle.license`).
+  Licencia de Nexo: Apache-2.0 (`LICENSE`, `package.json`, `Cargo.toml` y `bundle.license`).
 - **Dónde caen los recursos** (comprobado con instaladores reales en el CI): `.deb` `/usr/lib/Nexo Workspace/nexo` con el ejecutable en
   `/usr/bin`; AppImage `usr/lib/Nexo Workspace/nexo` dentro de la imagen; NSIS `<carpeta>\nexo` junto al `.exe`. En los tres, `resource_dir()` es la carpeta
   que contiene `nexo/`, que es lo que asume `launcher.rs`. `node` y `bin/nexo` conservan el bit de ejecución en `.deb` y AppImage.

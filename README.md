@@ -432,6 +432,6 @@ ninguno de los dos.
 
 ## Licencia
 
-Todos los derechos reservados: solo pueden usar Nexo su titular y quien este autorice ([`LICENSE`](LICENSE)). Los componentes de terceros conservan la suya: los iconos, en [`NOTICE`](NOTICE); los que van dentro de los
+[Apache 2.0](LICENSE). Los componentes de terceros conservan la suya: los iconos, en [`NOTICE`](NOTICE); los que van dentro de los
 instaladores, en el `THIRD-PARTY-NOTICES.txt` que se genera al construirlos. Entre ellos está el Claude Agent SDK, que no es software
 libre y se rige por las [condiciones de Anthropic](https://code.claude.com/docs/en/legal-and-compliance).

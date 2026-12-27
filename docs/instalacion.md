@@ -169,7 +169,7 @@ Si arrancas Nexo desde el menú y no desde una terminal, tu `PATH` puede ser má
 
 ## Licencias
 
-Nexo es software privado con todos los derechos reservados: solo pueden usarlo su titular y quien este autorice. En `<instalación>/nexo` están `LICENSE`, `THIRD-PARTY-NOTICES.txt` (dependencias de npm y de Rust), `NOTICE` (iconos) y `node/LICENSE` (Node.js).
+Nexo se distribuye con la licencia Apache 2.0. En `<instalación>/nexo` están `LICENSE`, `THIRD-PARTY-NOTICES.txt` (dependencias de npm y de Rust), `NOTICE` (iconos) y `node/LICENSE` (Node.js).
 
 ## Mascota de ejemplo (opcional)
 
